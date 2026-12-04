@@ -1,4 +1,4 @@
-# routes/settings.py - Enterprise Settings Engine with Sub-Tab Routing, Color-Coded Excel/CSV Sync, Clickable Dropdowns, Strict Auto-ID, Carry-Down, 3-Mode Duplicate Protection & Master Security PIN
+# routes/settings.py - Enterprise Settings Engine with Sub-Tab Routing, Color-Coded Excel/CSV Sync, Clickable Dropdowns, Strict Auto-ID, Carry-Down, 3-Mode Duplicate Protection, Cookie-Safe Warnings & Master Security PIN
 from flask import Blueprint, request, redirect, session, render_template, send_file
 from modules.database import InventoryDB
 from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
@@ -33,6 +33,17 @@ EDITABLE_COLUMNS_MAP = {
         'Prepped_Name', 'Raw_Ingredient_Name', 'Quantity_Required', 'Unit', 'Batch_Yield'
     }
 }
+
+def store_cookie_safe_warnings(skipped_rows, max_items=15):
+    """Stores at most 15 truncated warning lines in Flask's session cookie so total cookie size stays well below the 4093-byte proxy limit."""
+    if not skipped_rows:
+        session.pop('skipped_errors', None)
+        return
+    trimmed = [str(msg)[:140] for msg in skipped_rows[:max_items]]
+    remaining = len(skipped_rows) - max_items
+    if remaining > 0:
+        trimmed.append(f"...and {remaining} more row(s) skipped under the same policy.")
+    session['skipped_errors'] = trimmed
 
 def parse_clean_number(val, default=0.0):
     """Safely parses numbers even if they contain stray unit text like '1000g' or commas."""
@@ -656,13 +667,13 @@ def web_settings_tab(username):
                                 resolved_pid = resolve_product_strict(raw_pid, raw_pname)
                                 if not resolved_pid:
                                     last_resolved_pid = None
-                                    skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Product '{raw_pname or raw_pid}' (check spelling & spaces).")
+                                    skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Product '{raw_pname or raw_pid}'.")
                                     continue
                                 last_resolved_pid = resolved_pid
 
                             resolved_iid = resolve_ingredient_strict(raw_iid, raw_iname)
                             if not resolved_iid:
-                                skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Ingredient '{raw_iname or raw_iid}' (check spelling & spaces).")
+                                skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Ingredient '{raw_iname or raw_iid}'.")
                                 continue
 
                             qty_val = parse_clean_number(row.get(qty_col), 0.0) if qty_col else 0.0
@@ -710,7 +721,7 @@ def web_settings_tab(username):
                             client_db.update_all_product_costs()
                             feedback_msg = f"Successfully imported recipes for {len(recipes_by_product)} products ({total_lines} lines)."
                             if skipped_rows:
-                                session['skipped_errors'] = skipped_rows
+                                store_cookie_safe_warnings(skipped_rows)
                                 feedback_msg += f" Notice: {len(skipped_rows)} recipe line(s) skipped due to unmatched items."
                                 alert_type = "warning"
                             else:
@@ -718,7 +729,7 @@ def web_settings_tab(username):
                         else:
                             conn.close()
                             if skipped_rows:
-                                session['skipped_errors'] = skipped_rows
+                                store_cookie_safe_warnings(skipped_rows)
                                 feedback_msg = f"Import Notice: All {len(skipped_rows)} rows skipped because exact item names were not found."
                             else:
                                 feedback_msg = "Error: No valid recipe rows found in uploaded file."
@@ -783,7 +794,7 @@ def web_settings_tab(username):
                                 resolved_pid = resolve_ingredient_strict(raw_pid, raw_pname)
                                 if not resolved_pid:
                                     last_resolved_pid = None
-                                    skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Prepped Item '{raw_pname or raw_pid}' (check spelling & spaces).")
+                                    skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Prepped Item '{raw_pname or raw_pid}'.")
                                     continue
                                 last_resolved_pid = resolved_pid
                                 yield_val = row_yield_val if row_yield_provided else 1.0
@@ -791,7 +802,7 @@ def web_settings_tab(username):
 
                             resolved_iid = resolve_ingredient_strict(raw_iid, raw_iname)
                             if not resolved_iid:
-                                skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Raw Ingredient '{raw_iname or raw_iid}' (check spelling & spaces).")
+                                skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Raw Ingredient '{raw_iname or raw_iid}'.")
                                 continue
 
                             qty_val = parse_clean_number(row.get(qty_col), 0.0) if qty_col else 0.0
@@ -851,7 +862,7 @@ def web_settings_tab(username):
                             client_db.update_all_product_costs()
                             feedback_msg = f"Successfully imported kitchen prep blueprints for {len(prep_recipes_by_item)} items ({total_lines} lines)."
                             if skipped_rows:
-                                session['skipped_errors'] = skipped_rows
+                                store_cookie_safe_warnings(skipped_rows)
                                 feedback_msg += f" Notice: {len(skipped_rows)} line(s) skipped due to unmatched items."
                                 alert_type = "warning"
                             else:
@@ -859,7 +870,7 @@ def web_settings_tab(username):
                         else:
                             conn.close()
                             if skipped_rows:
-                                session['skipped_errors'] = skipped_rows
+                                store_cookie_safe_warnings(skipped_rows)
                                 feedback_msg = f"Import Notice: All {len(skipped_rows)} rows skipped because exact item names were not found."
                             else:
                                 feedback_msg = "Error: No valid kitchen prep rows found in uploaded file."
@@ -948,6 +959,7 @@ def web_settings_tab(username):
                             csv_id = str(row_dict.get(id_col, '')).strip()
 
                             if is_ingredients:
+                                ing_type_val = str(row_dict.get('Ingredient_Type', 'RAW') or 'RAW').strip().upper()
                                 p_cost = parse_clean_number(row_dict.get('Purchase_Cost', 0.0), 0.0)
                                 p_size = parse_clean_number(row_dict.get('Pack_Size', 1.0), 1.0)
                                 if p_size <= 0:
@@ -955,7 +967,11 @@ def web_settings_tab(username):
                                 c_unit = parse_clean_number(row_dict.get('Cost_Per_Unit', 0.0), 0.0)
 
                                 row_dict['Pack_Size'] = p_size
-                                if p_cost > 0:
+                                if ing_type_val == 'PREPPED':
+                                    # Prepped items derive cost from Prep_Recipes, never from manual spreadsheet prices
+                                    row_dict['Purchase_Cost'] = 0.0
+                                    row_dict['Cost_Per_Unit'] = 0.0
+                                elif p_cost > 0:
                                     row_dict['Purchase_Cost'] = p_cost
                                     row_dict['Cost_Per_Unit'] = round(p_cost / p_size, 4)
                                 elif c_unit > 0:
@@ -969,7 +985,7 @@ def web_settings_tab(username):
                                 if duplicate_policy == 'skip_existing':
                                     skipped_count += 1
                                     skipped_rows.append(
-                                        f"Row {row_idx+2}: Skipped existing item '{name_val}' ({target_id}) — preserved current unit & pricing."
+                                        f"Row {row_idx+2}: Skipped existing '{name_val}' ({target_id})."
                                     )
                                     continue
 
@@ -981,7 +997,7 @@ def web_settings_tab(username):
                                         if uploaded_unit and existing_unit and uploaded_unit != existing_unit:
                                             skipped_count += 1
                                             skipped_rows.append(
-                                                f"Row {row_idx+2}: Unit Mismatch for '{name_val}' ({target_id}) — Existing: '{existing_unit}', Uploaded: '{uploaded_unit}'. Skipped to protect recipes."
+                                                f"Row {row_idx+2}: Unit mismatch on '{name_val}' ({target_id}) — kept '{existing_unit}', ignored '{uploaded_unit}'."
                                             )
                                             continue
 
@@ -1044,7 +1060,7 @@ def web_settings_tab(username):
                         client_db.update_all_product_costs()
                         feedback_msg = f"Import Complete ({target_table_name}): {inserted_count} new added, {updated_count} updated, {skipped_count} skipped."
                         if skipped_rows:
-                            session['skipped_errors'] = skipped_rows
+                            store_cookie_safe_warnings(skipped_rows)
                             alert_type = "warning"
                         else:
                             alert_type = "success"
