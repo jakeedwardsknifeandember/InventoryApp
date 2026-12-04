@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ brand_name }} — Operational Inventory & Wastage Forms</title>
+    <style id="dynamicPageStyle">
+        @page { size: 210mm 297mm; margin: 5mm; }
+    </style>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #e5e7eb;
+            color: #111827;
+            padding: 64px 16px 32px;
+        }
+        .print-toolbar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            background: #18181b;
+            color: #ffffff;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            z-index: 9999;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        .toolbar-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .toolbar-controls label {
+            font-size: 11px;
+            font-weight: 700;
+            color: #cbd5e1;
+            text-transform: uppercase;
+        }
+        .toolbar-controls select {
+            background: #27272a;
+            color: #ffffff;
+            border: 1px solid #52525b;
+            border-radius: 5px;
+            padding: 5px 8px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .toolbar-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #27272a;
+            border: 1px solid #52525b;
+            border-radius: 5px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 11.5px !important;
+            color: #f8fafc !important;
+            text-transform: none !important;
+        }
+        .print-toolbar button {
+            border: none;
+            padding: 7px 14px;
+            border-radius: 6px;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 12.5px;
+        }
+        .btn-print { background: #2563eb; color: #fff; }
+        .btn-close { background: #dc2626; color: #fff; }
+
+        .form-page {
+            background: #ffffff;
+            width: 210mm;
+            min-height: 280mm;
+            margin: 0 auto 24px;
+            padding: 10px 14px;
+            border: 1px solid #d1d5db;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+            transition: width 0.2s ease;
+        }
+        .form-page:not(:last-of-type) {
+            page-break-after: always;
+        }
+        .form-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            border-bottom: 2px solid #111827;
+            padding-bottom: 4px;
+            margin-bottom: 6px;
+        }
+        .brand-name { font-size: 9.5px; font-weight: 800; letter-spacing: 1.4px; color: #4b5563; text-transform: uppercase; }
+        .form-title { font-size: 14px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; margin-top: 1px; }
+
+        .meta-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+            margin-bottom: 6px;
+            font-size: 10px;
+        }
+        .meta-box {
+            border: 1px solid #111827;
+            padding: 2px 5px;
+        }
+        .meta-label { font-size: 8px; font-weight: 800; text-transform: uppercase; color: #4b5563; display: block; }
+        .meta-val { font-weight: 700; font-size: 10px; }
+
+        /* 2-Column Wrapper for Landscape */
+        .two-col-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            align-items: start;
+        }
+
+        table.sheet-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 6px;
+            table-layout: fixed;
+        }
+        table.sheet-table th, table.sheet-table td {
+            border: 1px solid #111827;
+            padding: 2.5px 4px;
+            font-size: 9.5px;
+            line-height: 1.15;
+            word-wrap: break-word;
+        }
+        table.sheet-table th {
+            background: #1f2937;
+            color: #ffffff;
+            text-transform: uppercase;
+            font-size: 8.5px;
+            letter-spacing: 0.2px;
+            padding: 3px 3px;
+        }
+        tr.cat-row td {
+            background: #e5e7eb;
+            font-weight: 800;
+            text-transform: uppercase;
+            font-size: 9px;
+            letter-spacing: 0.4px;
+            padding: 2px 4px;
+        }
+
+        /* Standard (Roomier) Density Mode */
+        body.density-normal table.sheet-table th,
+        body.density-normal table.sheet-table td {
+            padding: 5px 6px;
+            font-size: 11px;
+        }
+        body.density-normal tr.cat-row td {
+            padding: 4px 6px;
+            font-size: 10px;
+        }
+
+        /* Tighter 1-page fit in 2-col Landscape Compact */
+        body.is-landscape.density-compact table.sheet-table th,
+        body.is-landscape.density-compact table.sheet-table td {
+            font-size: 8.5px;
+            padding: 1.5px 3.5px;
+            line-height: 1.1;
+        }
+        body.is-landscape.density-compact tr.cat-row td {
+            font-size: 8.2px;
+            padding: 1.5px 3.5px;
+        }
+        body.is-landscape.density-normal table.sheet-table th,
+        body.is-landscape.density-normal table.sheet-table td {
+            font-size: 9.5px;
+            padding: 3.5px 4.5px;
+        }
+
+        .center { text-align: center; }
+        .mono { font-family: 'Consolas', monospace; font-weight: 700; }
+
+        .wastage-heading {
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin: 6px 0 3px;
+            border-left: 3.5px solid #dc2626;
+            padding-left: 6px;
+        }
+        .signoff-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 36px;
+            margin-top: 12px;
+            page-break-inside: avoid;
+        }
+        .signoff-line {
+            border-top: 1.2px solid #111827;
+            padding-top: 3px;
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            text-align: center;
+        }
+        .empty-note {
+            text-align: center;
+            padding: 28px;
+            border: 1.5px dashed #9ca3af;
+            color: #4b5563;
+            font-size: 12px;
+            margin: 14px 0;
+        }
+
+        @media print {
+            body { background: #ffffff; padding: 0; }
+            .print-toolbar { display: none !important; }
+            .form-page {
+                box-shadow: none;
+                border: none;
+                margin: 0 auto;
+                width: 100% !important;
+                min-height: auto !important;
+                padding: 0;
+            }
+        }
+    </style>
+</head>
+<body class="density-compact">
+
+<div class="print-toolbar">
+    <div style="font-size: 13px;"><strong>{{ brand_name }}</strong> &mdash; Operational Forms</div>
+    <div class="toolbar-controls">
+        <label for="paperSizeSelect">Paper:</label>
+        <select id="paperSizeSelect" onchange="applyPrintLayout()">
+            <option value="a4" selected>A4 (210 × 297 mm)</option>
+            <option value="short">Short / Letter (8.5 × 11 in)</option>
+            <option value="long">Long / Folio (8.5 × 13 in)</option>
+        </select>
+
+        <label for="orientationSelect">Layout:</label>
+        <select id="orientationSelect" onchange="applyPrintLayout()">
+            <option value="portrait" selected>Portrait (1 Column)</option>
+            <option value="landscape">Landscape (2 Columns)</option>
+        </select>
+
+        <label for="densitySelect">Spacing:</label>
+        <select id="densitySelect" onchange="applyPrintLayout()">
+            <option value="compact" selected>Compact</option>
+            <option value="normal">Standard</option>
+        </select>
+
+        {% if form_type in ['inventory_sheet', 'both'] %}
+        <label class="toolbar-check">
+            <input type="checkbox" id="liveWastageToggle" {% if include_wastage %}checked{% endif %} onchange="toggleWastageBlocks()">
+            <span>Wastage Log</span>
+        </label>
+        {% endif %}
+
+        <button class="btn-print" onclick="window.print()">Print / Save PDF</button>
+        <button class="btn-close" onclick="window.close()">Close</button>
+    </div>
+</div>
+
+{% if form_type in ['inventory_sheet', 'both'] %}
+    {% for sheet in sheets %}
+    <div class="form-page">
+        <div class="form-header">
+            <div>
+                <div class="brand-name">{{ brand_name }}</div>
+                <div class="form-title">{{ sheet.title }}</div>
+            </div>
+            <div style="text-align: right; font-size: 9.5px; color: #4b5563;">
+                Mode: <strong>{% if prefill_beg %}Pre-filled Beginning{% else %}Blind Count{% endif %}</strong>
+            </div>
+        </div>
+
+        <div class="meta-grid">
+            <div class="meta-box">
+                <span class="meta-label">Date</span>
+                <span class="meta-val">{{ today_str }}</span>
+            </div>
+            <div class="meta-box">
+                <span class="meta-label">Shift</span>
+                <span class="meta-val">{{ shift_label }}</span>
+            </div>
+            <div class="meta-box">
+                <span class="meta-label">Counted By (Staff)</span>
+                <span class="meta-val">&nbsp;</span>
+            </div>
+            <div class="meta-box">
+                <span class="meta-label">Verified By (Manager)</span>
+                <span class="meta-val">&nbsp;</span>
+            </div>
+        </div>
+
+        {% if sheet.has_items %}
+        <div class="sheet-table-host">
+            <table class="sheet-table source-inventory-table">
+                <thead>
+                    <tr>
+                        <th style="width: 31%; text-align: left;">Ingredient / Item</th>
+                        <th style="width: 8%;">Unit</th>
+                        <th style="width: 11%;">Beg.</th>
+                        <th style="width: 11%;">In (+)</th>
+                        <th style="width: 12%;">Adj/Wst (-)</th>
+                        <th style="width: 13%;">End (Act.)</th>
+                        <th style="width: 14%;">Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cat_name, items in sheet.grouped_items.items() %}
+                    <tr class="cat-row" data-cat="{{ cat_name }}"><td colspan="7">{{ cat_name }}</td></tr>
+                    {% for it in items %}
+                    <tr data-cat="{{ cat_name }}">
+                        <td><strong>{{ it.name }}</strong></td>
+                        <td class="center">{{ it.unit }}</td>
+                        <td class="center mono">{{ it.beg_stock }}</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    {% endfor %}
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div class="rendered-table-mount"></div>
+        </div>
+        {% else %}
+        <div class="empty-note">
+            No items are assigned to this station yet.<br><br>
+            Go to <strong>Inventory &rarr; Station Locations</strong> and tick the ingredients for this station.
+        </div>
+        {% endif %}
+
+        <div class="wastage-section" style="display: {% if include_wastage %}block{% else %}none{% endif %};">
+            <div class="wastage-heading">Daily Wastage, Spoilage & Adjustments Log</div>
+            <table class="sheet-table">
+                <thead>
+                    <tr>
+                        <th style="width: 10%;">Time</th>
+                        <th style="width: 28%; text-align: left;">Item / Product Wasted</th>
+                        <th style="width: 14%;">Qty & Unit</th>
+                        <th style="width: 26%; text-align: left;">Reason (Spill / Expired / Wrong Order)</th>
+                        <th style="width: 11%;">Staff</th>
+                        <th style="width: 11%;">Mgr</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for _ in range(4) %}
+                    <tr style="height: 18px;">
+                        <td></td><td></td><td></td><td></td><td></td><td></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="signoff-grid">
+            <div class="signoff-line">Counted By (Signature Over Printed Name)</div>
+            <div class="signoff-line">Verified By (Manager / Supervisor)</div>
+        </div>
+    </div>
+    {% endfor %}
+{% endif %}
+
+{% if form_type == 'wastage_log' %}
+<div class="form-page">
+    <div class="form-header">
+        <div>
+            <div class="brand-name">{{ brand_name }}</div>
+            <div class="form-title">DAILY WASTAGE & SPOILAGE LOG</div>
+        </div>
+        <div style="text-align: right; font-size: 9.5px; color: #4b5563;">
+            Encode totals into Inventory &rarr; Log Spoilage Waste at closing
+        </div>
+    </div>
+
+    <div class="meta-grid">
+        <div class="meta-box">
+            <span class="meta-label">Date</span>
+            <span class="meta-val">{{ today_str }}</span>
+        </div>
+        <div class="meta-box">
+            <span class="meta-label">Station</span>
+            <span class="meta-val">Bar / Kitchen / All</span>
+        </div>
+        <div class="meta-box">
+            <span class="meta-label">Shift</span>
+            <span class="meta-val">{{ shift_label }}</span>
+        </div>
+        <div class="meta-box">
+            <span class="meta-label">Supervisor On Duty</span>
+            <span class="meta-val">&nbsp;</span>
+        </div>
+    </div>
+
+    <table class="sheet-table">
+        <thead>
+            <tr>
+                <th style="width: 9%;">Time</th>
+                <th style="width: 11%;">Station</th>
+                <th style="width: 28%; text-align: left;">Ingredient or Finished Product</th>
+                <th style="width: 12%;">Qty & Unit</th>
+                <th style="width: 24%; text-align: left;">Reason (Spoilage / Spill / Wrong Order / Expired)</th>
+                <th style="width: 8%;">Staff</th>
+                <th style="width: 8%;">Mgr</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for _ in range(22) %}
+            <tr style="height: 24px;">
+                <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="signoff-grid">
+        <div class="signoff-line">Prepared By (Shift Lead / Staff)</div>
+        <div class="signoff-line">Reviewed & Encoded By (Manager)</div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+const PAPER_DIMENSIONS = {
+    a4:    { portrait: { w: '210mm', h: '297mm' }, landscape: { w: '297mm', h: '210mm' } },
+    short: { portrait: { w: '8.5in', h: '11in'  }, landscape: { w: '11in',  h: '8.5in' } },
+    long:  { portrait: { w: '8.5in', h: '13in'  }, landscape: { w: '13in',  h: '8.5in' } }
+};
+
+function toggleWastageBlocks() {
+    const chk = document.getElementById('liveWastageToggle');
+    if (!chk) return;
+    document.querySelectorAll('.wastage-section').forEach(el => {
+        el.style.display = chk.checked ? 'block' : 'none';
+    });
+}
+
+function applyPrintLayout() {
+    const paperKey = document.getElementById('paperSizeSelect').value;
+    const orientKey = document.getElementById('orientationSelect').value;
+    const densityKey = document.getElementById('densitySelect').value;
+
+    const dims = PAPER_DIMENSIONS[paperKey][orientKey];
+
+    document.getElementById('dynamicPageStyle').textContent =
+        `@page { size: ${dims.w} ${dims.h}; margin: 5mm; }`;
+
+    document.body.classList.toggle('is-landscape', orientKey === 'landscape');
+    document.body.classList.toggle('density-normal', densityKey === 'normal');
+    document.body.classList.toggle('density-compact', densityKey === 'compact');
+
+    document.querySelectorAll('.form-page').forEach(page => {
+        page.style.width = dims.w;
+        page.style.minHeight = dims.h;
+    });
+
+    document.querySelectorAll('.sheet-table-host').forEach(host => {
+        const srcTable = host.querySelector('.source-inventory-table');
+        const mount = host.querySelector('.rendered-table-mount');
+        if (!srcTable || !mount) return;
+
+        if (orientKey === 'portrait') {
+            srcTable.style.display = 'table';
+            mount.innerHTML = '';
+            return;
+        }
+
+        srcTable.style.display = 'none';
+        const theadHtml = srcTable.querySelector('thead').outerHTML;
+        const allRows = Array.from(srcTable.querySelectorAll('tbody tr'));
+        const splitIdx = Math.ceil(allRows.length / 2);
+
+        const leftRows = allRows.slice(0, splitIdx);
+        const rightRows = allRows.slice(splitIdx);
+
+        let rightExtraHeader = '';
+        if (rightRows.length > 0 && !rightRows[0].classList.contains('cat-row')) {
+            const catName = rightRows[0].getAttribute('data-cat') || '';
+            if (catName) {
+                rightExtraHeader = `<tr class="cat-row"><td colspan="7">${catName} (cont.)</td></tr>`;
+            }
+        }
+
+        const leftBody = leftRows.map(r => r.outerHTML).join('');
+        const rightBody = rightExtraHeader + rightRows.map(r => r.outerHTML).join('');
+
+        mount.innerHTML = `
+            <div class="two-col-grid">
+                <table class="sheet-table">${theadHtml}<tbody>${leftBody}</tbody></table>
+                <table class="sheet-table">${theadHtml}<tbody>${rightBody}</tbody></table>
+            </div>
+        `;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    applyPrintLayout();
+    toggleWastageBlocks();
+});
+</script>
+
+</body>
+</html>

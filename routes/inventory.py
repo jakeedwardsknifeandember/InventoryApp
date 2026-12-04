@@ -1,12 +1,51 @@
-# routes/inventory.py - Stock Inventory Module with Role-Based Access Control, Dynamic Packaging & Dual-Input Yield Prep Engine
+# routes/inventory.py - Stock Inventory Module with RBAC, Dynamic Packaging, Dual-Input Yield Prep & Printable Station/Wastage Forms
 from flask import Blueprint, request, redirect, session, render_template
 from modules.database import InventoryDB
 from routes.settings import get_store_settings
 import pandas as pd
+import sqlite3
 import json
 from datetime import datetime
 
 inventory_bp = Blueprint('inventory', __name__)
+
+def get_inventory_station_map(db_path):
+    """Retrieves ingredient-to-station assignments ({ing_id: ['bar', 'kitchen', 'outside']}) from Store_Settings."""
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS Store_Settings (
+            Setting_Key TEXT PRIMARY KEY,
+            Setting_Value TEXT
+        )
+    """)
+    cursor.execute("SELECT Setting_Value FROM Store_Settings WHERE Setting_Key = 'inventory_stations_json'")
+    row = cursor.fetchone()
+    conn.close()
+    if row and row[0]:
+        try:
+            parsed = json.loads(row[0])
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+    return {}
+
+def save_inventory_station_map(db_path, station_map):
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS Store_Settings (
+            Setting_Key TEXT PRIMARY KEY,
+            Setting_Value TEXT
+        )
+    """)
+    cursor.execute(
+        "INSERT OR REPLACE INTO Store_Settings (Setting_Key, Setting_Value) VALUES ('inventory_stations_json', ?)",
+        (json.dumps(station_map),)
+    )
+    conn.commit()
+    conn.close()
 
 @inventory_bp.route('/portal/<username>/inventory', methods=['GET', 'POST'])
 def web_inventory_tab(username):
@@ -45,6 +84,26 @@ def web_inventory_tab(username):
     if request.method == 'POST':
         action = request.form.get('action_type')
         date_str = datetime.now().strftime("%Y-%m-%d")
+
+        # 0. SAVE STATION LOCATION ASSIGNMENTS (BAR / KITCHEN / OUTSIDE STOCK)
+        if action == 'save_station_assignments':
+            if is_crew:
+                return redirect(f"/portal/{username}/inventory?type={current_type}&error=Security Block: Station assignments are reserved for Managers and Admins.")
+            bar_ids = set(request.form.getlist('station_bar[]'))
+            kitchen_ids = set(request.form.getlist('station_kitchen[]'))
+            outside_ids = set(request.form.getlist('station_outside[]'))
+            all_ids = bar_ids | kitchen_ids | outside_ids
+
+            new_station_map = {}
+            for iid in all_ids:
+                locs = []
+                if iid in bar_ids: locs.append('bar')
+                if iid in kitchen_ids: locs.append('kitchen')
+                if iid in outside_ids: locs.append('outside')
+                new_station_map[str(iid)] = locs
+
+            save_inventory_station_map(client_db_path, new_station_map)
+            return redirect(f"/portal/{username}/inventory?type={current_type}&msg=Success: Saved Bar, Kitchen & Outside Stock station assignments.&alert_type=success")
         
         # Crew Security Gate: Crew cannot perform physical raw count reconciliation
         if is_crew and action == 'reconcile_stock':
@@ -105,7 +164,6 @@ def web_inventory_tab(username):
                         except Exception:
                             default_pack_size = 1.0
                             
-                        # Dynamic packaging override
                         pack_size = default_pack_size
                         if idx_entry < len(pack_sizes) and str(pack_sizes[idx_entry]).strip():
                             try:
@@ -123,7 +181,6 @@ def web_inventory_tab(username):
                         except Exception:
                             old_unit_cost = 0.0
                         
-                        # Moving weighted-average adaptive costing per base unit
                         if current_stock_bal <= 0 or old_unit_cost <= 0:
                             new_weighted_cost = incoming_unit_price
                         else:
@@ -441,6 +498,7 @@ def web_inventory_tab(username):
     # ===== GET METHOD: RENDER DATA LAYOUT FILTERS =====
     inventory_df = client_db.get_inventory_status()
     products_df = client_db.get_all_products()
+    station_map = get_inventory_station_map(client_db_path)
     
     search_query = request.args.get('search', '').lower().strip()
     category_filter = request.args.get('category', 'All')
@@ -469,14 +527,25 @@ def web_inventory_tab(username):
     if products_df is not None and not products_df.empty:
         products_list = products_df.to_dict(orient='records')
 
-    # ENRICHED PREPPED COMPONENT PAYLOAD FOR DUAL-INPUT SCALING & YIELD PREVIEW
     full_ingredients_pool = client_db.read_tab('Ingredients')
     prep_recipes_df = client_db.read_tab('Prep_Recipes')
     prepped_dropdown_options = []
     all_raw_ingredients = []
+    all_station_items = []
     
     if not full_ingredients_pool.empty:
-        # Separate raw ingredients to guarantee deliveries and waste dropdowns always contain all goods
+        pool_sorted = full_ingredients_pool.sort_values(by=['Category', 'Ingredient_Name'], na_position='last')
+        for _, row_i in pool_sorted.iterrows():
+            iid = str(row_i['Ingredient_ID'])
+            all_station_items.append({
+                'Ingredient_ID': iid,
+                'Ingredient_Name': str(row_i['Ingredient_Name']),
+                'Category': str(row_i.get('Category', 'General') or 'General').strip(),
+                'Unit': str(row_i.get('Unit', 'pcs') or 'pcs').strip(),
+                'Ingredient_Type': str(row_i.get('Ingredient_Type', 'RAW') or 'RAW').strip().upper(),
+                'stations': station_map.get(iid, [])
+            })
+
         raw_rows = full_ingredients_pool[full_ingredients_pool['Ingredient_Type'] != 'PREPPED']
         all_raw_ingredients = raw_rows.to_dict(orient='records')
 
@@ -522,12 +591,10 @@ def web_inventory_tab(username):
                 'components': p_components
             })
 
-    # Enrich inventory list with prepped batch yield for crew station view
     yield_map = {opt['Ingredient_ID']: opt['Batch_Yield'] for opt in prepped_dropdown_options}
     for it in inventory_list:
         it['Batch_Yield'] = yield_map.get(str(it['Ingredient_ID']), 1.0)
 
-    # HISTORICAL TIMELINE ACCORDION PRE-COMPILER
     audit_df = client_db.read_tab('Inventory_Audit_Log')
     delivery_history_list = []
     waste_history_list = []
@@ -535,7 +602,6 @@ def web_inventory_tab(username):
     
     if audit_df is not None and not audit_df.empty:
         audit_df = audit_df.sort_index(ascending=False)
-        
         if filter_date:
             audit_df = audit_df[audit_df['Date'] == filter_date]
         
@@ -553,17 +619,14 @@ def web_inventory_tab(username):
                 delivery_history_list.append({
                     'Audit_ID': a_id, 'Date': date_val, 'Ingredient_Name': ing_name, 'Variance': variance, 'Notes': notes
                 })
-                
             elif a_id.startswith('WST'):
                 waste_history_list.append({
                     'is_product': False, 'Audit_ID': a_id, 'Date': date_val, 'Ingredient_Name': ing_name, 'Variance': variance, 'Notes': notes
                 })
-                
             elif a_id.startswith('PRD'):
                 title_header = "Wasted Product"
                 if "Product Waste:" in notes:
                     title_header = notes.split('|')[0].replace("Product Waste:", "").strip()
-                
                 group_composite_key = f"{date_val}_{title_header}"
                 if group_composite_key not in processed_prd_batches:
                     clean_notes = notes.split('|')[-1].strip() if '|' in notes else notes
@@ -572,11 +635,9 @@ def web_inventory_tab(username):
                     }
                     processed_prd_batches[group_composite_key] = group_shell
                     waste_history_list.append(group_shell)
-                
                 processed_prd_batches[group_composite_key]['components'].append({
                     'name': ing_name, 'variance': variance
                 })
-                
             elif a_id.startswith('PRP'):
                 group_key = f"{date_val}_{a_id}"
                 if group_key not in processed_prp_batches:
@@ -585,7 +646,6 @@ def web_inventory_tab(username):
                     }
                     processed_prp_batches[group_key] = group_shell
                     production_history_list.append(group_shell)
-                
                 processed_prp_batches[group_key]['Lines'].append({
                     'name': ing_name, 'variance': variance
                 })
@@ -600,6 +660,7 @@ def web_inventory_tab(username):
         inventory_status=inventory_list,
         all_products=products_list,
         all_raw_ingredients=all_raw_ingredients,
+        all_station_items=all_station_items,
         categories=categories,
         delivery_history=delivery_history_list,
         waste_history=waste_history_list,
@@ -613,4 +674,77 @@ def web_inventory_tab(username):
         current_category=category_filter,
         current_filter_date=filter_date,
         store_settings=store_settings
+    )
+
+
+@inventory_bp.route('/portal/<username>/inventory/print-forms', methods=['GET', 'POST'])
+def print_inventory_forms(username):
+    """Generates printable clipboard-ready Inventory Count Sheets (Bar / Kitchen / Outside Stock) and Daily Wastage Log."""
+    username = username.lower().strip()
+    if session.get('logged_in_user') != username and not session.get('is_admin'):
+        return redirect('/login')
+
+    client_db_path = f"data/client_{username}.db"
+    client_db = InventoryDB(client_db_path)
+    store_settings = get_store_settings(client_db_path, username)
+    brand_name = str(store_settings.get('receipt_header_name', username.upper())).strip().upper()
+
+    src = request.form if request.method == 'POST' else request.args
+    form_type = src.get('form_type', 'inventory_sheet').lower().strip()
+    station_filter = src.get('station', 'bar').lower().strip()
+    prefill_beg = (src.get('prefill_beg', 'no').lower().strip() == 'yes')
+    include_wastage = (src.get('include_wastage', 'no').lower().strip() == 'yes')
+    shift_label = src.get('shift_label', 'Full Day / AM-PM').strip() or 'Full Day'
+
+    station_map = get_inventory_station_map(client_db_path)
+    ingredients_df = client_db.read_tab('Ingredients')
+
+    station_titles = {
+        'bar': 'BAR STATION INVENTORY COUNT SHEET',
+        'kitchen': 'KITCHEN STATION INVENTORY COUNT SHEET',
+        'outside': 'OUTSIDE STOCK / STOCKROOM COUNT SHEET'
+    }
+
+    target_stations = ['bar', 'kitchen', 'outside'] if station_filter == 'all' else [station_filter]
+    sheets = []
+
+    if form_type in ['inventory_sheet', 'both']:
+        for st_key in target_stations:
+            grouped_items = {}
+            if ingredients_df is not None and not ingredients_df.empty:
+                df_sorted = ingredients_df.sort_values(by=['Category', 'Ingredient_Name'], na_position='last')
+                for _, row in df_sorted.iterrows():
+                    iid = str(row['Ingredient_ID'])
+                    assigned = station_map.get(iid, [])
+                    if st_key not in assigned:
+                        continue
+                    cat = str(row.get('Category', 'General') or 'General').strip()
+                    if cat.lower() == 'nan' or not cat:
+                        cat = 'General'
+                    curr_stock = pd.to_numeric(row.get('Current_Stock', 0.0), errors='coerce')
+                    curr_stock = 0.0 if pd.isna(curr_stock) else float(curr_stock)
+                    grouped_items.setdefault(cat, []).append({
+                        'id': iid,
+                        'name': str(row['Ingredient_Name']),
+                        'unit': str(row.get('Unit', 'pcs') or 'pcs').strip(),
+                        'beg_stock': f"{curr_stock:g}" if prefill_beg else ''
+                    })
+
+            sheets.append({
+                'station_key': st_key,
+                'title': station_titles.get(st_key, 'INVENTORY COUNT SHEET'),
+                'grouped_items': grouped_items,
+                'has_items': len(grouped_items) > 0
+            })
+
+    return render_template(
+        'inventory_forms_print.html',
+        username=username,
+        brand_name=brand_name,
+        form_type=form_type,
+        sheets=sheets,
+        prefill_beg=prefill_beg,
+        include_wastage=include_wastage,
+        shift_label=shift_label,
+        today_str=datetime.now().strftime('%B %d, %Y')
     )
