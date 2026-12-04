@@ -165,10 +165,10 @@
 {% if skipped_errors %}
     <div class="alert-banner alert-warning" style="background: #242014; border: 1px solid #eab30866; color: #fef08a; margin-bottom: 25px;">
         <div style="font-weight: bold; font-size: 14px; margin-bottom: 8px; color: #facc15;">
-            Notice: Unmatched Line Items (Skipped to Protect Database Integrity):
+            Notice: Skipped / Protected Line Items During Import:
         </div>
         <p style="font-size: 12px; color: #cbd5e1; margin-bottom: 10px;">
-            The following lines in your spreadsheet could not be matched to existing registered items. No duplicate or zero-cost phantom items were created:
+            The following rows were skipped to protect your existing database integrity, units, or recipe links:
         </p>
         <ul style="margin: 0; padding-left: 20px; font-size: 12.5px; max-height: 180px; overflow-y: auto; font-family: monospace;">
             {% for err in skipped_errors %}
@@ -219,7 +219,6 @@
         <input type="hidden" name="action_type" value="save_receipt_config">
 
         <div class="receipt-designer-wrapper">
-            <!-- LEFT: CONFIGURATION FORM INPUTS -->
             <div class="designer-form-pane">
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div>
@@ -254,7 +253,6 @@
                     </div>
                 </div>
 
-                <!-- PRINTER HARDWARE CONTROLS -->
                 <div style="background: #161622; padding: 14px; border-radius: 6px; border: 1px solid #2d2d3e; margin-bottom: 15px;">
                     <div style="color: #60a5fa; font-weight: bold; font-size: 12px; text-transform: uppercase; margin-bottom: 10px;">
                         Hardware Printing Dimensions & ESC/POS Auto-Cut
@@ -308,7 +306,6 @@
                 <button type="submit" class="action-btn btn-green" style="width:100%; padding:12px; font-size: 14px;">Save Thermal Receipt Template</button>
             </div>
 
-            <!-- RIGHT: PHYSICAL THERMAL PAPER SIMULATOR -->
             <div class="designer-preview-pane">
                 <div style="display: flex; justify-content: space-between; width: 100%; align-items: center; margin-bottom: 12px;">
                     <span style="font-size: 11.5px; font-weight: 700; color: #94a3b8; text-transform: uppercase;">Live Thermal Print Preview</span>
@@ -409,14 +406,12 @@
 <!-- ============================================================= -->
 {% if current_tab == 'governance' %}
 <div class="settings-grid">
-    <!-- ANTI-THEFT & AUDIT GOVERNANCE POLICY -->
     <div class="settings-card" style="border-color: #f59e0b;">
         <h3 class="card-title" style="color:#f59e0b;">Anti-Theft & Audit Governance Policies</h3>
         <p style="font-size:13px; color:#a1a1aa; line-height:1.5; margin-bottom:15px;">Configure blind till enforcement, emergency supervisor override PIN, and loss tolerance limits.</p>
         <form method="post" action="/portal/{{ username }}/settings">
             <input type="hidden" name="action_type" value="save_audit_policy">
             
-            <!-- BLIND CASH TILL RECONCILIATION -->
             <div style="margin-bottom: 15px;">
                 <label class="maintenance-checkbox-row" style="color: #34d399; margin-bottom: 6px;">
                     <input type="checkbox" name="enforce_blind_till" value="yes" {% if store_settings.get('enforce_blind_till', 'yes') == 'yes' %}checked{% endif %}>
@@ -427,7 +422,6 @@
                 </small>
             </div>
 
-            <!-- BLIND INVENTORY COUNTING -->
             <div style="margin-bottom: 15px;">
                 <label class="maintenance-checkbox-row" style="color: #60a5fa; margin-bottom: 6px;">
                     <input type="checkbox" name="enforce_blind_count" value="yes" {% if store_settings.get('enforce_blind_count', 'yes') == 'yes' %}checked{% endif %}>
@@ -438,7 +432,6 @@
                 </small>
             </div>
 
-            <!-- MASTER SECURITY PIN (WITH TOGGLE) -->
             <div style="margin-bottom: 18px;">
                 <label style="color: #facc15;">Master Security PIN (4 to 6 Digits):</label>
                 <div class="pin-input-group">
@@ -475,7 +468,6 @@
         </form>
     </div>
 
-    <!-- CHANGE PORTAL PASSWORD & PROFILE -->
     <div style="display: flex; flex-direction: column; gap: 20px;">
         <div class="settings-card">
             <h3 class="card-title" style="color:#ff6b6b;">Change Master Portal Password</h3>
@@ -529,7 +521,6 @@
     </div>
 
     <div style="display:flex; gap:30px; flex-wrap:wrap;">
-        <!-- Left: Provisioning Form -->
         <div style="flex:1; min-width:300px; background:#161622; padding:20px; border-radius:6px; border:1px solid #2d2d3d;">
             <h4 style="margin-top:0; color:#fff; font-size:15px; border-bottom:1px solid #2d2d3d; padding-bottom:8px;">+ Provision New Access Key</h4>
             <form method="post" action="/portal/{{ username }}/settings">
@@ -572,7 +563,6 @@
             </form>
         </div>
 
-        <!-- Right: Clearance Registry -->
         <div style="flex:2; min-width:400px; background:#161622; padding:20px; border-radius:6px; border:1px solid #2d2d3d; overflow-x:auto;">
             <h4 style="margin-top:0; color:#fff; font-size:15px; border-bottom:1px solid #2d2d3d; padding-bottom:8px;">Active Operational Clearance Registry</h4>
             <table class="staff-table">
@@ -696,6 +686,13 @@
                 <option value="recipes">Product Recipes (Menu Items → Portions)</option>
                 <option value="prep_recipes">Kitchen Prep Sub-Recipes (Portions → Raw Materials)</option>
             </select>
+
+            <label style="color: #facc15;">Duplicate Handling Policy (Ingredients & Products):</label>
+            <select name="duplicate_policy" style="margin-bottom: 12px; border-color: #f59e0b;">
+                <option value="skip_existing" selected>Add New Only — Skip Existing (Protects Units & Recipes)</option>
+                <option value="update_prices_lock_units">Update Prices Only — Lock Units (Flags Unit Mismatches)</option>
+                <option value="overwrite_all">Overwrite All Existing Records (Full Sync)</option>
+            </select>
             
             <label>Attach Completed Excel (.xlsx) or CSV File:</label>
             <input type="file" name="csv_file" accept=".xlsx,.xls,.csv" required style="background: #161622; border: 1px solid #3f3f46; color: #fff; padding: 8px; width: 100%; border-radius: 4px; margin-bottom: 15px; font-size: 12.5px;">
@@ -810,7 +807,6 @@ function togglePasswordVisibility(inputId, btnEl) {
     }
 }
 
-// REAL-TIME PHYSICAL THERMAL RECEIPT LIVE-PREVIEW ENGINE
 function updateReceiptLivePreview() {
     const headerInput = document.getElementById('cfg_header_name');
     if (!headerInput) return;

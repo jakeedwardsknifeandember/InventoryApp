@@ -1,4 +1,4 @@
-# routes/settings.py - Enterprise Settings Engine with Sub-Tab Routing, Color-Coded Excel/CSV Sync, Clickable Dropdowns, Strict Auto-ID, Carry-Down & Master Security PIN
+# routes/settings.py - Enterprise Settings Engine with Sub-Tab Routing, Color-Coded Excel/CSV Sync, Clickable Dropdowns, Strict Auto-ID, Carry-Down, 3-Mode Duplicate Protection & Master Security PIN
 from flask import Blueprint, request, redirect, session, render_template, send_file
 from modules.database import InventoryDB
 from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
@@ -34,6 +34,22 @@ EDITABLE_COLUMNS_MAP = {
     }
 }
 
+def parse_clean_number(val, default=0.0):
+    """Safely parses numbers even if they contain stray unit text like '1000g' or commas."""
+    if val is None or pd.isna(val):
+        return default
+    try:
+        return float(val)
+    except (ValueError, TypeError):
+        s = str(val).replace(',', '').strip()
+        m = re.search(r'-?\d+(\.\d+)?', s)
+        if m:
+            try:
+                return float(m.group(0))
+            except ValueError:
+                return default
+        return default
+
 def build_styled_excel_buffer(df, data_type, ref_lists=None):
     """Generates a color-coded .xlsx workbook with Green (Editable) / Gray (Auto) highlights, clickable dropdowns, and an Instructions tab."""
     buffer = io.BytesIO()
@@ -43,7 +59,6 @@ def build_styled_excel_buffer(df, data_type, ref_lists=None):
         df.to_excel(writer, sheet_name='Data', index=False)
         ws = writer.sheets['Data']
 
-        # Styling palette
         green_header_fill = PatternFill(start_color='166534', end_color='166534', fill_type='solid')
         green_cell_fill = PatternFill(start_color='F0FDF4', end_color='F0FDF4', fill_type='solid')
         gray_header_fill = PatternFill(start_color='475569', end_color='475569', fill_type='solid')
@@ -54,7 +69,6 @@ def build_styled_excel_buffer(df, data_type, ref_lists=None):
         thin_side = Side(style='thin', color='CBD5E1')
         cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
 
-        # Style at least 50 rows on templates so staff can immediately see editable zones
         max_styled_row = max(len(df) + 1, 51)
         max_dropdown_row = max(len(df) + 100, 200)
 
@@ -105,7 +119,6 @@ def build_styled_excel_buffer(df, data_type, ref_lists=None):
                     hc.font = header_font
                     ws_ref.column_dimensions[get_column_letter(r_cidx)].width = 32
 
-                # Attach Excel DataValidation dropdowns to matching Data columns
                 dropdown_bindings = []
                 if data_type == 'recipes':
                     dropdown_bindings = [
@@ -251,16 +264,13 @@ def build_strict_entity_resolver(id_name_pairs):
             exact_lower_map[str(name).strip().lower()] = iid
 
     def resolve_strict(val_id, val_name):
-        # Prioritize exact name match (case-insensitive, exact spaces)
         if val_name and pd.notna(val_name):
             n_clean = str(val_name).strip().lower()
             if n_clean and n_clean not in ['nan', 'none', 'null']:
                 if n_clean in exact_lower_map:
                     return exact_lower_map[n_clean]
-                # If a name was explicitly typed and does not match exactly, do NOT guess
                 return None
 
-        # Fallback to exact ID match only if name was left blank
         if val_id and pd.notna(val_id):
             id_clean = str(val_id).strip()
             if id_clean in valid_ids:
@@ -561,6 +571,10 @@ def web_settings_tab(username):
         elif action == 'bulk_import':
             target_tab = "data"
             target_table = request.form.get('import_target')
+            duplicate_policy = request.form.get('duplicate_policy', 'skip_existing').strip().lower()
+            if duplicate_policy not in ['skip_existing', 'update_prices_lock_units', 'overwrite_all']:
+                duplicate_policy = 'skip_existing'
+
             uploaded_file = request.files.get('csv_file')
             
             if not uploaded_file or uploaded_file.filename == '':
@@ -632,7 +646,6 @@ def web_settings_tab(username):
                             if not raw_pid and not raw_pname and not raw_iid and not raw_iname:
                                 continue
 
-                            # Carry-down Product from previous row if left blank
                             if not raw_pid and not raw_pname:
                                 if last_resolved_pid:
                                     resolved_pid = last_resolved_pid
@@ -652,11 +665,7 @@ def web_settings_tab(username):
                                 skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Ingredient '{raw_iname or raw_iid}' (check spelling & spaces).")
                                 continue
 
-                            try:
-                                qty_val = float(row[qty_col]) if qty_col and pd.notna(row.get(qty_col)) else 0.0
-                            except (ValueError, TypeError):
-                                qty_val = 0.0
-
+                            qty_val = parse_clean_number(row.get(qty_col), 0.0) if qty_col else 0.0
                             if qty_val <= 0:
                                 skipped_rows.append(f"Row {row_idx+2}: Invalid quantity ({qty_val}) for product {resolved_pid}")
                                 continue
@@ -715,7 +724,7 @@ def web_settings_tab(username):
                                 feedback_msg = "Error: No valid recipe rows found in uploaded file."
                             alert_type = "danger"
 
-                    # SCENARIO B: KITCHEN PREP RECIPES (STRICT CASE-INSENSITIVE NAME + CARRY-DOWN FOR NAME & BATCH_YIELD)
+                    # SCENARIO B: KITCHEN PREP RECIPES (STRICT CASE-INSENSITIVE NAME + CARRY-DOWN)
                     elif target_table == 'prep_recipes':
                         col_map = {str(col).lower().strip().replace(' ', '_'): col for col in df.columns}
                         
@@ -755,19 +764,14 @@ def web_settings_tab(username):
                             if not raw_pid and not raw_pname and not raw_iid and not raw_iname:
                                 continue
 
-                            # Parse Batch_Yield if provided on this row
                             row_yield_provided = False
                             row_yield_val = None
                             if yield_col and pd.notna(row.get(yield_col)) and str(row.get(yield_col)).strip() != "":
-                                try:
-                                    parsed_y = float(row[yield_col])
-                                    if parsed_y > 0:
-                                        row_yield_val = parsed_y
-                                        row_yield_provided = True
-                                except (ValueError, TypeError):
-                                    pass
+                                parsed_y = parse_clean_number(row.get(yield_col), 0.0)
+                                if parsed_y > 0:
+                                    row_yield_val = parsed_y
+                                    row_yield_provided = True
 
-                            # Carry-down Prepped Item & Batch_Yield from previous row if left blank
                             if not raw_pid and not raw_pname:
                                 if last_resolved_pid:
                                     resolved_pid = last_resolved_pid
@@ -790,11 +794,7 @@ def web_settings_tab(username):
                                 skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Raw Ingredient '{raw_iname or raw_iid}' (check spelling & spaces).")
                                 continue
 
-                            try:
-                                qty_val = float(row[qty_col]) if qty_col and pd.notna(row.get(qty_col)) else 0.0
-                            except (ValueError, TypeError):
-                                qty_val = 0.0
-
+                            qty_val = parse_clean_number(row.get(qty_col), 0.0) if qty_col else 0.0
                             if qty_val <= 0:
                                 skipped_rows.append(f"Row {row_idx+2}: Invalid quantity ({qty_val}) for prepped item {resolved_pid}")
                                 continue
@@ -865,7 +865,7 @@ def web_settings_tab(username):
                                 feedback_msg = "Error: No valid kitchen prep rows found in uploaded file."
                             alert_type = "danger"
 
-                    # SCENARIO C: INGREDIENTS OR PRODUCTS SAFE UPSERT
+                    # SCENARIO C: INGREDIENTS OR PRODUCTS SAFE UPSERT WITH 3-MODE DUPLICATE PROTECTION
                     else:
                         cursor = conn.cursor()
                         is_ingredients = (target_table == 'ingredients')
@@ -877,10 +877,13 @@ def web_settings_tab(username):
                         cursor.execute(f"PRAGMA table_info({target_table_name})")
                         valid_cols = [row[1] for row in cursor.fetchall()]
 
+                        id_to_type = {}
+                        id_to_unit = {}
                         if is_ingredients:
-                            cursor.execute("SELECT Ingredient_ID, Ingredient_Name, Ingredient_Type FROM Ingredients")
+                            cursor.execute("SELECT Ingredient_ID, Ingredient_Name, Ingredient_Type, Unit FROM Ingredients")
                             existing_rows = cursor.fetchall()
                             id_to_type = {r[0]: (r[2] or 'RAW') for r in existing_rows if r and r[0]}
+                            id_to_unit = {r[0]: str(r[3] or '').strip().lower() for r in existing_rows if r and r[0]}
                             occupied_ids = set(id_to_type.keys())
                             ing_pairs = [(r[0], r[1]) for r in existing_rows]
                             valid_ids, resolve_existing = build_entity_resolver(ing_pairs)
@@ -901,9 +904,12 @@ def web_settings_tab(username):
                                 pass
                         next_seq_num = max(nums) + 1 if nums else 1
 
-                        processed_count = 0
+                        inserted_count = 0
+                        updated_count = 0
+                        skipped_count = 0
+                        skipped_rows = []
 
-                        for _, row in df.iterrows():
+                        for row_idx, row in df.iterrows():
                             row_dict = {k: v for k, v in row.items() if pd.notna(v)}
                             
                             name_val = str(row_dict.get(name_col, '')).strip()
@@ -942,25 +948,13 @@ def web_settings_tab(username):
                             csv_id = str(row_dict.get(id_col, '')).strip()
 
                             if is_ingredients:
-                                try:
-                                    p_cost = float(pd.to_numeric(row_dict.get('Purchase_Cost', 0.0), errors='coerce') or 0.0)
-                                except (ValueError, TypeError):
-                                    p_cost = 0.0
-                                    
-                                try:
-                                    p_size = float(pd.to_numeric(row_dict.get('Pack_Size', 1.0), errors='coerce') or 1.0)
-                                    if p_size <= 0: 
-                                        p_size = 1.0
-                                except (ValueError, TypeError):
+                                p_cost = parse_clean_number(row_dict.get('Purchase_Cost', 0.0), 0.0)
+                                p_size = parse_clean_number(row_dict.get('Pack_Size', 1.0), 1.0)
+                                if p_size <= 0:
                                     p_size = 1.0
-                                    
-                                try:
-                                    c_unit = float(pd.to_numeric(row_dict.get('Cost_Per_Unit', 0.0), errors='coerce') or 0.0)
-                                except (ValueError, TypeError):
-                                    c_unit = 0.0
+                                c_unit = parse_clean_number(row_dict.get('Cost_Per_Unit', 0.0), 0.0)
 
                                 row_dict['Pack_Size'] = p_size
-                                
                                 if p_cost > 0:
                                     row_dict['Purchase_Cost'] = p_cost
                                     row_dict['Cost_Per_Unit'] = round(p_cost / p_size, 4)
@@ -971,18 +965,56 @@ def web_settings_tab(username):
                             target_id = resolve_existing(csv_id, name_val)
 
                             if target_id:
-                                if is_ingredients:
-                                    is_prepped = (id_to_type.get(target_id) == 'PREPPED')
-                                    if is_prepped and 'Ingredient_Type' in row_dict and row_dict['Ingredient_Type'] != 'PREPPED':
-                                        del row_dict['Ingredient_Type']
+                                # MODE 1: ADD NEW ONLY — SKIP EXISTING
+                                if duplicate_policy == 'skip_existing':
+                                    skipped_count += 1
+                                    skipped_rows.append(
+                                        f"Row {row_idx+2}: Skipped existing item '{name_val}' ({target_id}) — preserved current unit & pricing."
+                                    )
+                                    continue
 
-                                update_cols = [k for k in row_dict.keys() if k in valid_cols and k != id_col]
-                                if update_cols:
-                                    set_clause = ", ".join([f"{k} = ?" for k in update_cols])
-                                    update_values = tuple([row_dict[k] for k in update_cols] + [target_id])
-                                    cursor.execute(f"UPDATE {target_table_name} SET {set_clause} WHERE {id_col} = ?", update_values)
+                                # MODE 2: UPDATE PRICES ONLY — LOCK UNITS
+                                elif duplicate_policy == 'update_prices_lock_units':
+                                    if is_ingredients:
+                                        existing_unit = id_to_unit.get(target_id, '')
+                                        uploaded_unit = str(row_dict.get('Unit', '') or '').strip().lower()
+                                        if uploaded_unit and existing_unit and uploaded_unit != existing_unit:
+                                            skipped_count += 1
+                                            skipped_rows.append(
+                                                f"Row {row_idx+2}: Unit Mismatch for '{name_val}' ({target_id}) — Existing: '{existing_unit}', Uploaded: '{uploaded_unit}'. Skipped to protect recipes."
+                                            )
+                                            continue
+
+                                        price_only_cols = ['Purchase_Cost', 'Pack_Size', 'Cost_Per_Unit', 'Purchase_Unit']
+                                        update_cols = [k for k in price_only_cols if k in row_dict and k in valid_cols]
+                                    else:
+                                        update_cols = [k for k in ['Selling_Price'] if k in row_dict and k in valid_cols]
+
+                                    if update_cols:
+                                        set_clause = ", ".join([f"{k} = ?" for k in update_cols])
+                                        update_values = tuple([row_dict[k] for k in update_cols] + [target_id])
+                                        cursor.execute(f"UPDATE {target_table_name} SET {set_clause} WHERE {id_col} = ?", update_values)
+                                        updated_count += 1
+                                    else:
+                                        skipped_count += 1
+                                    continue
+
+                                # MODE 3: OVERWRITE ALL (FULL SYNC)
+                                else:
+                                    if is_ingredients:
+                                        is_prepped = (id_to_type.get(target_id) == 'PREPPED')
+                                        if is_prepped and 'Ingredient_Type' in row_dict and row_dict['Ingredient_Type'] != 'PREPPED':
+                                            del row_dict['Ingredient_Type']
+
+                                    update_cols = [k for k in row_dict.keys() if k in valid_cols and k != id_col]
+                                    if update_cols:
+                                        set_clause = ", ".join([f"{k} = ?" for k in update_cols])
+                                        update_values = tuple([row_dict[k] for k in update_cols] + [target_id])
+                                        cursor.execute(f"UPDATE {target_table_name} SET {set_clause} WHERE {id_col} = ?", update_values)
+                                        updated_count += 1
 
                             else:
+                                # BRAND NEW ITEM: INSERT
                                 if csv_id and csv_id in occupied_ids:
                                     target_id = f"{prefix}{next_seq_num:03d}"
                                     next_seq_num += 1
@@ -1003,16 +1035,19 @@ def web_settings_tab(username):
                                 placeholders = ", ".join(["?"] * len(insert_data))
                                 values = tuple(insert_data.values())
                                 cursor.execute(f"INSERT INTO {target_table_name} ({cols}) VALUES ({placeholders})", values)
-
-                            processed_count += 1
+                                inserted_count += 1
 
                         heal_database_integrity(conn)
                         conn.commit()
                         conn.close()
 
                         client_db.update_all_product_costs()
-                        feedback_msg = f"Success: Safely processed {processed_count} records into {target_table_name}."
-                        alert_type = "success"
+                        feedback_msg = f"Import Complete ({target_table_name}): {inserted_count} new added, {updated_count} updated, {skipped_count} skipped."
+                        if skipped_rows:
+                            session['skipped_errors'] = skipped_rows
+                            alert_type = "warning"
+                        else:
+                            alert_type = "success"
 
                 except Exception as e:
                     feedback_msg = f"File Format Error: {str(e)}"
