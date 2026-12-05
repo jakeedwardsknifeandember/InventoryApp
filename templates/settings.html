@@ -599,7 +599,6 @@
                             </select>
                         </td>
                         <td>
-                            <!-- MODE A: MAP TO EXISTING -->
                             <div id="fixMapBox_{{ idx }}" style="display: {% if default_act == 'map' %}block{% else %}none{% endif %};">
                                 <select name="res_map_id_{{ idx }}">
                                     <option value="">-- Choose existing item --</option>
@@ -615,7 +614,6 @@
                                 </select>
                             </div>
 
-                            <!-- MODE B: CREATE NEW INGREDIENT -->
                             {% if is_ing %}
                             <div id="fixCreateBox_{{ idx }}" style="display: {% if default_act == 'create' %}grid{% else %}none{% endif %}; grid-template-columns: 2fr 1fr 1fr; gap: 6px;">
                                 <input type="text" name="res_new_name_{{ idx }}" value="{{ item.raw_name }}" placeholder="Ingredient Name">
@@ -627,7 +625,6 @@
                             </div>
                             {% endif %}
 
-                            <!-- MODE C: SKIP -->
                             <div id="fixSkipBox_{{ idx }}" style="display: {% if default_act == 'skip' %}block{% else %}none{% endif %}; color:#94a3b8; font-size:12px; font-style:italic;">
                                 All {{ item.count }} row(s) referencing "{{ item.raw_name }}" will be skipped.
                             </div>
@@ -700,19 +697,21 @@
             <input type="hidden" name="action_type" value="bulk_import">
             
             <label>Select Destination Table to Import:</label>
-            <select name="import_target" required style="margin-bottom: 12px;">
+            <select name="import_target" id="importTargetSelect" required style="margin-bottom: 12px;" onchange="toggleDuplicatePolicyBox()">
                 <option value="ingredients">Ingredients Database</option>
                 <option value="products">Products & Menu Items</option>
                 <option value="recipes">Product Recipes (Menu Items → Portions)</option>
                 <option value="prep_recipes">Kitchen Prep Sub-Recipes (Portions → Raw Materials)</option>
             </select>
 
-            <label style="color: #facc15;">Duplicate Handling Policy (Ingredients & Products):</label>
-            <select name="duplicate_policy" style="margin-bottom: 12px; border-color: #f59e0b;">
-                <option value="skip_existing" selected>Add New Only — Skip Existing (Protects Units & Recipes)</option>
-                <option value="update_prices_lock_units">Update Prices Only — Lock Units (Flags Unit Mismatches)</option>
-                <option value="overwrite_all">Overwrite All Existing Records (Full Sync)</option>
-            </select>
+            <div id="duplicatePolicyWrapper">
+                <label style="color: #facc15;">Duplicate Handling Policy:</label>
+                <select name="duplicate_policy" style="margin-bottom: 12px; border-color: #f59e0b;">
+                    <option value="skip_existing" selected>Add New Only — Skip Existing (Protects Units & Recipes)</option>
+                    <option value="update_prices_lock_units">Update Prices Only — Lock Units (Flags Unit Mismatches)</option>
+                    <option value="overwrite_all">Overwrite All Existing Records (Full Sync)</option>
+                </select>
+            </div>
             
             <label>Attach Completed Excel (.xlsx) or CSV File:</label>
             <input type="file" name="csv_file" accept=".xlsx,.xls,.csv" required style="background: #161622; border: 1px solid #3f3f46; color: #fff; padding: 8px; width: 100%; border-radius: 4px; margin-bottom: 15px; font-size: 12.5px;">
@@ -796,6 +795,14 @@
 </div>
 
 <script>
+function toggleDuplicatePolicyBox() {
+    const targetSel = document.getElementById('importTargetSelect');
+    const policyBox = document.getElementById('duplicatePolicyWrapper');
+    if (!targetSel || !policyBox) return;
+    const val = targetSel.value;
+    policyBox.style.display = (val === 'ingredients' || val === 'products') ? 'block' : 'none';
+}
+
 function toggleFixRowMode(idx) {
     const val = document.getElementById('resAction_' + idx).value;
     const mapBox = document.getElementById('fixMapBox_' + idx);
@@ -901,6 +908,7 @@ function updateReceiptLivePreview() {
 
 document.addEventListener("DOMContentLoaded", function() {
     updateReceiptLivePreview();
+    toggleDuplicatePolicyBox();
 });
 </script>
 

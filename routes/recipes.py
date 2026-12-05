@@ -1,4 +1,4 @@
-# routes/recipes.py - 3-Tab Recipes Studio with Atomic SQLite Transactions (Race-Condition Safe), Searchable Comboboxes, Packaging Split, Copy Formula & NaN-Safe Math
+# routes/recipes.py - 3-Tab Recipes Studio with Atomic SQLite Transactions (Race-Condition Safe), Full Prep Deletion, Searchable Comboboxes, Packaging Split, Copy Formula & NaN-Safe Math
 from flask import Blueprint, request, redirect, session, render_template, flash
 from werkzeug.utils import secure_filename
 from modules.database import InventoryDB
@@ -128,21 +128,59 @@ def atomic_save_prep_recipe(db_path, prepped_id, recipe_items, batch_yield):
         conn.close()
 
 def atomic_delete_recipe(db_path, recipe_type, target_id):
-    """Atomically deletes ONLY the targeted product or prep recipe rows."""
+    """Atomically deletes the targeted recipe rows, and for Kitchen Prep also removes the PREPPED item from Ingredients if unlinked."""
     conn = sqlite3.connect(db_path, timeout=30.0)
     cursor = conn.cursor()
     cursor.execute("BEGIN IMMEDIATE")
+    msg = "Recipe formula deleted."
+    alert_type = "success"
     try:
+        tid = str(target_id)
         if recipe_type == 'prep':
-            cursor.execute("DELETE FROM Prep_Recipes WHERE Prepped_Ingredient_ID = ?", (str(target_id),))
+            # 1. Remove its Prep_Recipes rows and guide metadata
+            cursor.execute("DELETE FROM Prep_Recipes WHERE Prepped_Ingredient_ID = ?", (tid,))
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Recipe_Guides'")
+            if cursor.fetchone():
+                cursor.execute("DELETE FROM Recipe_Guides WHERE Target_ID = ?", (tid,))
+
+            # 2. Check if this prepped item is still referenced by any Menu Recipe, Modifier, or other Prep Recipe
+            is_linked = False
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Recipes'")
+            if cursor.fetchone():
+                cursor.execute("SELECT COUNT(*) FROM Recipes WHERE Ingredient_ID = ?", (tid,))
+                if cursor.fetchone()[0] > 0:
+                    is_linked = True
+
+            if not is_linked:
+                cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Modifier_Recipes'")
+                if cursor.fetchone():
+                    cursor.execute("SELECT COUNT(*) FROM Modifier_Recipes WHERE Ingredient_ID = ?", (tid,))
+                    if cursor.fetchone()[0] > 0:
+                        is_linked = True
+
+            if not is_linked:
+                cursor.execute("SELECT COUNT(*) FROM Prep_Recipes WHERE Raw_Ingredient_ID = ?", (tid,))
+                if cursor.fetchone()[0] > 0:
+                    is_linked = True
+
+            if not is_linked:
+                cursor.execute("DELETE FROM Ingredients WHERE Ingredient_ID = ?", (tid,))
+                msg = f"Kitchen Prep item ({tid}) and its formula were permanently deleted."
+                alert_type = "success"
+            else:
+                msg = f"Prep formula cleared, but ({tid}) was kept in Ingredients because it is still used in an active Menu Recipe."
+                alert_type = "warning"
         else:
-            cursor.execute("DELETE FROM Recipes WHERE Product_ID = ?", (str(target_id),))
+            cursor.execute("DELETE FROM Recipes WHERE Product_ID = ?", (tid,))
+            msg = f"Menu recipe formula for ({tid}) cleared."
+            alert_type = "success"
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     finally:
         conn.close()
+    return msg, alert_type
 
 def get_bar_categories(db_path, all_categories):
     """Retrieves the list of categories assigned to the Bar tab. Auto-detects beverage categories on first run."""
@@ -399,9 +437,9 @@ def web_recipes_tab(username):
             return redirect(f"/portal/{username}/recipes?tab={recipe_type}&product_id={target_id}")
             
         elif action == 'delete_recipe':
-            atomic_delete_recipe(db_path, recipe_type, target_id)
+            msg, alert_type = atomic_delete_recipe(db_path, recipe_type, target_id)
             db.update_all_product_costs()
-            return redirect(f"/portal/{username}/recipes?tab={recipe_type}")
+            return redirect(f"/portal/{username}/recipes?tab={recipe_type}&msg={msg}&alert_type={alert_type}")
 
         elif action == 'clean_duplicate_prep':
             ing_df = db.read_tab('Ingredients')
@@ -564,6 +602,8 @@ def web_recipes_tab(username):
 
     elif current_tab == 'prep' and not ingredients_df.empty:
         prepped_ingredients_df = ingredients_df[ingredients_df['Ingredient_Type'] == 'PREPPED']
+        if 'Active' in prepped_ingredients_df.columns:
+            prepped_ingredients_df = prepped_ingredients_df[prepped_ingredients_df['Active'].astype(str).str.strip().str.upper() != 'NO']
         categories = sorted(list(set(i.get('Category', 'General') for i in prepped_ingredients_df.to_dict('records') if i.get('Category')))) if not prepped_ingredients_df.empty else []
         
         for _, ing_row in prepped_ingredients_df.iterrows():
@@ -667,7 +707,9 @@ def web_recipes_tab(username):
         ingredients_json=json.dumps(ingredients_js),
         recipes_copy_json=json.dumps(recipes_copy_map),
         product_prices_json=json.dumps(product_prices_map),
-        unallocated_prepped_items=[i for i in ingredients_df.to_dict('records') if i.get('Ingredient_Type') == 'PREPPED'] if not ingredients_df.empty else []
+        unallocated_prepped_items=[i for i in ingredients_df.to_dict('records') if i.get('Ingredient_Type') == 'PREPPED'] if not ingredients_df.empty else [],
+        msg=request.args.get('msg', ''),
+        alert_type=request.args.get('alert_type', 'success')
     )
 
 
