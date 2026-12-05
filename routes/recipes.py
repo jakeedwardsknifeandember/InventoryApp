@@ -1,4 +1,4 @@
-# routes/recipes.py - 3-Tab Recipes Studio with Atomic SQLite Transactions (Race-Condition Safe), Full Prep Deletion, Searchable Comboboxes, Packaging Split, Copy Formula & NaN-Safe Math
+# routes/recipes.py - 3-Tab Recipes Studio with Atomic SQLite Transactions, Prep_Notes Support, Full Prep Deletion, Copy Formula & Steps, Searchable Comboboxes, Packaging Split & NaN-Safe Math
 from flask import Blueprint, request, redirect, session, render_template, flash
 from werkzeug.utils import secure_filename
 from modules.database import InventoryDB
@@ -28,11 +28,23 @@ def safe_float(val, default=0.0):
     except (ValueError, TypeError):
         return default
 
+def clean_note(val):
+    """Safely cleans a Prep_Notes value into a stripped string."""
+    if val is None:
+        return ""
+    try:
+        if pd.isna(val):
+            return ""
+    except Exception:
+        pass
+    s = str(val).strip()
+    return "" if s.lower() in ('nan', 'none', 'null') else s
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 def ensure_recipe_guides_table(db_path):
-    """Creates/migrates Recipe_Guides and Store_Settings tables safely without altering core tables."""
+    """Creates/migrates Recipe_Guides, Store_Settings, and Prep_Notes columns on Recipes & Prep_Recipes."""
     conn = sqlite3.connect(db_path, timeout=20.0)
     cursor = conn.cursor()
     cursor.execute("""
@@ -67,11 +79,41 @@ def ensure_recipe_guides_table(db_path):
             Setting_Value TEXT
         )
     """)
+
+    for tbl in ('Recipes', 'Prep_Recipes'):
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (tbl,))
+        if cursor.fetchone():
+            cursor.execute(f"PRAGMA table_info({tbl})")
+            tbl_cols = {row[1] for row in cursor.fetchall()}
+            if 'Prep_Notes' not in tbl_cols:
+                cursor.execute(f"ALTER TABLE {tbl} ADD COLUMN Prep_Notes TEXT DEFAULT ''")
+
     conn.commit()
     conn.close()
 
+def get_recipe_prep_notes_map(db_path):
+    """Loads (Product_ID, Ingredient_ID) -> Prep_Notes map directly from SQLite."""
+    notes_map = {}
+    try:
+        conn = sqlite3.connect(db_path, timeout=20.0)
+        cursor = conn.cursor()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Recipes'")
+        if cursor.fetchone():
+            cursor.execute("PRAGMA table_info(Recipes)")
+            cols = {row[1] for row in cursor.fetchall()}
+            if 'Prep_Notes' in cols:
+                cursor.execute("SELECT Product_ID, Ingredient_ID, Prep_Notes FROM Recipes")
+                for pid, iid, note in cursor.fetchall():
+                    n = clean_note(note)
+                    if n:
+                        notes_map[(str(pid), str(iid))] = n
+        conn.close()
+    except Exception:
+        pass
+    return notes_map
+
 def atomic_save_product_recipe(db_path, product_id, recipe_items):
-    """Atomically updates ONLY this product's rows in Recipes without ever dropping or replacing the table."""
+    """Atomically updates ONLY this product's rows in Recipes (including Prep_Notes) without dropping the table."""
     conn = sqlite3.connect(db_path, timeout=30.0)
     cursor = conn.cursor()
     cursor.execute("""
@@ -80,16 +122,28 @@ def atomic_save_product_recipe(db_path, product_id, recipe_items):
             Product_ID TEXT,
             Ingredient_ID TEXT,
             Quantity_Required REAL,
-            Unit TEXT
+            Unit TEXT,
+            Prep_Notes TEXT DEFAULT ''
         )
     """)
+    cursor.execute("PRAGMA table_info(Recipes)")
+    if 'Prep_Notes' not in {row[1] for row in cursor.fetchall()}:
+        cursor.execute("ALTER TABLE Recipes ADD COLUMN Prep_Notes TEXT DEFAULT ''")
+
     cursor.execute("BEGIN IMMEDIATE")
     try:
         cursor.execute("DELETE FROM Recipes WHERE Product_ID = ?", (str(product_id),))
         for idx, item in enumerate(recipe_items, start=1):
             cursor.execute(
-                "INSERT INTO Recipes (Recipe_ID, Product_ID, Ingredient_ID, Quantity_Required, Unit) VALUES (?, ?, ?, ?, ?)",
-                (f"{product_id}-REC{idx:03d}", str(product_id), str(item['ingredient_id']), float(item['quantity']), str(item['unit']))
+                "INSERT INTO Recipes (Recipe_ID, Product_ID, Ingredient_ID, Quantity_Required, Unit, Prep_Notes) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    f"{product_id}-REC{idx:03d}",
+                    str(product_id),
+                    str(item['ingredient_id']),
+                    float(item['quantity']),
+                    str(item['unit']),
+                    clean_note(item.get('prep_note', ''))
+                )
             )
         conn.commit()
     except Exception:
@@ -99,7 +153,7 @@ def atomic_save_product_recipe(db_path, product_id, recipe_items):
         conn.close()
 
 def atomic_save_prep_recipe(db_path, prepped_id, recipe_items, batch_yield):
-    """Atomically updates ONLY this prepped item's rows in Prep_Recipes without ever dropping or replacing the table."""
+    """Atomically updates ONLY this prepped item's rows in Prep_Recipes (including Prep_Notes) without dropping the table."""
     conn = sqlite3.connect(db_path, timeout=30.0)
     cursor = conn.cursor()
     cursor.execute("""
@@ -109,16 +163,29 @@ def atomic_save_prep_recipe(db_path, prepped_id, recipe_items, batch_yield):
             Raw_Ingredient_ID TEXT,
             Quantity_Required REAL,
             Unit TEXT,
-            Batch_Yield REAL
+            Batch_Yield REAL,
+            Prep_Notes TEXT DEFAULT ''
         )
     """)
+    cursor.execute("PRAGMA table_info(Prep_Recipes)")
+    if 'Prep_Notes' not in {row[1] for row in cursor.fetchall()}:
+        cursor.execute("ALTER TABLE Prep_Recipes ADD COLUMN Prep_Notes TEXT DEFAULT ''")
+
     cursor.execute("BEGIN IMMEDIATE")
     try:
         cursor.execute("DELETE FROM Prep_Recipes WHERE Prepped_Ingredient_ID = ?", (str(prepped_id),))
         for idx, item in enumerate(recipe_items, start=1):
             cursor.execute(
-                "INSERT INTO Prep_Recipes (Prep_Recipe_ID, Prepped_Ingredient_ID, Raw_Ingredient_ID, Quantity_Required, Unit, Batch_Yield) VALUES (?, ?, ?, ?, ?, ?)",
-                (f"{prepped_id}-PREP{idx:03d}", str(prepped_id), str(item['ingredient_id']), float(item['quantity']), str(item['unit']), float(batch_yield))
+                "INSERT INTO Prep_Recipes (Prep_Recipe_ID, Prepped_Ingredient_ID, Raw_Ingredient_ID, Quantity_Required, Unit, Batch_Yield, Prep_Notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    f"{prepped_id}-PREP{idx:03d}",
+                    str(prepped_id),
+                    str(item['ingredient_id']),
+                    float(item['quantity']),
+                    str(item['unit']),
+                    float(batch_yield),
+                    clean_note(item.get('prep_note', ''))
+                )
             )
         conn.commit()
     except Exception:
@@ -137,13 +204,11 @@ def atomic_delete_recipe(db_path, recipe_type, target_id):
     try:
         tid = str(target_id)
         if recipe_type == 'prep':
-            # 1. Remove its Prep_Recipes rows and guide metadata
             cursor.execute("DELETE FROM Prep_Recipes WHERE Prepped_Ingredient_ID = ?", (tid,))
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Recipe_Guides'")
             if cursor.fetchone():
                 cursor.execute("DELETE FROM Recipe_Guides WHERE Target_ID = ?", (tid,))
 
-            # 2. Check if this prepped item is still referenced by any Menu Recipe, Modifier, or other Prep Recipe
             is_linked = False
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Recipes'")
             if cursor.fetchone():
@@ -356,6 +421,7 @@ def web_recipes_tab(username):
             ing_ids = request.form.getlist('ingredient_id[]')
             qtys = request.form.getlist('quantity[]')
             units = request.form.getlist('unit[]')
+            prep_notes = request.form.getlist('prep_note[]')
             description_text = request.form.get('description', '').strip()
             procedures_text = request.form.get('procedures', '').strip()
             
@@ -364,7 +430,7 @@ def web_recipes_tab(username):
                 batch_yield_val = 1.0
             
             recipe_items = []
-            for i, q, u in zip(ing_ids, qtys, units):
+            for idx, (i, q, u) in enumerate(zip(ing_ids, qtys, units)):
                 i_clean = str(i or '').strip()
                 if i_clean and q:
                     raw_val = safe_float(q, 0.0)
@@ -372,10 +438,12 @@ def web_recipes_tab(username):
                         continue
                     base_u = base_unit_map.get(i_clean, '')
                     stored_val = convert_input_to_base_qty(raw_val, u, base_u)
+                    note_val = clean_note(prep_notes[idx]) if idx < len(prep_notes) else ''
                     recipe_items.append({
                         'ingredient_id': i_clean,
                         'quantity': stored_val,
-                        'unit': u
+                        'unit': u,
+                        'prep_note': note_val
                     })
             
             if recipe_type in ['bar', 'kitchen', 'product']:
@@ -458,6 +526,7 @@ def web_recipes_tab(username):
     ingredients_df = ingredients_df_master
     prep_recipes_df = db.read_tab('Prep_Recipes')
     guides_map = get_recipe_guides_map(db_path)
+    recipe_notes_map = get_recipe_prep_notes_map(db_path)
 
     master_cats_set = set()
     if not cats_df.empty and 'Category_Name' in cats_df.columns:
@@ -544,6 +613,7 @@ def web_recipes_tab(username):
                     ing_id = str(row.get('Ingredient_ID'))
                     qty = safe_float(row.get('Quantity_Required'), 0.0)
                     unit = str(row.get('Unit', '') or '').strip()
+                    note_val = clean_note(row.get('Prep_Notes', '')) or recipe_notes_map.get((p_id, ing_id), '')
                     
                     lookup = ing_lookup.get(ing_id, {
                         'name': str(row.get('Ingredient_Name', ing_id)),
@@ -559,7 +629,8 @@ def web_recipes_tab(username):
                     item_dict = {
                         'ID': ing_id, 'Name': lookup['name'], 'Qty': display_qty, 
                         'Unit': unit, 'Base_Unit': lookup['base_unit'],
-                        'Cost': cost, 'Total': total, 'Is_Packaging': is_pkg
+                        'Cost': cost, 'Total': total, 'Is_Packaging': is_pkg,
+                        'Prep_Notes': note_val
                     }
                     items.append(item_dict)
                     if is_pkg:
@@ -626,6 +697,7 @@ def web_recipes_tab(username):
                     raw_id = str(row.get('Raw_Ingredient_ID'))
                     qty = safe_float(row.get('Quantity_Required'), 0.0)
                     unit = str(row.get('Unit', '') or '').strip()
+                    note_val = clean_note(row.get('Prep_Notes', ''))
                     
                     lookup = ing_lookup.get(raw_id, {'name': 'Unknown Raw Material', 'base_unit': '', 'cost': 0.0, 'is_packaging': False})
                     cost = safe_float(lookup.get('cost'), 0.0)
@@ -636,7 +708,8 @@ def web_recipes_tab(username):
                     item_dict = {
                         'ID': raw_id, 'Name': lookup['name'], 'Qty': display_qty, 
                         'Unit': unit, 'Base_Unit': lookup['base_unit'],
-                        'Cost': cost, 'Total': total, 'Is_Packaging': is_pkg
+                        'Cost': cost, 'Total': total, 'Is_Packaging': is_pkg,
+                        'Prep_Notes': note_val
                     }
                     items.append(item_dict)
                     if is_pkg:
@@ -676,9 +749,11 @@ def web_recipes_tab(username):
             recipe_data.append(recipe_obj)
             grouped_recipes[ing_row['Ingredient_Name']] = [recipe_obj]
 
+    # Build copy payload including ingredients AND procedures/steps/metadata
     recipes_copy_map = {}
     for r in recipe_data:
-        if r['Items']:
+        has_steps = bool(r.get('Procedures') or r.get('Steps'))
+        if r['Items'] or has_steps:
             recipes_copy_map[r['Product_ID']] = {
                 'name': r['Product_Name'],
                 'items': [
@@ -687,10 +762,17 @@ def web_recipes_tab(username):
                         'name': it['Name'],
                         'qty': it['Qty'],
                         'unit': it['Unit'],
-                        'is_packaging': it['Is_Packaging']
+                        'is_packaging': it['Is_Packaging'],
+                        'prep_note': it.get('Prep_Notes', '')
                     }
                     for it in r['Items']
-                ]
+                ],
+                'description': r.get('Description', ''),
+                'procedures': r.get('Procedures', ''),
+                'storage': r.get('Storage', ''),
+                'shelf_life': r.get('Shelf_Life', ''),
+                'prep_time': r.get('Prep_Time', ''),
+                'steps': r.get('Steps', [])
             }
 
     return render_template(
@@ -715,7 +797,7 @@ def web_recipes_tab(username):
 
 @recipes_bp.route('/portal/<username>/recipes/export-guide', methods=['GET', 'POST'])
 def export_recipe_guide(username):
-    """Generates Bar (Blueprint / 4-Quadrant Cheat Sheet), Kitchen Plating Guide, or Kitchen Prep Sheet."""
+    """Generates Bar (Blueprint / 4-Quadrant Cheat Sheet), Kitchen Plating Guide, or Kitchen Prep Sheet with Prep_Notes."""
     username = username.lower().strip()
     if session.get('logged_in_user') != username and not session.get('is_admin'):
         return redirect('/login')
@@ -746,6 +828,7 @@ def export_recipe_guide(username):
 
     brand_name = get_store_brand_name(db_path, username)
     guides_map = get_recipe_guides_map(db_path)
+    recipe_notes_map = get_recipe_prep_notes_map(db_path)
     ingredients_df = db.read_tab('Ingredients')
     products_df = db.read_tab('Products')
     cats_df = db.read_tab('Categories')
@@ -809,8 +892,10 @@ def export_recipe_guide(username):
 
                         qty = safe_float(r.get('Quantity_Required'), 0.0)
                         unit = str(r.get('Unit', '') or '').strip()
+                        note_val = clean_note(r.get('Prep_Notes', '')) or recipe_notes_map.get((p_id, i_id), '')
                         ing_list.append({
                             'name': meta_i['name'],
+                            'prep_note': note_val,
                             'qty_display': format_ingredient_qty(qty, unit, meta_i['base_unit'])
                         })
 
@@ -824,6 +909,7 @@ def export_recipe_guide(username):
                     'variant_name': str(p.get('Variant_Name') or 'Regular').strip(),
                     'category': p_cat,
                     'ingredients': ing_list,
+                    'has_prep_notes': any(bool(x.get('prep_note')) for x in ing_list),
                     'description': meta['description'],
                     'procedures': steps,
                     'image_path': meta['image_path'],
@@ -865,8 +951,10 @@ def export_recipe_guide(username):
 
                         qty = safe_float(r.get('Quantity_Required'), 0.0)
                         unit = str(r.get('Unit', '') or '').strip()
+                        note_val = clean_note(r.get('Prep_Notes', ''))
                         ing_list.append({
                             'name': meta_i['name'],
+                            'prep_note': note_val,
                             'qty_display': format_ingredient_qty(qty, unit, meta_i['base_unit'])
                         })
 
@@ -881,6 +969,7 @@ def export_recipe_guide(username):
                     'variant_name': f"{batch_yield:g} {base_unit}",
                     'category': p_cat,
                     'ingredients': ing_list,
+                    'has_prep_notes': any(bool(x.get('prep_note')) for x in ing_list),
                     'description': meta['description'],
                     'procedures': [s['text'] for s in meta['steps'] if s.get('text')],
                     'image_path': meta['image_path'],
@@ -899,10 +988,13 @@ def export_recipe_guide(username):
 
     for parent_name, variants in parent_buckets.items():
         all_ing_names = []
+        ing_note_lookup = {}
         for v in variants:
             for item in v['ingredients']:
                 if item['name'] not in all_ing_names:
                     all_ing_names.append(item['name'])
+                if item.get('prep_note') and item['name'] not in ing_note_lookup:
+                    ing_note_lookup[item['name']] = item['prep_note']
 
         matrix_rows = []
         for ing_name in all_ing_names:
@@ -910,7 +1002,8 @@ def export_recipe_guide(username):
             for v in variants:
                 match = next((x['qty_display'] for x in v['ingredients'] if x['name'] == ing_name), '—')
                 row_vals.append(match)
-            matrix_rows.append({'ingredient': ing_name, 'values': row_vals})
+            display_label = f"{ing_name} ({ing_note_lookup[ing_name]})" if ing_name in ing_note_lookup else ing_name
+            matrix_rows.append({'ingredient': display_label, 'values': row_vals})
 
         best_desc = next((v['description'] for v in variants if v['description']), '')
         best_img = next((v['image_path'] for v in variants if v['image_path']), '')

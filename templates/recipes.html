@@ -103,6 +103,26 @@
     }
 </style>
 
+<!-- STANDARD PREP / CUT NOTES AUTOCOMPLETE -->
+<datalist id="standardPrepNotesList">
+    <option value="Small Dice">
+    <option value="Julienne">
+    <option value="Fine Julienne">
+    <option value="Round Slices">
+    <option value="Slant Slices">
+    <option value="Chopped">
+    <option value="Minced">
+    <option value="Toasted">
+    <option value="Blanched">
+    <option value="Fried">
+    <option value="Deveined">
+    <option value="Sunny Side Up">
+    <option value="1 Cup">
+    <option value="Wedge">
+    <option value="Grated">
+    <option value="Smashed">
+</datalist>
+
 <div class="container-fluid mt-3">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <h3 class="text-white m-0" style="font-weight: bold;">Recipes Studio Matrix</h3>
@@ -266,7 +286,7 @@
             </div>
         </div>
 
-        <!-- RIGHT DATA VIEWER (AUTO-GROUPED INGREDIENTS & PACKAGING) -->
+        <!-- RIGHT DATA VIEWER (AUTO-GROUPED INGREDIENTS & PACKAGING + PREP NOTES BADGES) -->
         <div class="col-md-8">
             <div class="card border-secondary bg-dark text-white h-100" style="min-height: 45vh;">
                 <div class="card-header bg-secondary text-white fw-bold">Recipe Specifications Summary Report</div>
@@ -339,7 +359,13 @@
                                     </tr>
                                     {% for item in r['Ingredient_Items'] %}
                                     <tr>
-                                        <td class="text-white fw-bold">{{ item['Name'] }} <small class="high-contrast-subtext font-monospace">({{ item['ID'] }})</small></td>
+                                        <td class="text-white fw-bold">
+                                            {{ item['Name'] }}
+                                            {% if item.get('Prep_Notes') %}
+                                            <span class="badge bg-warning text-dark ms-1" style="font-size: 10.5px;">{{ item['Prep_Notes'] }}</span>
+                                            {% endif %}
+                                            <small class="high-contrast-subtext font-monospace ms-1">({{ item['ID'] }})</small>
+                                        </td>
                                         <td class="text-light font-monospace">{{ item['Qty'] }}</td>
                                         <td><span class="badge bg-secondary">{{ item['Unit'] }}</span></td>
                                         <td class="text-light font-monospace">₱{{ "%.4f"|format(item['Cost']) }} / {{ item['Base_Unit'] }}</td>
@@ -625,7 +651,7 @@
                 </div>
                 <div class="modal-body">
                     <div class="row g-3 mb-3">
-                        <div class="col-md-7">
+                        <div class="col-md-6">
                             <label class="form-label fw-bold text-light">
                                 {% if current_tab != 'prep' %}Select Target Menu Item:{% else %}Select Target Kitchen Prepped Component:{% endif %}
                             </label>
@@ -642,7 +668,7 @@
                                 {% endif %}
                             </select>
                         </div>
-                        <div class="col-md-5">
+                        <div class="col-md-6">
                             <label class="form-label text-warning">Copy Formula From (Optional):</label>
                             <div class="input-group input-group-sm">
                                 <select id="copySource-create" class="form-select">
@@ -651,6 +677,10 @@
                                     <option value="{{ r['Product_ID'] }}">{{ r['Product_Name'] }}</option>
                                     {% endfor %}
                                 </select>
+                                <span class="input-group-text bg-dark border-secondary text-light" title="Also copy procedures/steps">
+                                    <input class="form-check-input mt-0 me-1" type="checkbox" id="copyIncludeSteps-create" checked>
+                                    <small style="font-size: 11px;">+ Steps</small>
+                                </span>
                                 <button type="button" class="btn btn-warning fw-bold text-dark" onclick="copyFormulaIntoModal('create')">Load</button>
                             </div>
                         </div>
@@ -665,15 +695,15 @@
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-info">STORAGE:</label>
-                                <input type="text" name="storage" class="form-control text-white" style="background:#1e1e24;" placeholder="e.g., Chiller">
+                                <input type="text" name="storage" id="prepStorage-create" class="form-control text-white" style="background:#1e1e24;" placeholder="e.g., Chiller">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-info">SHELF LIFE:</label>
-                                <input type="text" name="shelf_life" class="form-control text-white" style="background:#1e1e24;" placeholder="e.g., 6 Days">
+                                <input type="text" name="shelf_life" id="prepShelf-create" class="form-control text-white" style="background:#1e1e24;" placeholder="e.g., 6 Days">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-info">PREP TIME:</label>
-                                <input type="text" name="prep_time" class="form-control text-white" style="background:#1e1e24;" placeholder="e.g., 45 Minutes">
+                                <input type="text" name="prep_time" id="prepTime-create" class="form-control text-white" style="background:#1e1e24;" placeholder="e.g., 45 Minutes">
                             </div>
                         </div>
                     </div>
@@ -681,7 +711,7 @@
 
                     <!-- SECTION 1: RECIPE INGREDIENTS -->
                     <div class="section-divider-header d-flex justify-content-between align-items-center">
-                        <span class="text-info fw-bold font-monospace" style="font-size: 12px;">1. RECIPE INGREDIENTS (TYPE TO SEARCH)</span>
+                        <span class="text-info fw-bold font-monospace" style="font-size: 12px;">1. RECIPE INGREDIENTS (TYPE TO SEARCH + OPTIONAL PREP/CUT NOTE)</span>
                         <button type="button" class="btn btn-xs btn-info fw-bold py-0 px-2" style="font-size: 11.5px;" onclick="appendSearchableRow('ingRows-create', false)">+ Add Ingredient</button>
                     </div>
                     <div id="ingRows-create" class="mb-3"></div>
@@ -720,21 +750,40 @@
                     </div>
 
                     <hr class="border-secondary my-3">
+
+                    <!-- COPY STEPS ONLY PICKER -->
+                    <div class="row g-2 align-items-center mb-3 p-2 rounded border border-secondary" style="background: #161b26;">
+                        <div class="col-md-5">
+                            <small class="text-info fw-bold text-uppercase" style="font-size: 11px;">Copy Steps Only (Keeps Ingredients):</small>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="input-group input-group-sm">
+                                <select id="copyStepsSource-create" class="form-select">
+                                    <option value="">-- Pick recipe to copy steps from --</option>
+                                    {% for r in recipe_data if r['Procedures'] or r['Steps'] %}
+                                    <option value="{{ r['Product_ID'] }}">{{ r['Product_Name'] }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="button" class="btn btn-info fw-bold text-dark" onclick="copyStepsOnlyIntoModal('create')">Load Steps</button>
+                            </div>
+                        </div>
+                    </div>
+
                     {% if current_tab == 'prep' %}
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <label class="form-label m-0">Step-by-Step Instructions & Individual Step Photos</label>
-                        <button type="button" class="btn btn-sm btn-outline-info fw-bold" onclick="appendPrepStepRow('createPrepStepsDiv')">+ Add Step</button>
+                        <button type="button" class="btn btn-sm btn-outline-info fw-bold" onclick="appendPrepStepRow('prepStepsDiv-create')">+ Add Step</button>
                     </div>
-                    <div id="createPrepStepsDiv"></div>
+                    <div id="prepStepsDiv-create"></div>
                     {% else %}
                     <div class="mb-3">
                         <label class="form-label">Short 1-Line Description / Upsell Tip (Optional)</label>
-                        <input type="text" name="description" class="form-control" placeholder="e.g., Silky micro-foam meets signature espresso. Upsell: Extra shot | Oat Milk">
+                        <input type="text" name="description" id="descInput-create" class="form-control" placeholder="e.g., Silky micro-foam meets signature espresso. Upsell: Extra shot | Oat Milk">
                     </div>
                     <div class="row g-3">
                         <div class="col-md-7">
                             <label class="form-label">{% if current_tab == 'kitchen' %}Plating Procedures (One step per line){% else %}Step-by-Step Procedures (One step per line){% endif %}</label>
-                            <textarea name="procedures" rows="4" class="form-control" placeholder="1 step per line..."></textarea>
+                            <textarea name="procedures" id="procTextarea-create" rows="4" class="form-control" placeholder="1 step per line..."></textarea>
                         </div>
                         <div class="col-md-5">
                             <label class="form-label">{% if current_tab == 'kitchen' %}Finished Plating Photo (Optional){% else %}Product Photo (Optional){% endif %}</label>
@@ -768,12 +817,12 @@
                 </div>
                 <div class="modal-body">
 
-                    <!-- COPY FORMULA FROM BAR -->
+                    <!-- COPY FORMULA FROM BAR (WITH + STEPS CHECKBOX) -->
                     <div class="row g-2 align-items-center mb-3 p-2 rounded border border-secondary" style="background: #181822;">
-                        <div class="col-md-5">
-                            <small class="text-warning fw-bold text-uppercase" style="font-size: 11px;">Copy Formula From Existing Recipe:</small>
+                        <div class="col-md-4">
+                            <small class="text-warning fw-bold text-uppercase" style="font-size: 11px;">Copy Formula From:</small>
                         </div>
-                        <div class="col-md-7">
+                        <div class="col-md-8">
                             <div class="input-group input-group-sm">
                                 <select id="copySource-{{ r['Product_ID'] }}" class="form-select">
                                     <option value="">-- Pick recipe to clone --</option>
@@ -781,6 +830,10 @@
                                     <option value="{{ other['Product_ID'] }}">{{ other['Product_Name'] }}</option>
                                     {% endfor %}
                                 </select>
+                                <span class="input-group-text bg-dark border-secondary text-light" title="Also copy procedures/steps">
+                                    <input class="form-check-input mt-0 me-1" type="checkbox" id="copyIncludeSteps-{{ r['Product_ID'] }}">
+                                    <small style="font-size: 11px;">+ Steps</small>
+                                </span>
                                 <button type="button" class="btn btn-warning fw-bold text-dark" onclick="copyFormulaIntoModal('{{ r['Product_ID'] }}')">Load</button>
                             </div>
                         </div>
@@ -795,15 +848,15 @@
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-info">STORAGE:</label>
-                                <input type="text" name="storage" class="form-control text-white" style="background:#1e1e24;" value="{{ r['Storage'] }}" placeholder="e.g., Chiller">
+                                <input type="text" name="storage" id="prepStorage-{{ r['Product_ID'] }}" class="form-control text-white" style="background:#1e1e24;" value="{{ r['Storage'] }}" placeholder="e.g., Chiller">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-info">SHELF LIFE:</label>
-                                <input type="text" name="shelf_life" class="form-control text-white" style="background:#1e1e24;" value="{{ r['Shelf_Life'] }}" placeholder="e.g., 6 Days">
+                                <input type="text" name="shelf_life" id="prepShelf-{{ r['Product_ID'] }}" class="form-control text-white" style="background:#1e1e24;" value="{{ r['Shelf_Life'] }}" placeholder="e.g., 6 Days">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-info">PREP TIME:</label>
-                                <input type="text" name="prep_time" class="form-control text-white" style="background:#1e1e24;" value="{{ r['Prep_Time'] }}" placeholder="e.g., 45 Minutes">
+                                <input type="text" name="prep_time" id="prepTime-{{ r['Product_ID'] }}" class="form-control text-white" style="background:#1e1e24;" value="{{ r['Prep_Time'] }}" placeholder="e.g., 45 Minutes">
                             </div>
                         </div>
                     </div>
@@ -811,23 +864,26 @@
 
                     <!-- SECTION 1: RECIPE INGREDIENTS -->
                     <div class="section-divider-header d-flex justify-content-between align-items-center">
-                        <span class="text-info fw-bold font-monospace" style="font-size: 12px;">1. RECIPE INGREDIENTS (TYPE TO SEARCH)</span>
+                        <span class="text-info fw-bold font-monospace" style="font-size: 12px;">1. RECIPE INGREDIENTS (TYPE TO SEARCH + OPTIONAL PREP/CUT NOTE)</span>
                         <button type="button" class="btn btn-xs btn-info fw-bold py-0 px-2" style="font-size: 11.5px;" onclick="appendSearchableRow('ingRows-{{ r['Product_ID'] }}', false)">+ Add Ingredient</button>
                     </div>
                     <div id="ingRows-{{ r['Product_ID'] }}" class="mb-3">
                         {% for item in r['Ingredient_Items'] %}
                         <div class="row g-2 mb-2 align-items-center tracking-ingredient-row-block" data-is-packaging="false">
-                            <div class="col-5">
+                            <div class="col-4">
                                 <div class="searchable-combo-wrap">
                                     <input type="hidden" name="ingredient_id[]" class="combo-hidden-id" value="{{ item['ID'] }}">
-                                    <input type="text" class="form-control combo-search-input" value="{{ item['Name'] }}" placeholder="Type to search ingredient..." autocomplete="off" onfocus="openComboMenu(this, false)" oninput="filterComboMenu(this, false)">
+                                    <input type="text" class="form-control combo-search-input" value="{{ item['Name'] }}" placeholder="Search ingredient..." autocomplete="off" onfocus="openComboMenu(this, false)" oninput="filterComboMenu(this, false)">
                                     <div class="searchable-combo-menu"></div>
                                 </div>
                             </div>
                             <div class="col-3">
+                                <input type="text" name="prep_note[]" class="form-control" list="standardPrepNotesList" value="{{ item.get('Prep_Notes', '') }}" placeholder="Prep/Cut (e.g. Diced)" autocomplete="off">
+                            </div>
+                            <div class="col-2">
                                 <input type="number" step="any" name="quantity[]" class="form-control bg-light border-0 text-dark fw-bold font-monospace qty-input-node" value="{{ item['Qty'] }}" oninput="recalcModalLiveCost('{{ r['Product_ID'] }}')" required>
                             </div>
-                            <div class="col-3">
+                            <div class="col-2">
                                 <select name="unit[]" class="form-select unit-selector-node" data-saved-unit="{{ item['Unit'] }}" onchange="recalcModalLiveCost('{{ r['Product_ID'] }}')" required>
                                     <option value="{{ item['Unit'] }}" selected>{{ item['Unit'] }}</option>
                                 </select>
@@ -851,6 +907,7 @@
                             <div class="col-5">
                                 <div class="searchable-combo-wrap">
                                     <input type="hidden" name="ingredient_id[]" class="combo-hidden-id" value="{{ item['ID'] }}">
+                                    <input type="hidden" name="prep_note[]" value="">
                                     <input type="text" class="form-control combo-search-input" value="{{ item['Name'] }}" placeholder="Type to search packaging..." autocomplete="off" onfocus="openComboMenu(this, true)" oninput="filterComboMenu(this, true)">
                                     <div class="searchable-combo-menu"></div>
                                 </div>
@@ -896,12 +953,31 @@
                     </div>
 
                     <hr class="border-secondary my-3">
+
+                    <!-- COPY STEPS ONLY PICKER -->
+                    <div class="row g-2 align-items-center mb-3 p-2 rounded border border-secondary" style="background: #161b26;">
+                        <div class="col-md-5">
+                            <small class="text-info fw-bold text-uppercase" style="font-size: 11px;">Copy Steps Only (Keeps Ingredients):</small>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="input-group input-group-sm">
+                                <select id="copyStepsSource-{{ r['Product_ID'] }}" class="form-select">
+                                    <option value="">-- Pick recipe to copy steps from --</option>
+                                    {% for other in recipe_data if (other['Procedures'] or other['Steps']) and other['Product_ID'] != r['Product_ID'] %}
+                                    <option value="{{ other['Product_ID'] }}">{{ other['Product_Name'] }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="button" class="btn btn-info fw-bold text-dark" onclick="copyStepsOnlyIntoModal('{{ r['Product_ID'] }}')">Load Steps</button>
+                            </div>
+                        </div>
+                    </div>
+
                     {% if current_tab == 'prep' %}
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <label class="form-label m-0">Step-by-Step Instructions & Individual Step Photos</label>
-                        <button type="button" class="btn btn-sm btn-outline-info fw-bold" onclick="appendPrepStepRow('editPrepSteps{{ r['Product_ID'] }}')">+ Add Step</button>
+                        <button type="button" class="btn btn-sm btn-outline-info fw-bold" onclick="appendPrepStepRow('prepStepsDiv-{{ r['Product_ID'] }}')">+ Add Step</button>
                     </div>
-                    <div id="editPrepSteps{{ r['Product_ID'] }}">
+                    <div id="prepStepsDiv-{{ r['Product_ID'] }}">
                         {% for st in r['Steps'] %}
                         <div class="row g-2 mb-2 align-items-center prep-step-row-block p-2 rounded border border-secondary" style="background: #1a1a20;">
                             <div class="col-md-6">
@@ -926,12 +1002,12 @@
                     {% else %}
                     <div class="mb-3">
                         <label class="form-label">Short 1-Line Description / Upsell Tip (Optional)</label>
-                        <input type="text" name="description" class="form-control" value="{{ r['Description'] }}" placeholder="e.g., Silky micro-foam meets signature espresso. Upsell: Extra shot | Oat Milk">
+                        <input type="text" name="description" id="descInput-{{ r['Product_ID'] }}" class="form-control" value="{{ r['Description'] }}" placeholder="e.g., Silky micro-foam meets signature espresso. Upsell: Extra shot | Oat Milk">
                     </div>
                     <div class="row g-3">
                         <div class="col-md-7">
                             <label class="form-label">{% if current_tab == 'kitchen' %}Plating Procedures (One step per line){% else %}Step-by-Step Procedures (One step per line){% endif %}</label>
-                            <textarea name="procedures" rows="4" class="form-control" placeholder="1 step per line...">{{ r['Procedures'] }}</textarea>
+                            <textarea name="procedures" id="procTextarea-{{ r['Product_ID'] }}" rows="4" class="form-control" placeholder="1 step per line...">{{ r['Procedures'] }}</textarea>
                         </div>
                         <div class="col-md-5">
                             <label class="form-label">{% if current_tab == 'kitchen' %}Finished Plating Photo (Optional){% else %}Product Photo (Optional){% endif %}</label>
@@ -989,34 +1065,65 @@ function appendSearchableRow(containerId, isPackaging, prefill = null) {
     const container = document.getElementById(containerId);
     if (!container) return;
     const modalKey = getModalKeyFromEl(container);
-    const placeholder = isPackaging ? 'Type to search packaging...' : 'Type to search ingredient...';
+    const placeholder = isPackaging ? 'Type to search packaging...' : 'Search ingredient...';
     const defaultQty = prefill ? prefill.qty : (isPackaging ? '1' : '');
     const preId = prefill ? prefill.id : '';
     const preName = prefill ? prefill.name : '';
     const preUnit = prefill ? prefill.unit : (isPackaging ? 'pcs' : '');
+    const preNote = prefill ? (prefill.prep_note || '') : '';
 
-    const rowHtml = `
-        <div class="row g-2 mb-2 align-items-center tracking-ingredient-row-block" data-is-packaging="${isPackaging ? 'true' : 'false'}">
-            <div class="col-5">
-                <div class="searchable-combo-wrap">
-                    <input type="hidden" name="ingredient_id[]" class="combo-hidden-id" value="${preId}">
-                    <input type="text" class="form-control combo-search-input" value="${preName}" placeholder="${placeholder}" autocomplete="off" onfocus="openComboMenu(this, ${isPackaging})" oninput="filterComboMenu(this, ${isPackaging})">
-                    <div class="searchable-combo-menu"></div>
+    let rowHtml = '';
+    if (isPackaging) {
+        rowHtml = `
+            <div class="row g-2 mb-2 align-items-center tracking-ingredient-row-block" data-is-packaging="true">
+                <div class="col-5">
+                    <div class="searchable-combo-wrap">
+                        <input type="hidden" name="ingredient_id[]" class="combo-hidden-id" value="${preId}">
+                        <input type="hidden" name="prep_note[]" value="">
+                        <input type="text" class="form-control combo-search-input" value="${preName}" placeholder="${placeholder}" autocomplete="off" onfocus="openComboMenu(this, true)" oninput="filterComboMenu(this, true)">
+                        <div class="searchable-combo-menu"></div>
+                    </div>
+                </div>
+                <div class="col-3">
+                    <input type="number" step="any" name="quantity[]" class="form-control bg-light border-0 text-dark fw-bold font-monospace qty-input-node" value="${defaultQty}" placeholder="0.00" oninput="recalcModalLiveCost('${modalKey}')" required>
+                </div>
+                <div class="col-3">
+                    <select name="unit[]" class="form-select unit-selector-node" onchange="recalcModalLiveCost('${modalKey}')" required>
+                        <option value="${preUnit}" selected>${preUnit || 'Unit...'}</option>
+                    </select>
+                </div>
+                <div class="col-1 text-center">
+                    <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="removeFormulaRow(this, '${modalKey}')">X</button>
                 </div>
             </div>
-            <div class="col-3">
-                <input type="number" step="any" name="quantity[]" class="form-control bg-light border-0 text-dark fw-bold font-monospace qty-input-node" value="${defaultQty}" placeholder="0.00" oninput="recalcModalLiveCost('${modalKey}')" required>
+        `;
+    } else {
+        rowHtml = `
+            <div class="row g-2 mb-2 align-items-center tracking-ingredient-row-block" data-is-packaging="false">
+                <div class="col-4">
+                    <div class="searchable-combo-wrap">
+                        <input type="hidden" name="ingredient_id[]" class="combo-hidden-id" value="${preId}">
+                        <input type="text" class="form-control combo-search-input" value="${preName}" placeholder="${placeholder}" autocomplete="off" onfocus="openComboMenu(this, false)" oninput="filterComboMenu(this, false)">
+                        <div class="searchable-combo-menu"></div>
+                    </div>
+                </div>
+                <div class="col-3">
+                    <input type="text" name="prep_note[]" class="form-control" list="standardPrepNotesList" value="${preNote}" placeholder="Prep/Cut (e.g. Diced)" autocomplete="off">
+                </div>
+                <div class="col-2">
+                    <input type="number" step="any" name="quantity[]" class="form-control bg-light border-0 text-dark fw-bold font-monospace qty-input-node" value="${defaultQty}" placeholder="0.00" oninput="recalcModalLiveCost('${modalKey}')" required>
+                </div>
+                <div class="col-2">
+                    <select name="unit[]" class="form-select unit-selector-node" onchange="recalcModalLiveCost('${modalKey}')" required>
+                        <option value="${preUnit}" selected>${preUnit || 'Unit...'}</option>
+                    </select>
+                </div>
+                <div class="col-1 text-center">
+                    <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="removeFormulaRow(this, '${modalKey}')">X</button>
+                </div>
             </div>
-            <div class="col-3">
-                <select name="unit[]" class="form-select unit-selector-node" onchange="recalcModalLiveCost('${modalKey}')" required>
-                    <option value="${preUnit}" selected>${preUnit || 'Unit...'}</option>
-                </select>
-            </div>
-            <div class="col-1 text-center">
-                <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="removeFormulaRow(this, '${modalKey}')">X</button>
-            </div>
-        </div>
-    `;
+        `;
+    }
     container.insertAdjacentHTML('beforeend', rowHtml);
 
     if (prefill && ING_BY_ID[prefill.id]) {
@@ -1085,6 +1192,65 @@ document.addEventListener('click', function(e) {
     }
 });
 
+function escapeHtmlAttr(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function appendPrepStepRow(containerId, prefillText = '', prefillImg = '') {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    const safeImg = escapeHtmlAttr(prefillImg);
+    const imgPreviewHtml = prefillImg
+        ? `<div class="mt-1 d-flex align-items-center gap-2"><img src="${safeImg}" alt="Step" class="rounded border border-secondary" style="height: 36px; width: 36px; object-fit: cover;"><small class="text-info" style="font-size: 10px;">Copied photo. Upload to replace.</small></div>`
+        : `<small class="text-secondary" style="font-size: 10px;">Optional step photo</small>`;
+
+    container.insertAdjacentHTML('beforeend', `
+        <div class="row g-2 mb-2 align-items-center prep-step-row-block p-2 rounded border border-secondary" style="background: #1a1a20;">
+            <div class="col-md-6">
+                <textarea name="step_text[]" rows="2" class="form-control" placeholder="Instruction for this step...">${escapeHtmlAttr(prefillText)}</textarea>
+            </div>
+            <div class="col-md-5">
+                <input type="hidden" name="step_existing_img[]" value="${safeImg}">
+                <input type="file" name="step_image[]" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.webp">
+                ${imgPreviewHtml}
+            </div>
+            <div class="col-md-1 text-center">
+                <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="this.closest('.prep-step-row-block').remove()">X</button>
+            </div>
+        </div>
+    `);
+}
+
+function copyStepsOnlyIntoModal(modalKey, overrideSourceId = null) {
+    const sourceId = overrideSourceId || (document.getElementById('copyStepsSource-' + modalKey)?.value || '');
+    if (!sourceId) return;
+    const sourceData = RECIPES_COPY_MAP[sourceId];
+    if (!sourceData) return;
+
+    const procBox = document.getElementById('procTextarea-' + modalKey);
+    const descBox = document.getElementById('descInput-' + modalKey);
+    if (procBox && sourceData.procedures) {
+        procBox.value = sourceData.procedures;
+    }
+    if (descBox && sourceData.description && !descBox.value.trim()) {
+        descBox.value = sourceData.description;
+    }
+
+    const prepStepsDiv = document.getElementById('prepStepsDiv-' + modalKey);
+    if (prepStepsDiv && Array.isArray(sourceData.steps) && sourceData.steps.length > 0) {
+        prepStepsDiv.innerHTML = '';
+        sourceData.steps.forEach(st => {
+            appendPrepStepRow('prepStepsDiv-' + modalKey, st.text || '', st.image || '');
+        });
+    }
+    const stEl = document.getElementById('prepStorage-' + modalKey);
+    const shEl = document.getElementById('prepShelf-' + modalKey);
+    const ptEl = document.getElementById('prepTime-' + modalKey);
+    if (stEl && sourceData.storage && !stEl.value.trim()) stEl.value = sourceData.storage;
+    if (shEl && sourceData.shelf_life && !shEl.value.trim()) shEl.value = sourceData.shelf_life;
+    if (ptEl && sourceData.prep_time && !ptEl.value.trim()) ptEl.value = sourceData.prep_time;
+}
+
 function copyFormulaIntoModal(modalKey) {
     const sourceSelect = document.getElementById('copySource-' + modalKey);
     if (!sourceSelect || !sourceSelect.value) return;
@@ -1103,6 +1269,12 @@ function copyFormulaIntoModal(modalKey) {
             appendSearchableRow('ingRows-' + modalKey, false, item);
         }
     });
+
+    const incStepsChk = document.getElementById('copyIncludeSteps-' + modalKey);
+    if (incStepsChk && incStepsChk.checked) {
+        copyStepsOnlyIntoModal(modalKey, sourceSelect.value);
+    }
+
     recalcModalLiveCost(modalKey);
 }
 
@@ -1161,26 +1333,6 @@ function recalcModalLiveCost(modalKey) {
         marEl.textContent = marginPct.toFixed(1) + '%';
         marEl.className = 'font-monospace ' + (marginPct >= 60 ? 'text-success' : (marginPct >= 35 ? 'text-warning' : 'text-danger'));
     }
-}
-
-function appendPrepStepRow(containerId) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-    container.insertAdjacentHTML('beforeend', `
-        <div class="row g-2 mb-2 align-items-center prep-step-row-block p-2 rounded border border-secondary" style="background: #1a1a20;">
-            <div class="col-md-6">
-                <textarea name="step_text[]" rows="2" class="form-control" placeholder="Instruction for this step..."></textarea>
-            </div>
-            <div class="col-md-5">
-                <input type="hidden" name="step_existing_img[]" value="">
-                <input type="file" name="step_image[]" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.webp">
-                <small class="text-secondary" style="font-size: 10px;">Optional step photo</small>
-            </div>
-            <div class="col-md-1 text-center">
-                <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="this.closest('.prep-step-row-block').remove()">X</button>
-            </div>
-        </div>
-    `);
 }
 
 function toggleExportScopeFields() {
@@ -1301,13 +1453,11 @@ function clearRecipeDashboardFilters() {
 }
 
 document.addEventListener("DOMContentLoaded", function() {
-    // Seed initial empty row in Create modal
     appendSearchableRow('ingRows-create', false);
-    if (document.getElementById('createPrepStepsDiv')) {
-        appendPrepStepRow('createPrepStepsDiv');
+    if (document.getElementById('prepStepsDiv-create')) {
+        appendPrepStepRow('prepStepsDiv-create');
     }
 
-    // Populate unit dropdowns for pre-loaded Edit modal rows
     document.querySelectorAll('.tracking-ingredient-row-block').forEach(row => {
         const ingId = (row.querySelector('.combo-hidden-id')?.value || '').trim();
         const unitSel = row.querySelector('.unit-selector-node');

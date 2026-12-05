@@ -18,28 +18,58 @@
             top: 0; left: 0; right: 0;
             background: #18181b;
             color: #ffffff;
-            padding: 12px 24px;
+            padding: 10px 24px;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
             z-index: 9999;
             box-shadow: 0 2px 10px rgba(0,0,0,0.25);
         }
+        .toolbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .photo-toggle-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #27272a;
+            border: 1px solid #52525b;
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #f8fafc;
+            cursor: pointer;
+        }
+        .density-select {
+            background: #27272a;
+            color: #ffffff;
+            border: 1px solid #52525b;
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
         .print-toolbar button {
             border: none;
-            padding: 8px 16px;
+            padding: 8px 14px;
             border-radius: 6px;
             font-weight: 700;
             cursor: pointer;
-            font-size: 13px;
-            margin-left: 8px;
+            font-size: 12.5px;
         }
         .btn-print { background: #2563eb; color: #fff; }
         .btn-toggle { background: #3f3f46; color: #fff; }
         .btn-close { background: #dc2626; color: #fff; }
 
         /* ==========================================
-           BAR TEMPLATE 1: VISUAL BLUEPRINT (LANDSCAPE)
+           BAR VIEW 1: FULL 1-PAGE VISUAL BLUEPRINT (LANDSCAPE)
            ========================================== */
         .blueprint-page {
             background: #ffffff;
@@ -65,54 +95,225 @@
             white-space: nowrap;
             z-index: 0;
         }
-        .blueprint-header { text-align: center; margin-bottom: 28px; position: relative; z-index: 1; }
-        .blueprint-title { font-size: 34px; font-weight: 300; letter-spacing: 3px; text-transform: uppercase; }
-        .blueprint-desc { font-size: 14px; color: #4b5563; margin-top: 6px; }
-        .blueprint-body { display: flex; gap: 40px; align-items: flex-start; position: relative; z-index: 1; }
-        .blueprint-photo-col { width: 320px; flex-shrink: 0; }
-        .blueprint-photo-col img { width: 100%; height: 460px; object-fit: cover; border: 1px solid #d1d5db; }
+        .blueprint-header { text-align: center; margin-bottom: 24px; position: relative; z-index: 1; }
+        .blueprint-title { font-size: 32px; font-weight: 300; letter-spacing: 3px; text-transform: uppercase; }
+        .blueprint-desc { font-size: 13.5px; color: #4b5563; margin-top: 5px; }
+        .blueprint-body { display: flex; gap: 36px; align-items: flex-start; position: relative; z-index: 1; }
+        .blueprint-photo-col { width: 300px; flex-shrink: 0; }
+        .blueprint-photo-col img { width: 100%; height: 440px; object-fit: cover; border: 1px solid #d1d5db; display: block; }
         .blueprint-photo-placeholder {
-            width: 100%; height: 460px; background: #f3f4f6; border: 2px dashed #9ca3af;
+            width: 100%; height: 440px; background: #f3f4f6; border: 2px dashed #9ca3af;
             display: flex; align-items: center; justify-content: center;
             color: #6b7280; font-size: 13px; text-align: center; padding: 20px;
         }
         .blueprint-details-col { flex: 1; padding-top: 4px; }
-        .bp-section-heading { font-size: 16px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px; }
-        .bp-table { width: 100%; border-collapse: collapse; margin-bottom: 28px; }
-        .bp-table th, .bp-table td { border: 1.5px solid #111827; padding: 8px 12px; font-size: 14px; }
-        .bp-table th { background: #1f2937; color: #fff; text-transform: uppercase; font-size: 12px; }
+        .bp-section-heading { font-size: 15px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 10px; }
+        .bp-table { width: 100%; border-collapse: collapse; margin-bottom: 22px; }
+        .bp-table th, .bp-table td { border: 1.5px solid #111827; padding: 7px 11px; font-size: 13.5px; }
+        .bp-table th { background: #1f2937; color: #fff; text-transform: uppercase; font-size: 11.5px; }
         .bp-table td:first-child { font-weight: 700; text-transform: uppercase; }
         .bp-table td:not(:first-child) { text-align: center; font-family: 'Consolas', monospace; font-weight: 700; }
-        .bp-procedures-list { padding-left: 24px; font-size: 15px; line-height: 1.75; }
+        .bp-procedures-list { padding-left: 24px; font-size: 14.5px; line-height: 1.65; }
 
         /* ==========================================
-           BAR TEMPLATE 2: 4-QUADRANT CHEAT SHEET (LANDSCAPE)
+           BAR VIEW 2: 4-UP VISUAL BLUEPRINT GRID (LANDSCAPE)
            ========================================== */
-        .cheatsheet-sheet {
+        .bar-grid-sheet {
             background: #ffffff;
             width: 1120px;
             min-height: 790px;
             margin: 0 auto 30px;
-            padding: 28px 36px;
+            padding: 18px 22px;
             border: 1px solid #d1d5db;
             page-break-after: always;
             box-shadow: 0 6px 20px rgba(0,0,0,0.12);
             display: grid;
             grid-template-columns: 1fr 1fr;
             grid-template-rows: 1fr 1fr;
-            column-gap: 64px;
-            row-gap: 44px;
+            gap: 16px;
         }
-        .cs-card { display: flex; flex-direction: column; justify-content: flex-start; padding: 10px 8px; position: relative; }
-        .cs-card-header { text-align: center; margin-bottom: 14px; position: relative; padding: 0 36px; }
-        .cs-brand-tag { position: absolute; top: 2px; right: 0; font-size: 9px; font-weight: 800; letter-spacing: 1px; color: #991b1b; text-transform: uppercase; }
-        .cs-title { font-size: 23px; font-weight: 300; letter-spacing: 2.5px; text-transform: uppercase; }
-        .cs-desc { font-size: 11.5px; color: #4b5563; margin-top: 4px; line-height: 1.4; }
-        .cs-table { width: 100%; border-collapse: collapse; }
-        .cs-table th, .cs-table td { border: 1.5px solid #111827; padding: 7px 10px; font-size: 12px; }
-        .cs-table th { background: #6b7280; color: #fff; text-transform: uppercase; font-size: 11px; }
-        .cs-table td:first-child { font-weight: 700; text-transform: uppercase; width: 44%; text-align: center; }
-        .cs-table td:not(:first-child) { text-align: center; font-weight: 700; font-family: 'Consolas', monospace; font-size: 12px; }
+        .bar-bp-card {
+            border: 2px solid #111827;
+            padding: 12px 14px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+        }
+        .bar-bp-watermark {
+            position: absolute;
+            top: 56%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 38px;
+            font-weight: 900;
+            letter-spacing: 4px;
+            color: rgba(185, 28, 28, 0.05);
+            pointer-events: none;
+            white-space: nowrap;
+            z-index: 0;
+        }
+        .bar-bp-header {
+            text-align: center;
+            margin-bottom: 8px;
+            position: relative;
+            z-index: 1;
+            border-bottom: 1px solid #e5e7eb;
+            padding-bottom: 5px;
+        }
+        .bar-bp-brand {
+            position: absolute;
+            top: 0; right: 0;
+            font-size: 8.5px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            color: #991b1b;
+            text-transform: uppercase;
+        }
+        .bar-bp-title {
+            font-size: 18px;
+            font-weight: 400;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            padding: 0 44px;
+        }
+        .bar-bp-desc {
+            font-size: 10px;
+            color: #4b5563;
+            margin-top: 2px;
+            line-height: 1.25;
+        }
+        .bar-bp-body {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            position: relative;
+            z-index: 1;
+            flex: 1;
+        }
+        .bar-bp-photo-col {
+            width: 130px;
+            flex-shrink: 0;
+        }
+        .bar-bp-photo-col img {
+            width: 100%;
+            height: 210px;
+            object-fit: cover;
+            border: 1px solid #d1d5db;
+            display: block;
+        }
+        .bar-bp-photo-placeholder {
+            width: 100%;
+            height: 210px;
+            background: #f3f4f6;
+            border: 1.5px dashed #9ca3af;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #6b7280;
+            font-size: 10px;
+            text-align: center;
+            padding: 8px;
+        }
+        .bar-bp-details-col {
+            flex: 1;
+            min-width: 0;
+        }
+        .bar-bp-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 8px;
+        }
+        .bar-bp-table th, .bar-bp-table td {
+            border: 1.2px solid #111827;
+            padding: 3.5px 6px;
+            font-size: 10.5px;
+        }
+        .bar-bp-table th {
+            background: #1f2937;
+            color: #ffffff;
+            text-transform: uppercase;
+            font-size: 9.5px;
+            letter-spacing: 0.4px;
+        }
+        .bar-bp-table td:first-child {
+            font-weight: 700;
+            text-transform: uppercase;
+            text-align: left;
+        }
+        .bar-bp-table td:not(:first-child) {
+            text-align: center;
+            font-family: 'Consolas', monospace;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .bar-bp-proc-heading {
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin-bottom: 3px;
+            color: #1f2937;
+        }
+        .bar-bp-proc-list {
+            padding-left: 15px;
+            font-size: 10px;
+            line-height: 1.35;
+            color: #111827;
+        }
+        .bar-bp-proc-list li {
+            margin-bottom: 1.5px;
+        }
+
+        /* ==========================================
+           DENSITY MODES: COMPACT & EXTRA COMPACT
+           ========================================== */
+        body.density-compact .blueprint-page { padding: 24px 32px; }
+        body.density-compact .blueprint-header { margin-bottom: 14px; }
+        body.density-compact .blueprint-title { font-size: 26px; }
+        body.density-compact .blueprint-photo-col { width: 240px; }
+        body.density-compact .blueprint-photo-col img,
+        body.density-compact .blueprint-photo-placeholder { height: 360px; }
+        body.density-compact .bp-table { margin-bottom: 14px; }
+        body.density-compact .bp-table th, body.density-compact .bp-table td { padding: 4px 8px; font-size: 12px; }
+        body.density-compact .bp-procedures-list { font-size: 12.5px; line-height: 1.45; }
+
+        body.density-compact .bar-bp-card { padding: 9px 11px; }
+        body.density-compact .bar-bp-header { margin-bottom: 6px; padding-bottom: 4px; }
+        body.density-compact .bar-bp-title { font-size: 15.5px; letter-spacing: 1.5px; }
+        body.density-compact .bar-bp-desc { font-size: 9px; }
+        body.density-compact .bar-bp-body { gap: 10px; }
+        body.density-compact .bar-bp-photo-col { width: 105px; }
+        body.density-compact .bar-bp-photo-col img,
+        body.density-compact .bar-bp-photo-placeholder { height: 175px; }
+        body.density-compact .bar-bp-table { margin-bottom: 6px; }
+        body.density-compact .bar-bp-table th, body.density-compact .bar-bp-table td { padding: 2.5px 5px; font-size: 9.5px; }
+        body.density-compact .bar-bp-proc-heading { font-size: 9px; margin-bottom: 2px; }
+        body.density-compact .bar-bp-proc-list { font-size: 9px; line-height: 1.25; }
+
+        body.density-extra .blueprint-page { padding: 18px 24px; }
+        body.density-extra .blueprint-header { margin-bottom: 10px; }
+        body.density-extra .blueprint-title { font-size: 22px; }
+        body.density-extra .blueprint-photo-col { width: 200px; }
+        body.density-extra .blueprint-photo-col img,
+        body.density-extra .blueprint-photo-placeholder { height: 310px; }
+        body.density-extra .bp-table { margin-bottom: 10px; }
+        body.density-extra .bp-table th, body.density-extra .bp-table td { padding: 3px 6px; font-size: 11px; }
+        body.density-extra .bp-procedures-list { font-size: 11.5px; line-height: 1.32; }
+
+        body.density-extra .bar-bp-card { padding: 7px 9px; }
+        body.density-extra .bar-bp-header { margin-bottom: 4px; padding-bottom: 3px; }
+        body.density-extra .bar-bp-title { font-size: 14px; letter-spacing: 1.2px; }
+        body.density-extra .bar-bp-desc { font-size: 8.5px; }
+        body.density-extra .bar-bp-body { gap: 8px; }
+        body.density-extra .bar-bp-photo-col { width: 90px; }
+        body.density-extra .bar-bp-photo-col img,
+        body.density-extra .bar-bp-photo-placeholder { height: 150px; }
+        body.density-extra .bar-bp-table { margin-bottom: 4px; }
+        body.density-extra .bar-bp-table th, body.density-extra .bar-bp-table td { padding: 2px 4px; font-size: 8.5px; }
+        body.density-extra .bar-bp-proc-heading { font-size: 8.5px; margin-bottom: 2px; }
+        body.density-extra .bar-bp-proc-list { font-size: 8.3px; line-height: 1.18; padding-left: 13px; }
+        body.density-extra .bar-bp-proc-list li { margin-bottom: 1px; }
 
         /* ==========================================
            KITCHEN PLATING GUIDE (PORTRAIT — 1 PAGE / DISH)
@@ -141,7 +342,7 @@
             margin-bottom: 22px;
         }
         .plating-photo-box {
-            width: 50%;
+            width: 48%;
             border-right: 2px solid #111827;
             padding: 12px;
             display: flex;
@@ -167,8 +368,8 @@
             padding: 16px;
         }
         .plating-ing-box {
-            width: 50%;
-            padding: 14px 18px;
+            width: 52%;
+            padding: 14px 16px;
         }
         .plating-ing-table {
             width: 100%;
@@ -176,22 +377,31 @@
         }
         .plating-ing-table th {
             text-align: left;
-            font-size: 14px;
+            font-size: 12.5px;
             font-weight: 800;
             text-transform: uppercase;
-            padding-bottom: 10px;
+            padding-bottom: 8px;
             border-bottom: 1.5px solid #111827;
         }
-        .plating-ing-table th:last-child { text-align: right; }
+        .plating-ing-table th.col-qty { text-align: right; }
         .plating-ing-table td {
-            padding: 6px 0;
-            font-size: 14px;
+            padding: 6px 4px 6px 0;
+            font-size: 13px;
             border-bottom: 1px solid #e5e7eb;
+            vertical-align: middle;
         }
-        .plating-ing-table td:last-child {
+        .plating-ing-table td.col-prep {
+            color: #374151;
+            font-style: italic;
+            font-weight: 600;
+            font-size: 12px;
+            padding-left: 6px;
+        }
+        .plating-ing-table td.col-qty {
             text-align: right;
             font-weight: 700;
             font-family: 'Consolas', monospace;
+            white-space: nowrap;
         }
         .plating-proc-heading {
             font-size: 15px;
@@ -269,8 +479,14 @@
             text-transform: uppercase;
             font-size: 12px;
         }
-        .prep-ing-table td:last-child {
-            width: 35%;
+        .prep-ing-table td.col-prep {
+            color: #374151;
+            font-style: italic;
+            font-weight: 600;
+            width: 28%;
+        }
+        .prep-ing-table td.col-qty {
+            width: 24%;
             font-weight: 700;
             font-family: 'Consolas', monospace;
         }
@@ -311,19 +527,24 @@
         @media print {
             body { background: #ffffff; padding: 0; }
             .print-toolbar { display: none !important; }
-            .blueprint-page, .cheatsheet-sheet, .plating-page, .prep-page {
+            .blueprint-page, .bar-grid-sheet, .plating-page, .prep-page {
                 box-shadow: none;
                 border: none;
                 margin: 0 auto;
                 width: 100%;
             }
             .blueprint-page { border: 2.5px solid #111827; page-break-inside: avoid; }
-            .cheatsheet-sheet { min-height: 190mm; padding: 6mm 8mm; page-break-inside: avoid; }
+            .bar-grid-sheet {
+                min-height: 192mm;
+                padding: 4mm;
+                gap: 5mm;
+                page-break-inside: avoid;
+            }
             .plating-page, .prep-page { min-height: auto; padding: 4mm 6mm; }
             .prep-steps-table tr { page-break-inside: avoid; }
             @page {
                 size: {% if recipe_type == 'bar' %}landscape{% else %}portrait{% endif %};
-                margin: 8mm;
+                margin: 6mm;
             }
         }
     </style>
@@ -333,11 +554,24 @@
 <div class="print-toolbar">
     <div>
         <strong>{{ brand_name }}</strong> &mdash;
-        {% if recipe_type == 'bar' %}Bar Beverage Guide{% elif recipe_type == 'kitchen' %}Kitchen Plating Guide{% else %}Kitchen Prep Sheet{% endif %}
-    </div>
-    <div>
         {% if recipe_type == 'bar' %}
-        <button class="btn-toggle" onclick="togglePrintMode()">Switch Template View</button>
+            <span id="barModeTitle">
+                {% if template_mode == 'blueprint' %}Bar Visual Blueprint (1 Page / Item){% else %}Bar Visual Blueprint (4 Per Page){% endif %}
+            </span>
+        {% elif recipe_type == 'kitchen' %}Kitchen Plating Guide{% else %}Kitchen Prep Sheet{% endif %}
+    </div>
+    <div class="toolbar-actions">
+        {% if recipe_type == 'bar' %}
+        <select id="densitySelect" class="density-select" onchange="applyPrintDensity()" title="Adjust font & table size to fit more procedures">
+            <option value="normal">Density: Normal</option>
+            <option value="compact" selected>Density: Compact (More Steps)</option>
+            <option value="extra">Density: Extra Compact (Max Steps)</option>
+        </select>
+        <label class="photo-toggle-pill">
+            <input type="checkbox" id="toggleBarPhotosChk" checked onchange="toggleBarPhotos()">
+            Show Photos
+        </label>
+        <button class="btn-toggle" onclick="togglePrintMode()">Switch 1-Page / 4-Up</button>
         {% endif %}
         <button class="btn-print" onclick="window.print()">Print / Save as PDF</button>
         <button class="btn-close" onclick="window.close()">Close</button>
@@ -352,7 +586,7 @@
 {% else %}
 
     {% if recipe_type == 'bar' %}
-    <!-- BAR VIEW 1: VISUAL BLUEPRINT -->
+    <!-- BAR VIEW 1: FULL 1-PAGE VISUAL BLUEPRINT -->
     <div id="blueprintContainer" style="display: {% if template_mode == 'blueprint' %}block{% else %}none{% endif %};">
         {% for grp in grouped_export %}
         <div class="blueprint-page">
@@ -364,7 +598,7 @@
                 {% endif %}
             </div>
             <div class="blueprint-body">
-                <div class="blueprint-photo-col">
+                <div class="blueprint-photo-col bar-photo-toggle-target">
                     {% if grp['image_path'] %}
                     <img src="{{ grp['image_path'] }}" alt="{{ grp['parent_name'] }}">
                     {% else %}
@@ -407,39 +641,59 @@
         {% endfor %}
     </div>
 
-    <!-- BAR VIEW 2: 4-QUADRANT CHEAT SHEET -->
-    <div id="cheatsheetContainer" style="display: {% if template_mode == 'cheatsheet' %}block{% else %}none{% endif %};">
+    <!-- BAR VIEW 2: 4-UP VISUAL BLUEPRINT GRID (4 PER LANDSCAPE PAGE) -->
+    <div id="quadrantContainer" style="display: {% if template_mode != 'blueprint' %}block{% else %}none{% endif %};">
         {% for page_cards in cheatsheet_pages %}
-        <div class="cheatsheet-sheet">
+        <div class="bar-grid-sheet">
             {% for grp in page_cards %}
-            <div class="cs-card">
-                <div class="cs-card-header">
-                    <div class="cs-brand-tag">{{ brand_name }}</div>
-                    <div class="cs-title">{{ grp['parent_name'] }}</div>
+            <div class="bar-bp-card">
+                <div class="bar-bp-watermark">{{ brand_name }}</div>
+                <div class="bar-bp-header">
+                    <div class="bar-bp-brand">{{ brand_name }}</div>
+                    <div class="bar-bp-title">{{ grp['parent_name'] }}</div>
                     {% if grp['description'] %}
-                    <div class="cs-desc">{{ grp['description'] }}</div>
+                    <div class="bar-bp-desc">{{ grp['description'] }}</div>
                     {% endif %}
                 </div>
-                <table class="cs-table">
-                    <thead>
-                        <tr>
-                            <th>Ingredients</th>
-                            {% for v_name in grp['variants'] %}
-                            <th>{{ v_name }}</th>
+                <div class="bar-bp-body">
+                    <div class="bar-bp-photo-col bar-photo-toggle-target">
+                        {% if grp['image_path'] %}
+                        <img src="{{ grp['image_path'] }}" alt="{{ grp['parent_name'] }}">
+                        {% else %}
+                        <div class="bar-bp-photo-placeholder">No Product Photo Uploaded</div>
+                        {% endif %}
+                    </div>
+                    <div class="bar-bp-details-col">
+                        <table class="bar-bp-table">
+                            <thead>
+                                <tr>
+                                    <th style="text-align: left;">Ingredients</th>
+                                    {% for v_name in grp['variants'] %}
+                                    <th>{{ v_name }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in grp['rows'] %}
+                                <tr>
+                                    <td>{{ row['ingredient'] }}</td>
+                                    {% for val in row['values'] %}
+                                    <td>{{ val }}</td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% if grp['procedures'] %}
+                        <div class="bar-bp-proc-heading">Procedures:</div>
+                        <ol class="bar-bp-proc-list">
+                            {% for step in grp['procedures'] %}
+                            <li>{{ step }}</li>
                             {% endfor %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in grp['rows'] %}
-                        <tr>
-                            <td>{{ row['ingredient'] }}</td>
-                            {% for val in row['values'] %}
-                            <td>{{ val }}</td>
-                            {% endfor %}
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                        </ol>
+                        {% endif %}
+                    </div>
+                </div>
             </div>
             {% endfor %}
         </div>
@@ -465,17 +719,23 @@
                     <thead>
                         <tr>
                             <th>Ingredients</th>
-                            <th>Qty:</th>
+                            {% if rec['has_prep_notes'] %}
+                            <th>Prep / Cut</th>
+                            {% endif %}
+                            <th class="col-qty">Qty</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for item in rec['ingredients'] %}
                         <tr>
-                            <td>{{ item['name'] }}</td>
-                            <td>{{ item['qty_display'] }}</td>
+                            <td><strong>{{ item['name'] }}</strong></td>
+                            {% if rec['has_prep_notes'] %}
+                            <td class="col-prep">{{ item['prep_note'] or '—' }}</td>
+                            {% endif %}
+                            <td class="col-qty">{{ item['qty_display'] }}</td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="2" style="text-align: center; color: #6b7280;">No ingredients mapped.</td></tr>
+                        <tr><td colspan="{% if rec['has_prep_notes'] %}3{% else %}2{% endif %}" style="text-align: center; color: #6b7280;">No ingredients mapped.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -523,17 +783,23 @@
             <thead>
                 <tr>
                     <th>Ingredient</th>
+                    {% if rec['has_prep_notes'] %}
+                    <th>Prep / Cut</th>
+                    {% endif %}
                     <th>Quantity</th>
                 </tr>
             </thead>
             <tbody>
                 {% for item in rec['ingredients'] %}
                 <tr>
-                    <td>{{ item['name'] }}</td>
-                    <td>{{ item['qty_display'] }}</td>
+                    <td><strong>{{ item['name'] }}</strong></td>
+                    {% if rec['has_prep_notes'] %}
+                    <td class="col-prep">{{ item['prep_note'] or '—' }}</td>
+                    {% endif %}
+                    <td class="col-qty">{{ item['qty_display'] }}</td>
                 </tr>
                 {% else %}
-                <tr><td colspan="2" style="text-align: center; color: #6b7280;">No ingredients mapped.</td></tr>
+                <tr><td colspan="{% if rec['has_prep_notes'] %}3{% else %}2{% endif %}" style="text-align: center; color: #6b7280;">No ingredients mapped.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -572,18 +838,41 @@
 {% endif %}
 
 <script>
-function togglePrintMode() {
-    const bp = document.getElementById('blueprintContainer');
-    const cs = document.getElementById('cheatsheetContainer');
-    if (!bp || !cs) return;
-    if (bp.style.display === 'none') {
-        bp.style.display = 'block';
-        cs.style.display = 'none';
-    } else {
-        bp.style.display = 'none';
-        cs.style.display = 'block';
+function applyPrintDensity() {
+    const sel = document.getElementById('densitySelect');
+    if (!sel) return;
+    document.body.classList.remove('density-compact', 'density-extra');
+    if (sel.value === 'compact') {
+        document.body.classList.add('density-compact');
+    } else if (sel.value === 'extra') {
+        document.body.classList.add('density-extra');
     }
 }
+
+function togglePrintMode() {
+    const bp = document.getElementById('blueprintContainer');
+    const quad = document.getElementById('quadrantContainer');
+    const titleEl = document.getElementById('barModeTitle');
+    if (!bp || !quad) return;
+    if (bp.style.display === 'none') {
+        bp.style.display = 'block';
+        quad.style.display = 'none';
+        if (titleEl) titleEl.textContent = 'Bar Visual Blueprint (1 Page / Item)';
+    } else {
+        bp.style.display = 'none';
+        quad.style.display = 'block';
+        if (titleEl) titleEl.textContent = 'Bar Visual Blueprint (4 Per Page)';
+    }
+}
+
+function toggleBarPhotos() {
+    const show = document.getElementById('toggleBarPhotosChk').checked;
+    document.querySelectorAll('.bar-photo-toggle-target').forEach(el => {
+        el.style.display = show ? 'block' : 'none';
+    });
+}
+
+document.addEventListener('DOMContentLoaded', applyPrintDensity);
 </script>
 
 </body>
