@@ -1,12 +1,14 @@
-# routes/settings.py - Enterprise Settings Engine with Sub-Tab Routing, Color-Coded Excel/CSV Sync, Clickable Dropdowns, Strict Auto-ID, Carry-Down, 3-Mode Duplicate Protection, Cookie-Safe Warnings & Master Security PIN
+# routes/settings.py - Enterprise Settings Engine with Sub-Tab Routing, Color-Coded Excel/CSV Sync, Clickable Dropdowns, Safe Auto-Matching, Interactive Fix & Confirm Staging, 3-Mode Duplicate Protection, Cookie-Safe Warnings & Master Security PIN
 from flask import Blueprint, request, redirect, session, render_template, send_file
 from modules.database import InventoryDB
 from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
+from difflib import SequenceMatcher
 import sqlite3
 import pandas as pd
 from datetime import datetime
+import json
 import os
 import io
 import re
@@ -33,6 +35,18 @@ EDITABLE_COLUMNS_MAP = {
         'Prepped_Name', 'Raw_Ingredient_Name', 'Quantity_Required', 'Unit', 'Batch_Yield'
     }
 }
+
+def get_pending_import_path(username):
+    os.makedirs("data", exist_ok=True)
+    return os.path.join("data", f"pending_import_{username}.json")
+
+def clear_pending_import(username):
+    path = get_pending_import_path(username)
+    if os.path.exists(path):
+        try:
+            os.remove(path)
+        except Exception:
+            pass
 
 def store_cookie_safe_warnings(skipped_rows, max_items=15):
     """Stores at most 15 truncated warning lines in Flask's session cookie so total cookie size stays well below the 4093-byte proxy limit."""
@@ -61,136 +75,6 @@ def parse_clean_number(val, default=0.0):
                 return default
         return default
 
-def build_styled_excel_buffer(df, data_type, ref_lists=None):
-    """Generates a color-coded .xlsx workbook with Green (Editable) / Gray (Auto) highlights, clickable dropdowns, and an Instructions tab."""
-    buffer = io.BytesIO()
-    editable_set = EDITABLE_COLUMNS_MAP.get(data_type, set())
-
-    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-        df.to_excel(writer, sheet_name='Data', index=False)
-        ws = writer.sheets['Data']
-
-        green_header_fill = PatternFill(start_color='166534', end_color='166534', fill_type='solid')
-        green_cell_fill = PatternFill(start_color='F0FDF4', end_color='F0FDF4', fill_type='solid')
-        gray_header_fill = PatternFill(start_color='475569', end_color='475569', fill_type='solid')
-        gray_cell_fill = PatternFill(start_color='F1F5F9', end_color='F1F5F9', fill_type='solid')
-
-        header_font = Font(name='Calibri', size=11, bold=True, color='FFFFFF')
-        cell_font = Font(name='Calibri', size=11, color='111827')
-        thin_side = Side(style='thin', color='CBD5E1')
-        cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
-
-        max_styled_row = max(len(df) + 1, 51)
-        max_dropdown_row = max(len(df) + 100, 200)
-
-        col_letter_map = {}
-        for col_idx, col_name in enumerate(df.columns, start=1):
-            is_editable = col_name in editable_set
-            h_fill = green_header_fill if is_editable else gray_header_fill
-            c_fill = green_cell_fill if is_editable else gray_cell_fill
-
-            h_cell = ws.cell(row=1, column=col_idx)
-            h_cell.fill = h_fill
-            h_cell.font = header_font
-            h_cell.alignment = Alignment(horizontal='center', vertical='center')
-            h_cell.border = cell_border
-
-            max_len = len(str(col_name))
-            for r_idx in range(2, max_styled_row + 1):
-                c = ws.cell(row=r_idx, column=col_idx)
-                c.fill = c_fill
-                c.font = cell_font
-                c.border = cell_border
-                if c.value is not None:
-                    max_len = max(max_len, len(str(c.value)))
-
-            col_letter = get_column_letter(col_idx)
-            col_letter_map[col_name] = col_letter
-            ws.column_dimensions[col_letter].width = min(max(max_len + 4, 16), 40)
-
-        ws.row_dimensions[1].height = 24
-        ws.freeze_panes = 'A2'
-
-        # Sheet 2: Reference_List + Clickable Excel Dropdowns (for Recipes & Kitchen Prep)
-        if ref_lists:
-            ref_cols = {}
-            max_ref_len = max((len(v) for v in ref_lists.values()), default=0)
-            for k, vals in ref_lists.items():
-                padded = list(vals) + [''] * (max_ref_len - len(vals))
-                ref_cols[k] = padded
-
-            if max_ref_len > 0:
-                ref_df = pd.DataFrame(ref_cols)
-                ref_df.to_excel(writer, sheet_name='Reference_List', index=False)
-                ws_ref = writer.sheets['Reference_List']
-
-                for r_cidx, r_cname in enumerate(ref_df.columns, start=1):
-                    hc = ws_ref.cell(row=1, column=r_cidx)
-                    hc.fill = PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid')
-                    hc.font = header_font
-                    ws_ref.column_dimensions[get_column_letter(r_cidx)].width = 32
-
-                dropdown_bindings = []
-                if data_type == 'recipes':
-                    dropdown_bindings = [
-                        ('Product_Name', 'Products', 'A'),
-                        ('Ingredient_Name', 'Ingredients', 'B')
-                    ]
-                elif data_type == 'prep_recipes':
-                    dropdown_bindings = [
-                        ('Prepped_Name', 'Prepped_Items', 'A'),
-                        ('Raw_Ingredient_Name', 'Raw_Ingredients', 'B')
-                    ]
-
-                for target_col, ref_key, ref_letter in dropdown_bindings:
-                    item_count = len(ref_lists.get(ref_key, []))
-                    if target_col in col_letter_map and item_count > 0:
-                        dv = DataValidation(
-                            type="list",
-                            formula1=f"=Reference_List!${ref_letter}$2:${ref_letter}${item_count + 1}",
-                            allow_blank=True
-                        )
-                        dv.promptTitle = f"Select {target_col}"
-                        dv.prompt = "Pick an exact registered item from the dropdown list."
-                        ws.add_data_validation(dv)
-                        t_letter = col_letter_map[target_col]
-                        dv.add(f"{t_letter}2:{t_letter}{max_dropdown_row}")
-
-        # Sheet 3: Staff Instructions Legend
-        inst_rows = [
-            ['COLOR GUIDE', 'MEANING', 'WHAT TO DO'],
-            ['GREEN COLUMNS', 'Manual Entry / Editable', 'Fill out or pick from the dropdown menu in these columns.'],
-            ['GRAY COLUMNS', 'Auto-Filled / System Calculated', 'DO NOT EDIT. Leave blank for new items; the app auto-fills IDs and costs on upload.'],
-            ['', '', ''],
-            ['IMPORTANT RULES', '', ''],
-            ['1. Do not rename headers', 'Keep Row 1 column names on the Data tab exactly as they are.', ''],
-            ['2. Upload directly', 'Save this Excel (.xlsx) file and upload it directly in Settings -> Bulk Excel & CSV Data Sync.', ''],
-            ['3. Carry-Down Shortcut', 'For Recipes & Kitchen Prep, enter Product_Name (or Prepped_Name & Batch_Yield) on the first row only and leave blank for the remaining ingredients underneath. Do NOT sort rows if using blank carry-down.', ''],
-            ['4. Exact Name Matching', 'Capitalization does not matter, but exact spelling and spaces must match your registered items (use the dropdowns to avoid typos).', '']
-        ]
-        inst_df = pd.DataFrame(inst_rows[1:], columns=inst_rows[0])
-        inst_df.to_excel(writer, sheet_name='Instructions', index=False)
-        ws_inst = writer.sheets['Instructions']
-
-        for col_idx in range(1, 4):
-            hc = ws_inst.cell(row=1, column=col_idx)
-            hc.fill = PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid')
-            hc.font = header_font
-            hc.alignment = Alignment(horizontal='left', vertical='center')
-
-        ws_inst.cell(row=2, column=1).fill = green_header_fill
-        ws_inst.cell(row=2, column=1).font = header_font
-        ws_inst.cell(row=3, column=1).fill = gray_header_fill
-        ws_inst.cell(row=3, column=1).font = header_font
-        ws_inst.cell(row=5, column=1).font = Font(name='Calibri', size=11, bold=True, color='1E293B')
-
-        ws_inst.column_dimensions['A'].width = 24
-        ws_inst.column_dimensions['B'].width = 36
-        ws_inst.column_dimensions['C'].width = 85
-
-    buffer.seek(0)
-    return buffer
-
 def normalize_text_key(text):
     """Normalizes string by removing punctuation, brackets, dashes, and collapsing multiple spaces."""
     if not text or pd.isna(text):
@@ -199,12 +83,32 @@ def normalize_text_key(text):
     s = re.sub(r'[\-_–—\(\)\[\]:/\\,]', ' ', s)
     return re.sub(r'\s+', ' ', s).strip()
 
+def singularize_word(word):
+    """Safe singularizer for common food/ingredient plurals (e.g., eggs -> egg, berries -> berry)."""
+    if len(word) <= 3:
+        return word
+    if word.endswith('ies') and len(word) > 4:
+        return word[:-3] + 'y'
+    if word.endswith('oes') and len(word) > 4:
+        return word[:-2]
+    if word.endswith('s') and not word.endswith('ss') and not word.endswith('us'):
+        return word[:-1]
+    return word
+
 def token_sorted_key(text):
-    """Bag-of-words token-sorted key to resolve word order inversions."""
+    """Bag-of-words token-sorted key to resolve word order inversions (Beef Ground <-> Ground Beef)."""
     norm = normalize_text_key(text)
     if not norm:
         return ""
     return " ".join(sorted(norm.split()))
+
+def singular_token_sorted_key(text):
+    """Singularized bag-of-words key (e.g., 'Coffee Beans' <-> 'Coffee Bean', 'Eggs' <-> 'Egg')."""
+    norm = normalize_text_key(text)
+    if not norm:
+        return ""
+    tokens = [singularize_word(w) for w in norm.split()]
+    return " ".join(sorted(tokens))
 
 def alphanumeric_text_key(text):
     """Strict alphanumeric key that strips all whitespace and punctuation."""
@@ -261,10 +165,15 @@ def build_entity_resolver(id_name_pairs):
 
     return valid_ids, resolve
 
-def build_strict_entity_resolver(id_name_pairs):
-    """Strict case-insensitive exact-name (and exact-space) resolver for Recipe & Prep Recipe imports."""
+def build_safe_recipe_resolver(id_name_pairs):
+    """Layer 1 Safe Auto-Matcher for Recipes & Kitchen Prep:
+    Resolves exact IDs, exact names, punctuation/spacing, word-order swaps (Beef Ground -> Ground Beef),
+    and plural/singular (Eggs -> Egg). Never auto-guesses partial or unrelated words."""
     valid_ids = set()
-    exact_lower_map = {}
+    exact_map = {}
+    norm_map = {}
+    token_map = {}
+    singular_token_map = {}
 
     for item_id, name in id_name_pairs:
         if not item_id or pd.isna(item_id):
@@ -272,26 +181,241 @@ def build_strict_entity_resolver(id_name_pairs):
         iid = str(item_id).strip()
         valid_ids.add(iid)
         if name and pd.notna(name):
-            exact_lower_map[str(name).strip().lower()] = iid
+            n = str(name).strip()
+            exact_map.setdefault(n.lower(), iid)
+            norm_map.setdefault(normalize_text_key(n), iid)
+            token_map.setdefault(token_sorted_key(n), iid)
+            singular_token_map.setdefault(singular_token_sorted_key(n), iid)
 
-    def resolve_strict(val_id, val_name):
-        if val_name and pd.notna(val_name):
-            n_clean = str(val_name).strip().lower()
-            if n_clean and n_clean not in ['nan', 'none', 'null']:
-                if n_clean in exact_lower_map:
-                    return exact_lower_map[n_clean]
-                return None
-
+    def resolve_safe(val_id, val_name):
         if val_id and pd.notna(val_id):
             id_clean = str(val_id).strip()
             if id_clean in valid_ids:
                 return id_clean
-            if id_clean.lower() in exact_lower_map:
-                return exact_lower_map[id_clean.lower()]
+
+        for cand in [val_name, val_id]:
+            if not cand or pd.isna(cand):
+                continue
+            c = str(cand).strip()
+            if not c or c.lower() in ['nan', 'none', 'null']:
+                continue
+            if c.lower() in exact_map:
+                return exact_map[c.lower()]
+            if normalize_text_key(c) in norm_map:
+                return norm_map[normalize_text_key(c)]
+            if token_sorted_key(c) in token_map:
+                return token_map[token_sorted_key(c)]
+            if singular_token_sorted_key(c) in singular_token_map:
+                return singular_token_map[singular_token_sorted_key(c)]
 
         return None
 
-    return valid_ids, resolve_strict
+    return valid_ids, resolve_safe
+
+def find_best_suggestion(raw_name, id_name_pairs):
+    """Finds the single closest existing item for typo suggestions in the Fix & Confirm screen."""
+    q_norm = normalize_text_key(raw_name)
+    q_alpha = alphanumeric_text_key(raw_name)
+    if not q_norm:
+        return None, "", 0.0
+
+    best_id = None
+    best_name = ""
+    best_score = 0.0
+
+    for iid, name in id_name_pairs:
+        if not iid or not name or pd.isna(name):
+            continue
+        n_str = str(name).strip()
+        s1 = SequenceMatcher(None, q_norm, normalize_text_key(n_str)).ratio()
+        s2 = SequenceMatcher(None, q_alpha, alphanumeric_text_key(n_str)).ratio()
+        score = max(s1, s2)
+        if score > best_score:
+            best_score = score
+            best_id = str(iid).strip()
+            best_name = n_str
+
+    if best_score >= 0.55:
+        return best_id, best_name, round(best_score * 100, 1)
+    return None, "", 0.0
+
+def commit_recipes_to_db(conn, recipes_by_product):
+    """Saves parsed product recipes into the Recipes table."""
+    existing_recipes = pd.read_sql("SELECT * FROM Recipes", conn)
+    updated_pids = list(recipes_by_product.keys())
+    if not existing_recipes.empty:
+        existing_recipes = existing_recipes[~existing_recipes['Product_ID'].isin(updated_pids)]
+
+    new_rows = []
+    total_lines = 0
+    for pid, items in recipes_by_product.items():
+        for idx, item in enumerate(items, start=1):
+            new_rows.append({
+                'Recipe_ID': f"{pid}-REC{idx:03d}",
+                'Product_ID': pid,
+                'Ingredient_ID': item['ingredient_id'],
+                'Quantity_Required': item['quantity'],
+                'Unit': item['unit']
+            })
+            total_lines += 1
+
+    combined = pd.concat([existing_recipes, pd.DataFrame(new_rows)], ignore_index=True) if new_rows else existing_recipes
+    combined.to_sql('Recipes', conn, if_exists='replace', index=False)
+    return len(recipes_by_product), total_lines
+
+def commit_prep_recipes_to_db(conn, prep_recipes_by_item):
+    """Saves parsed kitchen prep sub-recipes into the Prep_Recipes table."""
+    existing_prep = pd.read_sql("SELECT * FROM Prep_Recipes", conn)
+    updated_pids = list(prep_recipes_by_item.keys())
+    if not existing_prep.empty:
+        existing_prep = existing_prep[~existing_prep['Prepped_Ingredient_ID'].isin(updated_pids)]
+
+    new_rows = []
+    total_lines = 0
+    for pid, data in prep_recipes_by_item.items():
+        batch_yield = data['yield']
+        for idx, item in enumerate(data['items'], start=1):
+            new_rows.append({
+                'Prep_Recipe_ID': f"{pid}-PREP{idx:03d}",
+                'Prepped_Ingredient_ID': pid,
+                'Raw_Ingredient_ID': item['raw_ingredient_id'],
+                'Quantity_Required': item['quantity'],
+                'Unit': item['unit'],
+                'Batch_Yield': batch_yield
+            })
+            total_lines += 1
+
+    combined = pd.concat([existing_prep, pd.DataFrame(new_rows)], ignore_index=True) if new_rows else existing_prep
+    combined.to_sql('Prep_Recipes', conn, if_exists='replace', index=False)
+    return len(prep_recipes_by_item), total_lines
+
+def build_styled_excel_buffer(df, data_type, ref_lists=None):
+    """Generates a color-coded .xlsx workbook with Green (Editable) / Gray (Auto) highlights, clickable dropdowns, and an Instructions tab."""
+    buffer = io.BytesIO()
+    editable_set = EDITABLE_COLUMNS_MAP.get(data_type, set())
+
+    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+        df.to_excel(writer, sheet_name='Data', index=False)
+        ws = writer.sheets['Data']
+
+        green_header_fill = PatternFill(start_color='166534', end_color='166534', fill_type='solid')
+        green_cell_fill = PatternFill(start_color='F0FDF4', end_color='F0FDF4', fill_type='solid')
+        gray_header_fill = PatternFill(start_color='475569', end_color='475569', fill_type='solid')
+        gray_cell_fill = PatternFill(start_color='F1F5F9', end_color='F1F5F9', fill_type='solid')
+
+        header_font = Font(name='Calibri', size=11, bold=True, color='FFFFFF')
+        cell_font = Font(name='Calibri', size=11, color='111827')
+        thin_side = Side(style='thin', color='CBD5E1')
+        cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+        max_styled_row = max(len(df) + 1, 51)
+        max_dropdown_row = max(len(df) + 100, 200)
+
+        col_letter_map = {}
+        for col_idx, col_name in enumerate(df.columns, start=1):
+            is_editable = col_name in editable_set
+            h_fill = green_header_fill if is_editable else gray_header_fill
+            c_fill = green_cell_fill if is_editable else gray_cell_fill
+
+            h_cell = ws.cell(row=1, column=col_idx)
+            h_cell.fill = h_fill
+            h_cell.font = header_font
+            h_cell.alignment = Alignment(horizontal='center', vertical='center')
+            h_cell.border = cell_border
+
+            max_len = len(str(col_name))
+            for r_idx in range(2, max_styled_row + 1):
+                c = ws.cell(row=r_idx, column=col_idx)
+                c.fill = c_fill
+                c.font = cell_font
+                c.border = cell_border
+                if c.value is not None:
+                    max_len = max(max_len, len(str(c.value)))
+
+            col_letter = get_column_letter(col_idx)
+            col_letter_map[col_name] = col_letter
+            ws.column_dimensions[col_letter].width = min(max(max_len + 4, 16), 40)
+
+        ws.row_dimensions[1].height = 24
+        ws.freeze_panes = 'A2'
+
+        if ref_lists:
+            ref_cols = {}
+            max_ref_len = max((len(v) for v in ref_lists.values()), default=0)
+            for k, vals in ref_lists.items():
+                padded = list(vals) + [''] * (max_ref_len - len(vals))
+                ref_cols[k] = padded
+
+            if max_ref_len > 0:
+                ref_df = pd.DataFrame(ref_cols)
+                ref_df.to_excel(writer, sheet_name='Reference_List', index=False)
+                ws_ref = writer.sheets['Reference_List']
+
+                for r_cidx, r_cname in enumerate(ref_df.columns, start=1):
+                    hc = ws_ref.cell(row=1, column=r_cidx)
+                    hc.fill = PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid')
+                    hc.font = header_font
+                    ws_ref.column_dimensions[get_column_letter(r_cidx)].width = 32
+
+                dropdown_bindings = []
+                if data_type == 'recipes':
+                    dropdown_bindings = [
+                        ('Product_Name', 'Products', 'A'),
+                        ('Ingredient_Name', 'Ingredients', 'B')
+                    ]
+                elif data_type == 'prep_recipes':
+                    dropdown_bindings = [
+                        ('Prepped_Name', 'Prepped_Items', 'A'),
+                        ('Raw_Ingredient_Name', 'Raw_Ingredients', 'B')
+                    ]
+
+                for target_col, ref_key, ref_letter in dropdown_bindings:
+                    item_count = len(ref_lists.get(ref_key, []))
+                    if target_col in col_letter_map and item_count > 0:
+                        dv = DataValidation(
+                            type="list",
+                            formula1=f"=Reference_List!${ref_letter}$2:${ref_letter}${item_count + 1}",
+                            allow_blank=True
+                        )
+                        dv.promptTitle = f"Select {target_col}"
+                        dv.prompt = "Pick an exact registered item from the dropdown list."
+                        ws.add_data_validation(dv)
+                        t_letter = col_letter_map[target_col]
+                        dv.add(f"{t_letter}2:{t_letter}{max_dropdown_row}")
+
+        inst_rows = [
+            ['COLOR GUIDE', 'MEANING', 'WHAT TO DO'],
+            ['GREEN COLUMNS', 'Manual Entry / Editable', 'Fill out or pick from the dropdown menu in these columns.'],
+            ['GRAY COLUMNS', 'Auto-Filled / System Calculated', 'DO NOT EDIT. Leave blank for new items; the app auto-fills IDs and costs on upload.'],
+            ['', '', ''],
+            ['IMPORTANT RULES', '', ''],
+            ['1. Do not rename headers', 'Keep Row 1 column names on the Data tab exactly as they are.', ''],
+            ['2. Upload directly', 'Save this Excel (.xlsx) file and upload it directly in Settings -> Bulk Excel & CSV Data Sync.', ''],
+            ['3. Carry-Down Shortcut', 'For Recipes & Kitchen Prep, enter Product_Name (or Prepped_Name & Batch_Yield) on the first row only and leave blank for the remaining ingredients underneath. Do NOT sort rows if using blank carry-down.', ''],
+            ['4. Smart Matching & Fix Screen', 'Harmless word-order swaps (Beef Ground -> Ground Beef) and plurals auto-match. Any typos or missing ingredients open the interactive Fix & Confirm screen.', '']
+        ]
+        inst_df = pd.DataFrame(inst_rows[1:], columns=inst_rows[0])
+        inst_df.to_excel(writer, sheet_name='Instructions', index=False)
+        ws_inst = writer.sheets['Instructions']
+
+        for col_idx in range(1, 4):
+            hc = ws_inst.cell(row=1, column=col_idx)
+            hc.fill = PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid')
+            hc.font = header_font
+            hc.alignment = Alignment(horizontal='left', vertical='center')
+
+        ws_inst.cell(row=2, column=1).fill = green_header_fill
+        ws_inst.cell(row=2, column=1).font = header_font
+        ws_inst.cell(row=3, column=1).fill = gray_header_fill
+        ws_inst.cell(row=3, column=1).font = header_font
+        ws_inst.cell(row=5, column=1).font = Font(name='Calibri', size=11, bold=True, color='1E293B')
+
+        ws_inst.column_dimensions['A'].width = 24
+        ws_inst.column_dimensions['B'].width = 36
+        ws_inst.column_dimensions['C'].width = 85
+
+    buffer.seek(0)
+    return buffer
 
 def ensure_store_settings_exist(client_db_path, username="STORE"):
     """Ensures the Store_Settings key-value table exists with complete anti-theft, master PIN, and thermal printer defaults."""
@@ -578,7 +702,177 @@ def web_settings_tab(username):
                     feedback_msg = f"Restoration Fault during file overwrite sequencing: {str(e)}"
                     alert_type = "danger"
 
-        # 7. BULK EXCEL (.xlsx) & CSV IMPORT (DATA TAB)
+        # 7A. CANCEL STAGED FIX & CONFIRM IMPORT
+        elif action == 'cancel_staged_import':
+            target_tab = "data"
+            clear_pending_import(username)
+            feedback_msg = "Pending recipe import cancelled. No database changes were made."
+            alert_type = "warning"
+
+        # 7B. CONFIRM STAGED FIX & CONFIRM IMPORT
+        elif action == 'confirm_staged_import':
+            target_tab = "data"
+            staging_path = get_pending_import_path(username)
+            if not os.path.exists(staging_path):
+                feedback_msg = "Error: No pending staged import found. Please upload your file again."
+                alert_type = "danger"
+            else:
+                try:
+                    with open(staging_path, 'r', encoding='utf-8') as f:
+                        staged = json.load(f)
+
+                    st_table = staged.get('target_table')
+                    parsed_rows = staged.get('parsed_rows', [])
+                    unmatched_items = staged.get('unmatched_items', [])
+                    skipped_rows = list(staged.get('skipped_rows', []))
+
+                    conn = sqlite3.connect(client_db_path, timeout=20.0)
+                    cursor = conn.cursor()
+
+                    # Compute next ING sequence ID for any newly created ingredients
+                    cursor.execute("SELECT Ingredient_ID FROM Ingredients WHERE Ingredient_ID LIKE 'ING%'")
+                    existing_ing_ids = [r[0] for r in cursor.fetchall() if r and r[0]]
+                    nums = []
+                    for eid in existing_ing_ids:
+                        try:
+                            nums.append(int(eid.replace('ING', '')))
+                        except ValueError:
+                            pass
+                    next_ing_num = max(nums) + 1 if nums else 1
+
+                    # Fetch existing default units for fallback
+                    ing_df = pd.read_sql("SELECT Ingredient_ID, Unit FROM Ingredients", conn)
+                    ing_unit_map = {
+                        str(iid).strip(): str(u).strip()
+                        for iid, u in zip(ing_df['Ingredient_ID'], ing_df['Unit'])
+                        if pd.notna(u) and str(u).strip()
+                    }
+
+                    resolution_map = {}
+                    created_ing_count = 0
+
+                    for idx, item in enumerate(unmatched_items):
+                        item_key = item['key']
+                        role = item['role']
+                        res_action = request.form.get(f'res_action_{idx}', 'skip').strip().lower()
+
+                        if res_action == 'map':
+                            mapped_id = request.form.get(f'res_map_id_{idx}', '').strip()
+                            if mapped_id:
+                                resolution_map[item_key] = mapped_id
+                            else:
+                                resolution_map[item_key] = None
+                        elif res_action == 'create' and role in ['ingredient', 'prepped', 'raw_ingredient']:
+                            new_name = request.form.get(f'res_new_name_{idx}', item['raw_name']).strip() or item['raw_name']
+                            new_unit = request.form.get(f'res_new_unit_{idx}', item.get('default_unit', 'g')).strip() or 'g'
+                            new_type = request.form.get(f'res_new_type_{idx}', item.get('default_ing_type', 'RAW')).strip().upper()
+                            if new_type not in ['RAW', 'PREPPED']:
+                                new_type = 'PREPPED' if role == 'prepped' else 'RAW'
+                            new_cat = 'Prep' if new_type == 'PREPPED' else 'General'
+
+                            new_id = f"ING{next_ing_num:03d}"
+                            next_ing_num += 1
+                            cursor.execute("""
+                                INSERT INTO Ingredients (
+                                    Ingredient_ID, Ingredient_Name, Unit, Category,
+                                    Ingredient_Type, Current_Stock, Min_Stock,
+                                    Purchase_Cost, Pack_Size, Cost_Per_Unit, Active, Purchase_Unit
+                                ) VALUES (?, ?, ?, ?, ?, 0.0, 0.0, 0.0, 1.0, 0.0, 'Yes', 'Pack')
+                            """, (new_id, new_name, new_unit, new_cat, new_type))
+                            ing_unit_map[new_id] = new_unit
+                            resolution_map[item_key] = new_id
+                            created_ing_count += 1
+                        else:
+                            resolution_map[item_key] = None
+
+                    if st_table == 'recipes':
+                        recipes_by_product = {}
+                        for r in parsed_rows:
+                            pid = r.get('prod_id') or resolution_map.get(r.get('prod_key'))
+                            iid = r.get('ing_id') or resolution_map.get(r.get('ing_key'))
+                            if not pid:
+                                skipped_rows.append(f"Row {r['row_num']}: Skipped Product '{r['prod_raw']}'.")
+                                continue
+                            if not iid:
+                                skipped_rows.append(f"Row {r['row_num']}: Skipped Ingredient '{r['ing_raw']}'.")
+                                continue
+                            unit_val = r.get('unit') or ing_unit_map.get(iid, 'pcs')
+                            recipes_by_product.setdefault(pid, []).append({
+                                'ingredient_id': iid,
+                                'quantity': float(r['qty']),
+                                'unit': unit_val
+                            })
+
+                        if recipes_by_product:
+                            prod_cnt, line_cnt = commit_recipes_to_db(conn, recipes_by_product)
+                            conn.commit()
+                            conn.close()
+                            client_db.update_all_product_costs()
+                            clear_pending_import(username)
+                            feedback_msg = f"Import Complete: Saved recipes for {prod_cnt} products ({line_cnt} lines)."
+                            if created_ing_count > 0:
+                                feedback_msg += f" Created {created_ing_count} new ingredient(s) automatically."
+                            if skipped_rows:
+                                store_cookie_safe_warnings(skipped_rows)
+                                alert_type = "warning"
+                            else:
+                                alert_type = "success"
+                        else:
+                            conn.commit()
+                            conn.close()
+                            clear_pending_import(username)
+                            store_cookie_safe_warnings(skipped_rows)
+                            feedback_msg = "Import Notice: No recipe rows were saved because all unmatched items were skipped."
+                            alert_type = "warning"
+
+                    elif st_table == 'prep_recipes':
+                        prep_by_item = {}
+                        for r in parsed_rows:
+                            pid = r.get('prep_id') or resolution_map.get(r.get('prep_key'))
+                            iid = r.get('raw_id') or resolution_map.get(r.get('raw_key'))
+                            if not pid:
+                                skipped_rows.append(f"Row {r['row_num']}: Skipped Prepped Item '{r['prep_raw']}'.")
+                                continue
+                            if not iid:
+                                skipped_rows.append(f"Row {r['row_num']}: Skipped Raw Ingredient '{r['raw_raw']}'.")
+                                continue
+                            unit_val = r.get('unit') or ing_unit_map.get(iid, 'g')
+                            if pid not in prep_by_item:
+                                prep_by_item[pid] = {'yield': float(r.get('yield_val', 1.0)), 'items': []}
+                            prep_by_item[pid]['items'].append({
+                                'raw_ingredient_id': iid,
+                                'quantity': float(r['qty']),
+                                'unit': unit_val
+                            })
+
+                        if prep_by_item:
+                            prep_cnt, line_cnt = commit_prep_recipes_to_db(conn, prep_by_item)
+                            heal_database_integrity(conn)
+                            conn.commit()
+                            conn.close()
+                            client_db.update_all_product_costs()
+                            clear_pending_import(username)
+                            feedback_msg = f"Import Complete: Saved kitchen prep blueprints for {prep_cnt} items ({line_cnt} lines)."
+                            if created_ing_count > 0:
+                                feedback_msg += f" Created {created_ing_count} new ingredient(s) automatically."
+                            if skipped_rows:
+                                store_cookie_safe_warnings(skipped_rows)
+                                alert_type = "warning"
+                            else:
+                                alert_type = "success"
+                        else:
+                            conn.commit()
+                            conn.close()
+                            clear_pending_import(username)
+                            store_cookie_safe_warnings(skipped_rows)
+                            feedback_msg = "Import Notice: No prep recipe rows were saved because all unmatched items were skipped."
+                            alert_type = "warning"
+
+                except Exception as e:
+                    feedback_msg = f"Staged Import Error: {str(e)}"
+                    alert_type = "danger"
+
+        # 7C. BULK EXCEL (.xlsx) & CSV IMPORT (DATA TAB)
         elif action == 'bulk_import':
             target_tab = "data"
             target_table = request.form.get('import_target')
@@ -614,7 +908,7 @@ def web_settings_tab(username):
                     df = df.dropna(how='all')
                     conn = sqlite3.connect(client_db_path, timeout=20.0)
 
-                    # SCENARIO A: PRODUCT RECIPES (STRICT CASE-INSENSITIVE NAME + CARRY-DOWN)
+                    # SCENARIO A: PRODUCT RECIPES (LAYER 1 SAFE AUTO-MATCH + LAYER 2 FIX & CONFIRM)
                     if target_table == 'recipes':
                         col_map = {str(col).lower().strip().replace(' ', '_'): col for col in df.columns}
                         
@@ -629,19 +923,22 @@ def web_settings_tab(username):
                         ingredients_db = pd.read_sql("SELECT Ingredient_ID, Ingredient_Name, Unit FROM Ingredients", conn)
 
                         prod_pairs = list(zip(products_db['Product_ID'], products_db['Product_Name']))
-                        _, resolve_product_strict = build_strict_entity_resolver(prod_pairs)
+                        _, resolve_product_safe = build_safe_recipe_resolver(prod_pairs)
 
                         ing_pairs = list(zip(ingredients_db['Ingredient_ID'], ingredients_db['Ingredient_Name']))
-                        _, resolve_ingredient_strict = build_strict_entity_resolver(ing_pairs)
+                        _, resolve_ingredient_safe = build_safe_recipe_resolver(ing_pairs)
                         ing_id_to_default_unit = {
                             str(iid).strip(): str(u).strip()
                             for iid, u in zip(ingredients_db['Ingredient_ID'], ingredients_db['Unit'])
                             if pd.notna(u) and str(u).strip()
                         }
 
-                        recipes_by_product = {}
+                        parsed_rows = []
+                        unmatched_map = {}
                         skipped_rows = []
-                        last_resolved_pid = None
+                        last_prod_id = None
+                        last_prod_raw = ""
+                        last_prod_key = None
 
                         for row_idx, row in df.iterrows():
                             raw_pid = str(row[pid_col]).strip() if pid_col and pd.notna(row.get(pid_col)) else ""
@@ -657,85 +954,109 @@ def web_settings_tab(username):
                             if not raw_pid and not raw_pname and not raw_iid and not raw_iname:
                                 continue
 
+                            # Resolve or carry down Product
                             if not raw_pid and not raw_pname:
-                                if last_resolved_pid:
-                                    resolved_pid = last_resolved_pid
+                                if last_prod_id or last_prod_key:
+                                    resolved_pid = last_prod_id
+                                    prod_label = last_prod_raw
+                                    prod_key = last_prod_key
                                 else:
                                     skipped_rows.append(f"Row {row_idx+2}: Missing Product Name/ID and no previous product to carry down.")
                                     continue
                             else:
-                                resolved_pid = resolve_product_strict(raw_pid, raw_pname)
+                                prod_label = raw_pname or raw_pid
+                                resolved_pid = resolve_product_safe(raw_pid, raw_pname)
+                                prod_key = None
                                 if not resolved_pid:
-                                    last_resolved_pid = None
-                                    skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Product '{raw_pname or raw_pid}'.")
-                                    continue
-                                last_resolved_pid = resolved_pid
-
-                            resolved_iid = resolve_ingredient_strict(raw_iid, raw_iname)
-                            if not resolved_iid:
-                                skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Ingredient '{raw_iname or raw_iid}'.")
-                                continue
+                                    prod_key = f"product::{prod_label.lower()}"
+                                    if prod_key not in unmatched_map:
+                                        s_id, s_name, s_score = find_best_suggestion(prod_label, prod_pairs)
+                                        unmatched_map[prod_key] = {
+                                            'key': prod_key, 'role': 'product', 'raw_name': prod_label,
+                                            'count': 0, 'default_unit': '', 'default_ing_type': '',
+                                            'suggested_id': s_id, 'suggested_name': s_name, 'suggested_score': s_score
+                                        }
+                                    unmatched_map[prod_key]['count'] += 1
+                                last_prod_id = resolved_pid
+                                last_prod_raw = prod_label
+                                last_prod_key = prod_key
 
                             qty_val = parse_clean_number(row.get(qty_col), 0.0) if qty_col else 0.0
                             if qty_val <= 0:
-                                skipped_rows.append(f"Row {row_idx+2}: Invalid quantity ({qty_val}) for product {resolved_pid}")
+                                skipped_rows.append(f"Row {row_idx+2}: Invalid quantity ({qty_val}) for '{prod_label}'.")
                                 continue
 
                             raw_unit = str(row[unit_col]).strip() if unit_col and pd.notna(row.get(unit_col)) else ""
-                            if raw_unit.lower() in ['nan', 'none', 'null', '']:
-                                unit_val = ing_id_to_default_unit.get(resolved_iid, 'pcs')
-                            else:
-                                unit_val = raw_unit
+                            if raw_unit.lower() in ['nan', 'none', 'null']:
+                                raw_unit = ""
 
-                            recipes_by_product.setdefault(resolved_pid, []).append({
-                                'ingredient_id': resolved_iid,
-                                'quantity': qty_val,
-                                'unit': unit_val
+                            # Resolve Ingredient
+                            ing_label = raw_iname or raw_iid
+                            resolved_iid = resolve_ingredient_safe(raw_iid, raw_iname)
+                            ing_key = None
+                            if not resolved_iid:
+                                ing_key = f"ingredient::{ing_label.lower()}"
+                                if ing_key not in unmatched_map:
+                                    s_id, s_name, s_score = find_best_suggestion(ing_label, ing_pairs)
+                                    unmatched_map[ing_key] = {
+                                        'key': ing_key, 'role': 'ingredient', 'raw_name': ing_label,
+                                        'count': 0, 'default_unit': raw_unit or 'g', 'default_ing_type': 'RAW',
+                                        'suggested_id': s_id, 'suggested_name': s_name, 'suggested_score': s_score
+                                    }
+                                unmatched_map[ing_key]['count'] += 1
+
+                            parsed_rows.append({
+                                'row_num': row_idx + 2,
+                                'prod_raw': prod_label,
+                                'prod_id': resolved_pid,
+                                'prod_key': prod_key,
+                                'ing_raw': ing_label,
+                                'ing_id': resolved_iid,
+                                'ing_key': ing_key,
+                                'qty': qty_val,
+                                'unit': raw_unit or (ing_id_to_default_unit.get(resolved_iid, '') if resolved_iid else '')
+                            })
+
+                        if unmatched_map:
+                            conn.close()
+                            staging_payload = {
+                                'target_table': 'recipes',
+                                'filename': uploaded_file.filename,
+                                'parsed_rows': parsed_rows,
+                                'unmatched_items': list(unmatched_map.values()),
+                                'skipped_rows': skipped_rows
+                            }
+                            with open(get_pending_import_path(username), 'w', encoding='utf-8') as f:
+                                json.dump(staging_payload, f)
+                            return redirect(f"/portal/{username}/settings?tab=data&msg=Action Required: Review and fix {len(unmatched_map)} unmatched item(s) below to complete your recipe import.&alert_type=warning")
+
+                        # 100% matched — commit immediately
+                        recipes_by_product = {}
+                        for r in parsed_rows:
+                            recipes_by_product.setdefault(r['prod_id'], []).append({
+                                'ingredient_id': r['ing_id'],
+                                'quantity': r['qty'],
+                                'unit': r['unit'] or ing_id_to_default_unit.get(r['ing_id'], 'pcs')
                             })
 
                         if recipes_by_product:
-                            existing_recipes = pd.read_sql("SELECT * FROM Recipes", conn)
-                            updated_pids = list(recipes_by_product.keys())
-                            
-                            if not existing_recipes.empty:
-                                existing_recipes = existing_recipes[~existing_recipes['Product_ID'].isin(updated_pids)]
-
-                            new_rows = []
-                            total_lines = 0
-                            for pid, items in recipes_by_product.items():
-                                for idx, item in enumerate(items, start=1):
-                                    new_rows.append({
-                                        'Recipe_ID': f"{pid}-REC{idx:03d}",
-                                        'Product_ID': pid,
-                                        'Ingredient_ID': item['ingredient_id'],
-                                        'Quantity_Required': item['quantity'],
-                                        'Unit': item['unit']
-                                    })
-                                    total_lines += 1
-
-                            combined_recipes = pd.concat([existing_recipes, pd.DataFrame(new_rows)], ignore_index=True) if new_rows else existing_recipes
-                            combined_recipes.to_sql('Recipes', conn, if_exists='replace', index=False)
+                            prod_cnt, line_cnt = commit_recipes_to_db(conn, recipes_by_product)
                             conn.commit()
                             conn.close()
-
                             client_db.update_all_product_costs()
-                            feedback_msg = f"Successfully imported recipes for {len(recipes_by_product)} products ({total_lines} lines)."
+                            clear_pending_import(username)
+                            feedback_msg = f"Successfully imported recipes for {prod_cnt} products ({line_cnt} lines)."
                             if skipped_rows:
                                 store_cookie_safe_warnings(skipped_rows)
-                                feedback_msg += f" Notice: {len(skipped_rows)} recipe line(s) skipped due to unmatched items."
                                 alert_type = "warning"
                             else:
                                 alert_type = "success"
                         else:
                             conn.close()
-                            if skipped_rows:
-                                store_cookie_safe_warnings(skipped_rows)
-                                feedback_msg = f"Import Notice: All {len(skipped_rows)} rows skipped because exact item names were not found."
-                            else:
-                                feedback_msg = "Error: No valid recipe rows found in uploaded file."
+                            feedback_msg = "Error: No valid recipe rows found in uploaded file."
                             alert_type = "danger"
 
-                    # SCENARIO B: KITCHEN PREP RECIPES (STRICT CASE-INSENSITIVE NAME + CARRY-DOWN)
+                    # SCENARIO B: KITCHEN PREP RECIPES (LAYER 1 SAFE AUTO-MATCH + LAYER 2 FIX & CONFIRM)
                     elif target_table == 'prep_recipes':
                         col_map = {str(col).lower().strip().replace(' ', '_'): col for col in df.columns}
                         
@@ -749,16 +1070,19 @@ def web_settings_tab(username):
 
                         ingredients_db = pd.read_sql("SELECT Ingredient_ID, Ingredient_Name, Unit FROM Ingredients", conn)
                         ing_pairs = list(zip(ingredients_db['Ingredient_ID'], ingredients_db['Ingredient_Name']))
-                        _, resolve_ingredient_strict = build_strict_entity_resolver(ing_pairs)
+                        _, resolve_ingredient_safe = build_safe_recipe_resolver(ing_pairs)
                         ing_id_to_default_unit = {
                             str(iid).strip(): str(u).strip()
                             for iid, u in zip(ingredients_db['Ingredient_ID'], ingredients_db['Unit'])
                             if pd.notna(u) and str(u).strip()
                         }
 
-                        prep_recipes_by_item = {}
+                        parsed_rows = []
+                        unmatched_map = {}
                         skipped_rows = []
-                        last_resolved_pid = None
+                        last_prep_id = None
+                        last_prep_raw = ""
+                        last_prep_key = None
                         last_yield_val = 1.0
 
                         for row_idx, row in df.iterrows():
@@ -784,96 +1108,111 @@ def web_settings_tab(username):
                                     row_yield_provided = True
 
                             if not raw_pid and not raw_pname:
-                                if last_resolved_pid:
-                                    resolved_pid = last_resolved_pid
+                                if last_prep_id or last_prep_key:
+                                    resolved_pid = last_prep_id
+                                    prep_label = last_prep_raw
+                                    prep_key = last_prep_key
                                     yield_val = row_yield_val if row_yield_provided else last_yield_val
                                 else:
                                     skipped_rows.append(f"Row {row_idx+2}: Missing Prepped Name/ID and no previous prep item to carry down.")
                                     continue
                             else:
-                                resolved_pid = resolve_ingredient_strict(raw_pid, raw_pname)
-                                if not resolved_pid:
-                                    last_resolved_pid = None
-                                    skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Prepped Item '{raw_pname or raw_pid}'.")
-                                    continue
-                                last_resolved_pid = resolved_pid
+                                prep_label = raw_pname or raw_pid
+                                resolved_pid = resolve_ingredient_safe(raw_pid, raw_pname)
+                                prep_key = None
                                 yield_val = row_yield_val if row_yield_provided else 1.0
+                                if not resolved_pid:
+                                    prep_key = f"prepped::{prep_label.lower()}"
+                                    if prep_key not in unmatched_map:
+                                        s_id, s_name, s_score = find_best_suggestion(prep_label, ing_pairs)
+                                        unmatched_map[prep_key] = {
+                                            'key': prep_key, 'role': 'prepped', 'raw_name': prep_label,
+                                            'count': 0, 'default_unit': 'g', 'default_ing_type': 'PREPPED',
+                                            'suggested_id': s_id, 'suggested_name': s_name, 'suggested_score': s_score
+                                        }
+                                    unmatched_map[prep_key]['count'] += 1
+                                last_prep_id = resolved_pid
+                                last_prep_raw = prep_label
+                                last_prep_key = prep_key
                                 last_yield_val = yield_val
-
-                            resolved_iid = resolve_ingredient_strict(raw_iid, raw_iname)
-                            if not resolved_iid:
-                                skipped_rows.append(f"Row {row_idx+2}: Exact match not found for Raw Ingredient '{raw_iname or raw_iid}'.")
-                                continue
 
                             qty_val = parse_clean_number(row.get(qty_col), 0.0) if qty_col else 0.0
                             if qty_val <= 0:
-                                skipped_rows.append(f"Row {row_idx+2}: Invalid quantity ({qty_val}) for prepped item {resolved_pid}")
+                                skipped_rows.append(f"Row {row_idx+2}: Invalid quantity ({qty_val}) for '{prep_label}'.")
                                 continue
 
                             raw_unit = str(row[unit_col]).strip() if unit_col and pd.notna(row.get(unit_col)) else ""
-                            if raw_unit.lower() in ['nan', 'none', 'null', '']:
-                                unit_val = ing_id_to_default_unit.get(resolved_iid, 'g')
-                            else:
-                                unit_val = raw_unit
+                            if raw_unit.lower() in ['nan', 'none', 'null']:
+                                raw_unit = ""
 
-                            if resolved_pid not in prep_recipes_by_item:
-                                prep_recipes_by_item[resolved_pid] = {
-                                    'yield': yield_val,
-                                    'items': []
-                                }
-                            elif row_yield_provided and row_yield_val:
-                                prep_recipes_by_item[resolved_pid]['yield'] = row_yield_val
+                            raw_label = raw_iname or raw_iid
+                            resolved_iid = resolve_ingredient_safe(raw_iid, raw_iname)
+                            raw_key = None
+                            if not resolved_iid:
+                                raw_key = f"raw_ingredient::{raw_label.lower()}"
+                                if raw_key not in unmatched_map:
+                                    s_id, s_name, s_score = find_best_suggestion(raw_label, ing_pairs)
+                                    unmatched_map[raw_key] = {
+                                        'key': raw_key, 'role': 'raw_ingredient', 'raw_name': raw_label,
+                                        'count': 0, 'default_unit': raw_unit or 'g', 'default_ing_type': 'RAW',
+                                        'suggested_id': s_id, 'suggested_name': s_name, 'suggested_score': s_score
+                                    }
+                                unmatched_map[raw_key]['count'] += 1
 
-                            prep_recipes_by_item[resolved_pid]['items'].append({
-                                'raw_ingredient_id': resolved_iid,
-                                'quantity': qty_val,
-                                'unit': unit_val
+                            parsed_rows.append({
+                                'row_num': row_idx + 2,
+                                'prep_raw': prep_label,
+                                'prep_id': resolved_pid,
+                                'prep_key': prep_key,
+                                'raw_raw': raw_label,
+                                'raw_id': resolved_iid,
+                                'raw_key': raw_key,
+                                'qty': qty_val,
+                                'unit': raw_unit or (ing_id_to_default_unit.get(resolved_iid, '') if resolved_iid else ''),
+                                'yield_val': yield_val
                             })
 
-                        if prep_recipes_by_item:
-                            existing_prep_recipes = pd.read_sql("SELECT * FROM Prep_Recipes", conn)
-                            updated_prep_ids = list(prep_recipes_by_item.keys())
+                        if unmatched_map:
+                            conn.close()
+                            staging_payload = {
+                                'target_table': 'prep_recipes',
+                                'filename': uploaded_file.filename,
+                                'parsed_rows': parsed_rows,
+                                'unmatched_items': list(unmatched_map.values()),
+                                'skipped_rows': skipped_rows
+                            }
+                            with open(get_pending_import_path(username), 'w', encoding='utf-8') as f:
+                                json.dump(staging_payload, f)
+                            return redirect(f"/portal/{username}/settings?tab=data&msg=Action Required: Review and fix {len(unmatched_map)} unmatched item(s) below to complete your kitchen prep import.&alert_type=warning")
 
-                            if not existing_prep_recipes.empty:
-                                existing_prep_recipes = existing_prep_recipes[~existing_prep_recipes['Prepped_Ingredient_ID'].isin(updated_prep_ids)]
+                        # 100% matched — commit immediately
+                        prep_by_item = {}
+                        for r in parsed_rows:
+                            pid = r['prep_id']
+                            if pid not in prep_by_item:
+                                prep_by_item[pid] = {'yield': r['yield_val'], 'items': []}
+                            prep_by_item[pid]['items'].append({
+                                'raw_ingredient_id': r['raw_id'],
+                                'quantity': r['qty'],
+                                'unit': r['unit'] or ing_id_to_default_unit.get(r['raw_id'], 'g')
+                            })
 
-                            new_prep_rows = []
-                            total_lines = 0
-                            for pid, data in prep_recipes_by_item.items():
-                                batch_yield = data['yield']
-                                for idx, item in enumerate(data['items'], start=1):
-                                    new_prep_rows.append({
-                                        'Prep_Recipe_ID': f"{pid}-PREP{idx:03d}",
-                                        'Prepped_Ingredient_ID': pid,
-                                        'Raw_Ingredient_ID': item['raw_ingredient_id'],
-                                        'Quantity_Required': item['quantity'],
-                                        'Unit': item['unit'],
-                                        'Batch_Yield': batch_yield
-                                    })
-                                    total_lines += 1
-
-                            combined_prep_recipes = pd.concat([existing_prep_recipes, pd.DataFrame(new_prep_rows)], ignore_index=True) if new_prep_rows else existing_prep_recipes
-                            combined_prep_recipes.to_sql('Prep_Recipes', conn, if_exists='replace', index=False)
-                            
+                        if prep_by_item:
+                            prep_cnt, line_cnt = commit_prep_recipes_to_db(conn, prep_by_item)
                             heal_database_integrity(conn)
                             conn.commit()
                             conn.close()
-
                             client_db.update_all_product_costs()
-                            feedback_msg = f"Successfully imported kitchen prep blueprints for {len(prep_recipes_by_item)} items ({total_lines} lines)."
+                            clear_pending_import(username)
+                            feedback_msg = f"Successfully imported kitchen prep blueprints for {prep_cnt} items ({line_cnt} lines)."
                             if skipped_rows:
                                 store_cookie_safe_warnings(skipped_rows)
-                                feedback_msg += f" Notice: {len(skipped_rows)} line(s) skipped due to unmatched items."
                                 alert_type = "warning"
                             else:
                                 alert_type = "success"
                         else:
                             conn.close()
-                            if skipped_rows:
-                                store_cookie_safe_warnings(skipped_rows)
-                                feedback_msg = f"Import Notice: All {len(skipped_rows)} rows skipped because exact item names were not found."
-                            else:
-                                feedback_msg = "Error: No valid kitchen prep rows found in uploaded file."
+                            feedback_msg = "Error: No valid kitchen prep rows found in uploaded file."
                             alert_type = "danger"
 
                     # SCENARIO C: INGREDIENTS OR PRODUCTS SAFE UPSERT WITH 3-MODE DUPLICATE PROTECTION
@@ -927,7 +1266,6 @@ def web_settings_tab(username):
                             if name_val.lower() in ['nan', 'none', 'null']:
                                 name_val = ''
 
-                            # AUTO-GENERATE PRODUCT NAME FROM PARENT_ITEM + (VARIANT_NAME) WHEN BLANK
                             if not is_ingredients:
                                 parent_val = str(row_dict.get('Parent_Item', '')).strip()
                                 variant_val = str(row_dict.get('Variant_Name', '')).strip()
@@ -968,7 +1306,6 @@ def web_settings_tab(username):
 
                                 row_dict['Pack_Size'] = p_size
                                 if ing_type_val == 'PREPPED':
-                                    # Prepped items derive cost from Prep_Recipes, never from manual spreadsheet prices
                                     row_dict['Purchase_Cost'] = 0.0
                                     row_dict['Cost_Per_Unit'] = 0.0
                                 elif p_cost > 0:
@@ -981,7 +1318,6 @@ def web_settings_tab(username):
                             target_id = resolve_existing(csv_id, name_val)
 
                             if target_id:
-                                # MODE 1: ADD NEW ONLY — SKIP EXISTING
                                 if duplicate_policy == 'skip_existing':
                                     skipped_count += 1
                                     skipped_rows.append(
@@ -989,7 +1325,6 @@ def web_settings_tab(username):
                                     )
                                     continue
 
-                                # MODE 2: UPDATE PRICES ONLY — LOCK UNITS
                                 elif duplicate_policy == 'update_prices_lock_units':
                                     if is_ingredients:
                                         existing_unit = id_to_unit.get(target_id, '')
@@ -1015,7 +1350,6 @@ def web_settings_tab(username):
                                         skipped_count += 1
                                     continue
 
-                                # MODE 3: OVERWRITE ALL (FULL SYNC)
                                 else:
                                     if is_ingredients:
                                         is_prepped = (id_to_type.get(target_id) == 'PREPPED')
@@ -1030,7 +1364,6 @@ def web_settings_tab(username):
                                         updated_count += 1
 
                             else:
-                                # BRAND NEW ITEM: INSERT
                                 if csv_id and csv_id in occupied_ids:
                                     target_id = f"{prefix}{next_seq_num:03d}"
                                     next_seq_num += 1
@@ -1343,10 +1676,27 @@ def web_settings_tab(username):
 
         return redirect(f"/portal/{username}/settings?tab={target_tab}&msg={feedback_msg}&alert_type={alert_type}")
 
-    # ===== GET METHOD: HEAL INTEGRITY & RETRIEVE NOTICES =====
+    # ===== GET METHOD: HEAL INTEGRITY & LOAD STAGED IMPORT IF PRESENT =====
     conn = sqlite3.connect(client_db_path)
     heal_database_integrity(conn)
     staff_df = pd.read_sql("SELECT * FROM Staff_Accounts", conn)
+
+    pending_import = None
+    all_ingredients_opts = []
+    all_products_opts = []
+    staging_path = get_pending_import_path(username)
+    if os.path.exists(staging_path):
+        try:
+            with open(staging_path, 'r', encoding='utf-8') as f:
+                pending_import = json.load(f)
+            ing_df = pd.read_sql("SELECT Ingredient_ID, Ingredient_Name, Unit, Ingredient_Type FROM Ingredients ORDER BY Ingredient_Name ASC", conn)
+            all_ingredients_opts = ing_df.to_dict(orient='records') if not ing_df.empty else []
+            prod_df = pd.read_sql("SELECT Product_ID, Product_Name FROM Products ORDER BY Product_Name ASC", conn)
+            all_products_opts = prod_df.to_dict(orient='records') if not prod_df.empty else []
+        except Exception:
+            clear_pending_import(username)
+            pending_import = None
+
     conn.close()
     
     staff_list = staff_df.to_dict(orient='records') if not staff_df.empty else []
@@ -1365,5 +1715,8 @@ def web_settings_tab(username):
         alert_type=request.args.get('alert_type', alert_type),
         staff_members=staff_list,
         skipped_errors=skipped_errors,
-        store_settings=store_settings
+        store_settings=store_settings,
+        pending_import=pending_import,
+        all_ingredients_opts=all_ingredients_opts,
+        all_products_opts=all_products_opts
     )

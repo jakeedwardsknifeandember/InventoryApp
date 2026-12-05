@@ -35,7 +35,6 @@ def heal_duplicate_ingredients(client_db_path):
             
         for name, items in grouped.items():
             if len(items) > 1:
-                # Prefer standard Title Case over ALL CAPS as primary master record
                 primary = items[0]
                 for it in items:
                     if it['name'] != it['name'].upper() and it['name'][0].isupper():
@@ -54,7 +53,6 @@ def heal_duplicate_ingredients(client_db_path):
                         best_pcost = it['p_cost']
                         best_pack = it['pack_size']
 
-                # Update master record with consolidated stock and packaging metrics
                 cursor.execute("""
                     UPDATE Ingredients 
                     SET Current_Stock = ?, Cost_Per_Unit = ?, Purchase_Cost = ?, Pack_Size = ?
@@ -64,7 +62,6 @@ def heal_duplicate_ingredients(client_db_path):
                 for dup in duplicates:
                     dup_id = dup['id']
                     
-                    # 1. Repoint Finished Product Recipes
                     cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Recipes'")
                     if cursor.fetchone():
                         cursor.execute("SELECT Product_ID FROM Recipes WHERE Ingredient_ID = ?", (dup_id,))
@@ -75,7 +72,6 @@ def heal_duplicate_ingredients(client_db_path):
                             else:
                                 cursor.execute("DELETE FROM Recipes WHERE Product_ID = ? AND Ingredient_ID = ?", (pid, dup_id))
 
-                    # 2. Repoint Modifier Add-on Recipes
                     cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Modifier_Recipes'")
                     if cursor.fetchone():
                         cursor.execute("SELECT Modifier_ID FROM Modifier_Recipes WHERE Ingredient_ID = ?", (dup_id,))
@@ -86,19 +82,62 @@ def heal_duplicate_ingredients(client_db_path):
                             else:
                                 cursor.execute("DELETE FROM Modifier_Recipes WHERE Modifier_ID = ? AND Ingredient_ID = ?", (mid, dup_id))
 
-                    # 3. Repoint Kitchen Prep Blueprints
                     cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Prep_Recipes'")
                     if cursor.fetchone():
                         cursor.execute("UPDATE Prep_Recipes SET Raw_Ingredient_ID = ? WHERE Raw_Ingredient_ID = ?", (primary['id'], dup_id))
                         cursor.execute("UPDATE Prep_Recipes SET Prepped_Ingredient_ID = ? WHERE Prepped_Ingredient_ID = ?", (primary['id'], dup_id))
 
-                    # 4. Remove redundant duplicate shell
                     cursor.execute("DELETE FROM Ingredients WHERE Ingredient_ID = ?", (dup_id,))
                     
         conn.commit()
         conn.close()
     except Exception as e:
         print(f"Duplicate healing warning: {e}")
+
+def permanently_delete_ingredient(client_db_path, ingredient_id):
+    """Permanently deletes an ingredient if it is not linked to any active Product Recipe, Prep Recipe, or Modifier Recipe."""
+    conn = sqlite3.connect(client_db_path, timeout=20.0)
+    cursor = conn.cursor()
+
+    # Preserve tab type for redirect
+    cursor.execute("SELECT Ingredient_Type FROM Ingredients WHERE Ingredient_ID = ?", (ingredient_id,))
+    row = cursor.fetchone()
+    ing_type = str(row[0]).upper().strip() if row and row[0] else 'RAW'
+    if ing_type not in ['RAW', 'PREPPED']:
+        ing_type = 'RAW'
+
+    # 1. Check Finished Product Recipes
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Recipes'")
+    if cursor.fetchone():
+        cursor.execute("SELECT COUNT(*) FROM Recipes WHERE Ingredient_ID = ?", (ingredient_id,))
+        if cursor.fetchone()[0] > 0:
+            conn.close()
+            return False, "Cannot delete! This ingredient is currently linked to a Menu Product Recipe.", ing_type
+
+    # 2. Check Kitchen Prep Sub-Recipes
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Prep_Recipes'")
+    if cursor.fetchone():
+        cursor.execute(
+            "SELECT COUNT(*) FROM Prep_Recipes WHERE Raw_Ingredient_ID = ? OR Prepped_Ingredient_ID = ?",
+            (ingredient_id, ingredient_id)
+        )
+        if cursor.fetchone()[0] > 0:
+            conn.close()
+            return False, "Cannot delete! This ingredient is currently linked inside a Kitchen Prep Sub-Recipe.", ing_type
+
+    # 3. Check Modifier Recipes
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Modifier_Recipes'")
+    if cursor.fetchone():
+        cursor.execute("SELECT COUNT(*) FROM Modifier_Recipes WHERE Ingredient_ID = ?", (ingredient_id,))
+        if cursor.fetchone()[0] > 0:
+            conn.close()
+            return False, "Cannot delete! This ingredient is currently linked to a Modifier Add-on Recipe.", ing_type
+
+    # Safe to permanently delete
+    cursor.execute("DELETE FROM Ingredients WHERE Ingredient_ID = ?", (ingredient_id,))
+    conn.commit()
+    conn.close()
+    return True, "Ingredient permanently deleted.", ing_type
 
 @ingredients_bp.route('/portal/<username>/ingredients', methods=['GET', 'POST'])
 def web_ingredients_tab(username):
@@ -118,6 +157,7 @@ def web_ingredients_tab(username):
     if request.method == 'POST':
         action = request.form.get('action_type')
         ingredient_id = request.form.get('ingredient_id')
+        redirect_type = request.form.get('ingredient_type', 'RAW')
         
         # 1. ACTION: REGISTER NEW INGREDIENT WITH TWO-TIER PACK CONVERSION
         if action == 'add_ingredient':
@@ -209,16 +249,16 @@ def web_ingredients_tab(username):
                     'Ingredient_Type': request.form.get('ingredient_type', 'RAW')
                 })
                 
-        # 4. ACTION: ARCHIVE OR DELETE INGREDIENT
+        # 4. ACTION: PERMANENTLY DELETE UNLINKED INGREDIENT
         elif action == 'delete_ingredient':
             if ingredient_id:
-                success, msg = db.delete_ingredient(ingredient_id)
+                success, msg, redirect_type = permanently_delete_ingredient(client_db_path, ingredient_id)
                 if not success:
-                    return redirect(f"/portal/{username}/ingredients?error={msg}")
+                    return redirect(f"/portal/{username}/ingredients?type={redirect_type}&error={msg}")
         
         db.update_all_product_costs()
         heal_duplicate_ingredients(client_db_path)
-        return redirect(f"/portal/{username}/ingredients?type=" + request.form.get('ingredient_type', 'RAW'))
+        return redirect(f"/portal/{username}/ingredients?type={redirect_type}")
 
     # ===== GET DATA =====
     heal_duplicate_ingredients(client_db_path)
@@ -232,6 +272,10 @@ def web_ingredients_tab(username):
         current_type = 'RAW'
 
     if not df.empty:
+        # Exclude archived/inactive ingredients from active management view
+        if 'Active' in df.columns:
+            df = df[df['Active'].astype(str).str.strip().str.upper() != 'NO']
+
         df['Min_Stock'] = pd.to_numeric(df['Min_Stock'], errors='coerce').fillna(0.0)
         df['Cost_Per_Unit'] = pd.to_numeric(df['Cost_Per_Unit'], errors='coerce').fillna(0.0)
         df['Current_Stock'] = pd.to_numeric(df['Current_Stock'], errors='coerce').fillna(0.0)

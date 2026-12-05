@@ -5,7 +5,6 @@
     .module-headline { font-size: 26px; font-weight: bold; margin-bottom: 5px; text-align: left; color: #fff; }
     .module-subtitle { font-size: 13px; color: #a1a1aa; margin-bottom: 20px; text-align: left; }
     
-    /* MODERN SUB-TABS NAVIGATION */
     .settings-nav-tabs {
         border-bottom: 2px solid #2d2d3e;
         display: flex;
@@ -54,29 +53,12 @@
         border-color: #3b8ed0; outline: none; background: #2a2a2a; box-shadow: 0 0 0 2px rgba(59, 142, 208, 0.2);
     }
 
-    /* PASSWORD INPUT WITH SHOW/HIDE EYE BUTTON */
-    .pin-input-group {
-        position: relative;
-        width: 100%;
-        margin-bottom: 15px;
-    }
-    .pin-input-group input {
-        margin-bottom: 0 !important;
-        padding-right: 42px !important;
-    }
+    .pin-input-group { position: relative; width: 100%; margin-bottom: 15px; }
+    .pin-input-group input { margin-bottom: 0 !important; padding-right: 42px !important; }
     .pin-toggle-btn {
-        position: absolute;
-        right: 10px;
-        top: 50%;
-        transform: translateY(-50%);
-        background: transparent;
-        border: none;
-        color: #94a3b8;
-        cursor: pointer;
-        padding: 4px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+        background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 4px;
+        display: flex; align-items: center; justify-content: center;
     }
     .pin-toggle-btn:hover { color: #ffffff; }
     
@@ -110,32 +92,24 @@
     .maintenance-checkbox-row:hover { background: #1c1c2e; }
     .maintenance-checkbox-row input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; margin: 0; }
 
+    /* FIX & CONFIRM TABLE */
+    .fix-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .fix-table th { background: #151518; color: #94a3b8; text-align: left; padding: 10px 12px; font-size: 11px; text-transform: uppercase; border-bottom: 1px solid #3f3f46; }
+    .fix-table td { padding: 10px 12px; border-bottom: 1px solid #2d2d3d; vertical-align: middle; }
+    .fix-table input, .fix-table select { margin-bottom: 0 !important; padding: 6px 8px !important; font-size: 12.5px !important; }
+
     /* REALISTIC THERMAL PAPER SIMULATOR STYLES */
     .receipt-designer-wrapper { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
     .designer-form-pane { flex: 1.2; min-width: 320px; }
     .designer-preview-pane {
-        flex: 0.8;
-        min-width: 300px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        background: #15151c;
-        padding: 20px;
-        border-radius: 8px;
-        border: 1px solid #2c2c3e;
+        flex: 0.8; min-width: 300px; display: flex; flex-direction: column; align-items: center;
+        background: #15151c; padding: 20px; border-radius: 8px; border: 1px solid #2c2c3e;
     }
     .thermal-paper {
-        background: #ffffff;
-        color: #000000;
-        font-family: "Courier New", Courier, monospace;
-        font-size: 11.5px;
-        line-height: 1.35;
-        padding: 18px 16px;
+        background: #ffffff; color: #000000; font-family: "Courier New", Courier, monospace;
+        font-size: 11.5px; line-height: 1.35; padding: 18px 16px;
         box-shadow: 0 10px 30px rgba(0,0,0,0.8), 0 0 0 1px #d1d5db;
-        border-radius: 2px;
-        width: 310px;
-        transition: width 0.25s ease;
-        box-sizing: border-box;
+        border-radius: 2px; width: 310px; transition: width 0.25s ease; box-sizing: border-box;
     }
     .thermal-paper.paper-58mm { width: 235px; font-size: 10px; padding: 14px 10px; }
     .receipt-center { text-align: center; }
@@ -143,13 +117,8 @@
     .receipt-row { display: flex; justify-content: space-between; align-items: baseline; }
     .receipt-dashed { border-top: 1px dashed #000000; margin: 7px 0; }
     .receipt-feed-spacer {
-        border-top: 1px dotted #9ca3af;
-        margin-top: 8px;
-        padding-top: 4px;
-        color: #6b7280;
-        font-size: 9px;
-        text-align: center;
-        letter-spacing: 0.5px;
+        border-top: 1px dotted #9ca3af; margin-top: 8px; padding-top: 4px;
+        color: #6b7280; font-size: 9px; text-align: center; letter-spacing: 0.5px;
     }
 </style>
 
@@ -157,7 +126,7 @@
 <div class="module-subtitle">Configure thermal printing, anti-theft governance, team RBAC, and data portability across dedicated operational tabs.</div>
 
 {% if msg %}
-    <div class="alert-banner {% if 'Error' in msg %}alert-danger{% elif 'Sweep' in msg or 'Restoration' in msg or 'terminated' in msg or 'Notice' in msg or 'skipped' in msg %}alert-warning{% else %}alert-success{% endif %}">
+    <div class="alert-banner {% if 'Error' in msg %}alert-danger{% elif 'Sweep' in msg or 'Restoration' in msg or 'terminated' in msg or 'Notice' in msg or 'skipped' in msg or 'Action Required' in msg or 'cancelled' in msg %}alert-warning{% else %}alert-success{% endif %}">
         {{ msg }}
     </div>
 {% endif %}
@@ -197,7 +166,7 @@
     </li>
     <li>
         <a class="nav-link {% if current_tab == 'data' %}active{% endif %}" href="?tab=data">
-            Data Sync & Maintenance Vault
+            Data Sync & Maintenance Vault {% if pending_import %}<span class="badge bg-warning text-dark ms-1">Fix Needed</span>{% endif %}
         </a>
     </li>
 </ul>
@@ -323,60 +292,20 @@
                     </div>
 
                     <div class="receipt-dashed"></div>
-
-                    <div class="receipt-row">
-                        <span>TXN: POS20260916_120000</span>
-                        <span>2026-09-16</span>
-                    </div>
-                    <div class="receipt-row">
-                        <span>CASHIER: Maria S.</span>
-                        <span>12:00:00 PM</span>
-                    </div>
-
+                    <div class="receipt-row"><span>TXN: POS20260916_120000</span><span>2026-09-16</span></div>
+                    <div class="receipt-row"><span>CASHIER: Maria S.</span><span>12:00:00 PM</span></div>
                     <div class="receipt-dashed"></div>
-
-                    <div class="receipt-row">
-                        <span>1x Iced - Brown Sugar Coffee</span>
-                        <span>140.00</span>
-                    </div>
-                    <div class="receipt-row" style="padding-left: 8px; font-size: 10px; color: #374151;">
-                        <span>+ Extra Espresso Shot</span>
-                        <span>(+50.00)</span>
-                    </div>
-                    <div class="receipt-row" style="padding-left: 8px; font-size: 10px; color: #374151;">
-                        <span>* Less Ice | 50% Sugar</span>
-                        <span></span>
-                    </div>
-                    <div class="receipt-row" style="margin-top: 4px;">
-                        <span>1x Butter Croissant</span>
-                        <span>85.00</span>
-                    </div>
-
+                    <div class="receipt-row"><span>1x Iced - Brown Sugar Coffee</span><span>140.00</span></div>
+                    <div class="receipt-row" style="padding-left: 8px; font-size: 10px; color: #374151;"><span>+ Extra Espresso Shot</span><span>(+50.00)</span></div>
+                    <div class="receipt-row" style="padding-left: 8px; font-size: 10px; color: #374151;"><span>* Less Ice | 50% Sugar</span><span></span></div>
+                    <div class="receipt-row" style="margin-top: 4px;"><span>1x Butter Croissant</span><span>85.00</span></div>
                     <div class="receipt-dashed"></div>
-
-                    <div class="receipt-row">
-                        <span>GROSS SUBTOTAL:</span>
-                        <span>275.00</span>
-                    </div>
-                    <div class="receipt-row" style="color: #4b5563;">
-                        <span>DISCOUNT (None):</span>
-                        <span>-0.00</span>
-                    </div>
-                    <div class="receipt-row" style="font-weight: bold; font-size: 13.5px; margin-top: 4px;">
-                        <span>AMOUNT DUE:</span>
-                        <span>PHP 275.00</span>
-                    </div>
-
+                    <div class="receipt-row"><span>GROSS SUBTOTAL:</span><span>275.00</span></div>
+                    <div class="receipt-row" style="color: #4b5563;"><span>DISCOUNT (None):</span><span>-0.00</span></div>
+                    <div class="receipt-row" style="font-weight: bold; font-size: 13.5px; margin-top: 4px;"><span>AMOUNT DUE:</span><span>PHP 275.00</span></div>
                     <div class="receipt-dashed"></div>
-
-                    <div class="receipt-row">
-                        <span>TENDER (CASH):</span>
-                        <span>500.00</span>
-                    </div>
-                    <div class="receipt-row">
-                        <span>CHANGE DUE:</span>
-                        <span>225.00</span>
-                    </div>
+                    <div class="receipt-row"><span>TENDER (CASH):</span><span>500.00</span></div>
+                    <div class="receipt-row"><span>CHANGE DUE:</span><span>225.00</span></div>
 
                     <div id="pv_signature_block" style="display: none; margin-top: 15px;">
                         <div style="border-bottom: 1px solid #000; width: 80%; margin: 15px auto 4px auto;"></div>
@@ -384,7 +313,6 @@
                     </div>
 
                     <div class="receipt-dashed"></div>
-
                     <div class="receipt-center">
                         <span id="pv_footer" style="display: block; font-size: 10.5px;">{{ store_settings.get('receipt_footer', 'Thank you for dining with us! Have a great day!') }}</span>
                         <span id="pv_wifi_block" style="display: none; font-size: 10px; margin-top: 3px;">{{ store_settings.get('receipt_wifi', '') }}</span>
@@ -437,10 +365,7 @@
                 <div class="pin-input-group">
                     <input type="password" id="cfg_master_pin" name="master_admin_pin" maxlength="6" value="{{ store_settings.get('master_admin_pin', '9999') }}" required placeholder="e.g. 9999" style="font-family: monospace; font-size: 16px; letter-spacing: 2px; border-color: #f59e0b; color: #facc15;">
                     <button type="button" class="pin-toggle-btn" onclick="togglePasswordVisibility('cfg_master_pin', this)" title="Show / Hide Master PIN">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                            <circle cx="12" cy="12" r="3"></circle>
-                        </svg>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                     </button>
                 </div>
                 <small style="color: #94a3b8; display: block; font-size: 11.5px; line-height: 1.4; margin-left: 4px;">
@@ -477,10 +402,7 @@
                 <div class="pin-input-group">
                     <input type="password" id="cfg_old_pass" name="old_password" required placeholder="Type current master key...">
                     <button type="button" class="pin-toggle-btn" onclick="togglePasswordVisibility('cfg_old_pass', this)" title="Show / Hide Password">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                            <circle cx="12" cy="12" r="3"></circle>
-                        </svg>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                     </button>
                 </div>
                 
@@ -488,10 +410,7 @@
                 <div class="pin-input-group">
                     <input type="password" id="cfg_new_pass" name="new_password" required placeholder="Minimum 8 characters recommended...">
                     <button type="button" class="pin-toggle-btn" onclick="togglePasswordVisibility('cfg_new_pass', this)" title="Show / Hide Password">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                            <circle cx="12" cy="12" r="3"></circle>
-                        </svg>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                     </button>
                 </div>
                 
@@ -593,15 +512,12 @@
                                 {{ member.Role }}
                             </span>
                         </td>
-                        <td style="text-align:center; font-family:monospace; color:#facc15; font-weight:bold;">
-                            ••••
-                        </td>
+                        <td style="text-align:center; font-family:monospace; color:#facc15; font-weight:bold;">••••</td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="action-btn btn-yellow" style="padding:4px 10px; font-size:11px; margin-right:4px;" 
                                     onclick="openNativePasswordResetOverlay('{{ member.Staff_ID }}', '{{ member.Display_Name if member.Display_Name else member.Username }}')">
                                 Reset Key / PIN
                             </button>
-                            
                             <form method="post" action="/portal/{{ username }}/settings" style="display:inline;" onsubmit="return confirm('Revoke all security keys and terminate application access for this user immediately?');">
                                 <input type="hidden" name="action_type" value="delete_staff">
                                 <input type="hidden" name="staff_id" value="{{ member.Staff_ID }}">
@@ -625,6 +541,110 @@
 <!-- TAB 4: DATA SYNC & MAINTENANCE VAULT                          -->
 <!-- ============================================================= -->
 {% if current_tab == 'data' %}
+
+<!-- LAYER 2: INTERACTIVE FIX & CONFIRM UNMATCHED ITEMS SCREEN -->
+{% if pending_import %}
+<div class="settings-card" style="border: 2px solid #f59e0b; background: #1a1824; margin-bottom: 25px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #3f3f46; padding-bottom:14px; margin-bottom:16px;">
+        <div>
+            <h3 class="card-title" style="color:#facc15; margin:0;">Fix & Confirm Unmatched Import Items</h3>
+            <small style="color:#cbd5e1;">
+                File: <b style="color:#fff;">{{ pending_import.filename }}</b> &mdash;
+                Found <b style="color:#facc15;">{{ pending_import.unmatched_items|length }}</b> unmatched item(s).
+                Map typos to existing items, create missing ingredients outright, or skip them before saving.
+            </small>
+        </div>
+        <form method="post" action="/portal/{{ username }}/settings" style="margin:0;">
+            <input type="hidden" name="action_type" value="cancel_staged_import">
+            <button type="submit" class="action-btn btn-danger" style="padding:7px 14px; font-size:12px;">Cancel Import</button>
+        </form>
+    </div>
+
+    <form method="post" action="/portal/{{ username }}/settings">
+        <input type="hidden" name="action_type" value="confirm_staged_import">
+        <div style="overflow-x:auto; margin-bottom:18px;">
+            <table class="fix-table">
+                <thead>
+                    <tr>
+                        <th style="width: 26%;">Unmatched Name in Excel</th>
+                        <th style="width: 22%;">Action</th>
+                        <th style="width: 52%;">Resolution (Map to Existing or Create New)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in pending_import.unmatched_items %}
+                    {% set idx = loop.index0 %}
+                    {% set is_ing = (item.role in ['ingredient', 'prepped', 'raw_ingredient']) %}
+                    {% set default_act = 'map' if item.suggested_id else ('create' if is_ing else 'skip') %}
+                    <tr>
+                        <td>
+                            <div style="color:#fff; font-weight:700; font-size:13.5px;">{{ item.raw_name }}</div>
+                            <div style="margin-top:4px; display:flex; gap:6px; flex-wrap:wrap;">
+                                <span class="badge bg-dark border border-secondary text-info" style="font-size:10px;">
+                                    {% if item.role == 'product' %}Menu Product{% elif item.role == 'prepped' %}Prepped Item{% else %}Ingredient{% endif %}
+                                </span>
+                                <span class="badge bg-secondary" style="font-size:10px;">Used in {{ item.count }} row(s)</span>
+                                {% if item.suggested_id %}
+                                <span class="badge bg-success" style="font-size:10px;">{{ item.suggested_score }}% match</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <select name="res_action_{{ idx }}" id="resAction_{{ idx }}" onchange="toggleFixRowMode({{ idx }})">
+                                <option value="map" {% if default_act == 'map' %}selected{% endif %}>Map to Existing</option>
+                                {% if is_ing %}
+                                <option value="create" {% if default_act == 'create' %}selected{% endif %}>+ Create New Ingredient</option>
+                                {% endif %}
+                                <option value="skip" {% if default_act == 'skip' %}selected{% endif %}>Skip These Rows</option>
+                            </select>
+                        </td>
+                        <td>
+                            <!-- MODE A: MAP TO EXISTING -->
+                            <div id="fixMapBox_{{ idx }}" style="display: {% if default_act == 'map' %}block{% else %}none{% endif %};">
+                                <select name="res_map_id_{{ idx }}">
+                                    <option value="">-- Choose existing item --</option>
+                                    {% if item.role == 'product' %}
+                                        {% for p in all_products_opts %}
+                                        <option value="{{ p.Product_ID }}" {% if item.suggested_id == p.Product_ID %}selected{% endif %}>{{ p.Product_Name }} ({{ p.Product_ID }})</option>
+                                        {% endfor %}
+                                    {% else %}
+                                        {% for i in all_ingredients_opts %}
+                                        <option value="{{ i.Ingredient_ID }}" {% if item.suggested_id == i.Ingredient_ID %}selected{% endif %}>{{ i.Ingredient_Name }} ({{ i.Unit }} • {{ i.Ingredient_Type }})</option>
+                                        {% endfor %}
+                                    {% endif %}
+                                </select>
+                            </div>
+
+                            <!-- MODE B: CREATE NEW INGREDIENT -->
+                            {% if is_ing %}
+                            <div id="fixCreateBox_{{ idx }}" style="display: {% if default_act == 'create' %}grid{% else %}none{% endif %}; grid-template-columns: 2fr 1fr 1fr; gap: 6px;">
+                                <input type="text" name="res_new_name_{{ idx }}" value="{{ item.raw_name }}" placeholder="Ingredient Name">
+                                <input type="text" name="res_new_unit_{{ idx }}" value="{{ item.default_unit or 'g' }}" placeholder="Unit (g/ml/pcs)">
+                                <select name="res_new_type_{{ idx }}">
+                                    <option value="RAW" {% if item.default_ing_type == 'RAW' %}selected{% endif %}>RAW</option>
+                                    <option value="PREPPED" {% if item.default_ing_type == 'PREPPED' %}selected{% endif %}>PREPPED</option>
+                                </select>
+                            </div>
+                            {% endif %}
+
+                            <!-- MODE C: SKIP -->
+                            <div id="fixSkipBox_{{ idx }}" style="display: {% if default_act == 'skip' %}block{% else %}none{% endif %}; color:#94a3b8; font-size:12px; font-style:italic;">
+                                All {{ item.count }} row(s) referencing "{{ item.raw_name }}" will be skipped.
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <button type="submit" class="action-btn btn-green" style="padding:12px 26px; font-size:14px;">Confirm & Complete Recipe Import</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
 <div class="settings-grid">
     <div class="settings-card" style="border-color: #3b8ed0;">
         <h3 class="card-title" style="color:#3b8ed0;">Bulk Excel & CSV Data Sync</h3>
@@ -776,6 +796,17 @@
 </div>
 
 <script>
+function toggleFixRowMode(idx) {
+    const val = document.getElementById('resAction_' + idx).value;
+    const mapBox = document.getElementById('fixMapBox_' + idx);
+    const createBox = document.getElementById('fixCreateBox_' + idx);
+    const skipBox = document.getElementById('fixSkipBox_' + idx);
+
+    if (mapBox) mapBox.style.display = (val === 'map') ? 'block' : 'none';
+    if (createBox) createBox.style.display = (val === 'create') ? 'grid' : 'none';
+    if (skipBox) skipBox.style.display = (val === 'skip') ? 'block' : 'none';
+}
+
 function openNativePasswordResetOverlay(staffId, staffName) {
     document.getElementById('resetModalStaffIdHidden').value = staffId;
     document.getElementById('resetModalHeaderTitle').innerText = "Reassign Credentials: " + staffName.toUpperCase();
@@ -791,19 +822,9 @@ function togglePasswordVisibility(inputId, btnEl) {
     const isPass = input.type === 'password';
     input.type = isPass ? 'text' : 'password';
     if (isPass) {
-        btnEl.innerHTML = `
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-                <line x1="1" y1="1" x2="23" y2="23"></line>
-            </svg>
-        `;
+        btnEl.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>`;
     } else {
-        btnEl.innerHTML = `
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-        `;
+        btnEl.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
     }
 }
 
