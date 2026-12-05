@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ brand_name }} — Menu & Pricing Sheet</title>
+    <style id="dynamicPageStyle">
+        @page { size: 210mm 297mm; margin: 7mm; }
+    </style>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #e5e7eb;
+            color: #111827;
+            padding: 96px 16px 32px;
+        }
+        .print-toolbar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            background: #18181b;
+            color: #ffffff;
+            padding: 8px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            z-index: 9999;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+        }
+        .toolbar-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .toolbar-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .toolbar-controls select {
+            background: #27272a;
+            color: #ffffff;
+            border: 1px solid #52525b;
+            border-radius: 5px;
+            padding: 3px 8px;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .col-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: #27272a;
+            border: 1px solid #52525b;
+            border-radius: 5px;
+            padding: 3px 8px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #f8fafc;
+            cursor: pointer;
+        }
+        .cat-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: #1e293b;
+            border: 1px solid #3b82f688;
+            border-radius: 5px;
+            padding: 2px 7px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #e0f2fe;
+            cursor: pointer;
+        }
+        .print-toolbar button {
+            border: none;
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .btn-print { background: #2563eb; color: #fff; }
+        .btn-close { background: #dc2626; color: #fff; }
+        .btn-mini { background: #3f3f46; color: #fff; padding: 3px 8px !important; font-size: 10.5px !important; }
+
+        .form-page {
+            background: #ffffff;
+            width: 210mm;
+            min-height: 280mm;
+            margin: 0 auto 24px;
+            padding: 14px 18px;
+            border: 1px solid #d1d5db;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+            transition: width 0.2s ease;
+        }
+        .form-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            border-bottom: 2.5px solid #111827;
+            padding-bottom: 6px;
+            margin-bottom: 12px;
+        }
+        .brand-name { font-size: 11px; font-weight: 800; letter-spacing: 1.5px; color: #4b5563; text-transform: uppercase; }
+        .form-title { font-size: 18px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; margin-top: 2px; }
+
+        .two-col-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            align-items: start;
+        }
+
+        table.menu-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+        }
+        table.menu-table th, table.menu-table td {
+            border: 1px solid #111827;
+            padding: 5px 8px;
+            font-size: 11.5px;
+        }
+        table.menu-table th {
+            background: #1f2937;
+            color: #ffffff;
+            text-transform: uppercase;
+            font-size: 10px;
+            letter-spacing: 0.4px;
+        }
+        tr.cat-row td {
+            background: #e5e7eb;
+            font-weight: 800;
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.6px;
+            padding: 5px 8px;
+        }
+        .num { text-align: right; font-family: 'Consolas', monospace; font-weight: 700; }
+        .underpriced { color: #b91c1c; font-weight: 800; }
+
+        @media print {
+            body { background: #ffffff; padding: 0; }
+            .print-toolbar { display: none !important; }
+            .form-page {
+                box-shadow: none;
+                border: none;
+                margin: 0 auto;
+                width: 100% !important;
+                min-height: auto !important;
+                padding: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="print-toolbar">
+    <div class="toolbar-row">
+        <div style="font-size: 13px;"><strong>{{ brand_name }}</strong> &mdash; Menu & Pricing Sheet</div>
+        <div class="toolbar-controls">
+            <select id="paperSizeSelect" onchange="applyMenuLayout()">
+                <option value="a4" selected>A4</option>
+                <option value="short">Short (8.5×11)</option>
+                <option value="long">Long (8.5×13)</option>
+            </select>
+            <select id="orientationSelect" onchange="applyMenuLayout()">
+                <option value="portrait" selected>Portrait (1 Col)</option>
+                <option value="landscape">Landscape (2 Cols)</option>
+            </select>
+
+            <label class="col-pill"><input type="checkbox" id="chk_price" {% if show_price %}checked{% endif %} onchange="applyMenuLayout()"> Price</label>
+            <label class="col-pill"><input type="checkbox" id="chk_cost" {% if show_cost %}checked{% endif %} onchange="applyMenuLayout()"> BOM Cost</label>
+            <label class="col-pill"><input type="checkbox" id="chk_suggested" {% if show_suggested %}checked{% endif %} onchange="applyMenuLayout()"> Suggested ({{ "%.0f"|format(target_pct) }}% FC)</label>
+            <label class="col-pill"><input type="checkbox" id="chk_margin" {% if show_margin %}checked{% endif %} onchange="applyMenuLayout()"> Margin</label>
+            <label class="col-pill"><input type="checkbox" id="chk_fc" {% if show_food_cost %}checked{% endif %} onchange="applyMenuLayout()"> Food Cost %</label>
+
+            <button class="btn-print" onclick="window.print()">Print / Save PDF</button>
+            <button class="btn-close" onclick="window.close()">Close</button>
+        </div>
+    </div>
+
+    <!-- LIVE CATEGORY FILTER TOGGLES -->
+    <div class="toolbar-row" style="border-top: 1px solid #27272a; padding-top: 5px;">
+        <div class="toolbar-controls">
+            <span style="font-size: 10.5px; font-weight: 700; color: #94a3b8; text-transform: uppercase;">Categories:</span>
+            <button type="button" class="btn-mini" onclick="toggleAllToolbarCats(true)">All</button>
+            <button type="button" class="btn-mini" onclick="toggleAllToolbarCats(false)">None</button>
+            {% for cat in all_available_categories %}
+            <label class="cat-pill">
+                <input type="checkbox" class="toolbar-cat-chk" value="{{ cat }}" {% if cat in selected_categories %}checked{% endif %} onchange="applyMenuLayout()">
+                <span>{{ cat }}</span>
+            </label>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="form-page">
+    <div class="form-header">
+        <div>
+            <div class="brand-name">{{ brand_name }}</div>
+            <div class="form-title" id="sheetMainTitle">MENU & PRICING LIST</div>
+        </div>
+        <div style="text-align: right; font-size: 10.5px; color: #4b5563;">
+            <span id="activeCatsSummary">All Categories</span>
+            <span id="targetMetaTag"> | Target Food Cost: <strong>{{ "%.1f"|format(target_pct) }}%</strong></span>
+        </div>
+    </div>
+
+    <div id="menuTableHost">
+        <table class="menu-table" id="sourceMenuTable">
+            <thead>
+                <tr>
+                    <th style="text-align: left;">Menu Item</th>
+                    <th class="col-price" style="text-align: right;">Selling Price</th>
+                    <th class="col-cost" style="text-align: right;">BOM Cost</th>
+                    <th class="col-suggested" style="text-align: right;">Suggested Price</th>
+                    <th class="col-margin" style="text-align: right;">Gross Margin</th>
+                    <th class="col-fc" style="text-align: right;">Food Cost %</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cat_name, items in grouped_menu.items() %}
+                <tr class="cat-row" data-cat="{{ cat_name }}"><td colspan="6">{{ cat_name }}</td></tr>
+                {% for it in items %}
+                <tr data-cat="{{ cat_name }}">
+                    <td><strong>{{ it.name }}</strong></td>
+                    <td class="num col-price">₱{{ "%.2f"|format(it.selling_price) }}</td>
+                    <td class="num col-cost">₱{{ "%.2f"|format(it.cost_price) }}</td>
+                    <td class="num col-suggested {% if it.underpriced %}underpriced{% endif %}">
+                        {% if it.suggested_price > 0 %}₱{{ "%.2f"|format(it.suggested_price) }}{% else %}—{% endif %}
+                    </td>
+                    <td class="num col-margin">₱{{ "%.2f"|format(it.margin_amt) }} ({{ "%.1f"|format(it.margin_pct) }}%)</td>
+                    <td class="num col-fc">{{ "%.1f"|format(it.food_cost_pct) }}%</td>
+                </tr>
+                {% endfor %}
+                {% endfor %}
+            </tbody>
+        </table>
+        <div id="renderedMenuMount"></div>
+    </div>
+</div>
+
+<script>
+const PAPER_DIMENSIONS = {
+    a4:    { portrait: { w: '210mm', h: '297mm' }, landscape: { w: '297mm', h: '210mm' } },
+    short: { portrait: { w: '8.5in', h: '11in'  }, landscape: { w: '11in',  h: '8.5in' } },
+    long:  { portrait: { w: '8.5in', h: '13in'  }, landscape: { w: '13in',  h: '8.5in' } }
+};
+
+function toggleAllToolbarCats(checked) {
+    document.querySelectorAll('.toolbar-cat-chk').forEach(chk => chk.checked = checked);
+    applyMenuLayout();
+}
+
+function applyMenuLayout() {
+    const paperKey = document.getElementById('paperSizeSelect').value;
+    const orientKey = document.getElementById('orientationSelect').value;
+    const dims = PAPER_DIMENSIONS[paperKey][orientKey];
+
+    document.getElementById('dynamicPageStyle').textContent =
+        `@page { size: ${dims.w} ${dims.h}; margin: 7mm; }`;
+
+    const page = document.querySelector('.form-page');
+    page.style.width = dims.w;
+    page.style.minHeight = dims.h;
+
+    const vis = {
+        'col-price': document.getElementById('chk_price').checked,
+        'col-cost': document.getElementById('chk_cost').checked,
+        'col-suggested': document.getElementById('chk_suggested').checked,
+        'col-margin': document.getElementById('chk_margin').checked,
+        'col-fc': document.getElementById('chk_fc').checked
+    };
+
+    const enabledCats = new Set();
+    const allCatChks = document.querySelectorAll('.toolbar-cat-chk');
+    allCatChks.forEach(chk => {
+        if (chk.checked) enabledCats.add(chk.value);
+    });
+
+    const catSummaryEl = document.getElementById('activeCatsSummary');
+    if (enabledCats.size === allCatChks.length) {
+        catSummaryEl.innerHTML = 'Categories: <strong>All</strong>';
+    } else if (enabledCats.size === 0) {
+        catSummaryEl.innerHTML = 'Categories: <strong>None Selected</strong>';
+    } else {
+        catSummaryEl.innerHTML = 'Categories: <strong>' + Array.from(enabledCats).join(', ') + '</strong>';
+    }
+
+    const isCostingMode = vis['col-cost'] || vis['col-suggested'] || vis['col-margin'] || vis['col-fc'];
+    document.getElementById('sheetMainTitle').textContent = isCostingMode ? 'MENU PRICING & MARGIN ANALYSIS' : 'OFFICIAL MENU LIST';
+    document.getElementById('targetMetaTag').style.display = vis['col-suggested'] ? 'inline' : 'none';
+
+    const activeColsCount = 1 + Object.values(vis).filter(Boolean).length;
+    const srcTable = document.getElementById('sourceMenuTable');
+    const mount = document.getElementById('renderedMenuMount');
+
+    // Update column visibility and colspan on source table
+    Object.entries(vis).forEach(([cls, show]) => {
+        srcTable.querySelectorAll('.' + cls).forEach(el => {
+            el.style.display = show ? '' : 'none';
+        });
+    });
+    srcTable.querySelectorAll('tr.cat-row td').forEach(td => {
+        td.setAttribute('colspan', activeColsCount);
+    });
+
+    // Filter rows by ticked categories
+    const allSourceRows = Array.from(srcTable.querySelectorAll('tbody tr'));
+    const visibleRows = [];
+    allSourceRows.forEach(tr => {
+        const cat = tr.getAttribute('data-cat') || '';
+        const isCatVisible = enabledCats.has(cat);
+        tr.style.display = isCatVisible ? '' : 'none';
+        if (isCatVisible) visibleRows.push(tr);
+    });
+
+    if (orientKey === 'portrait') {
+        srcTable.style.display = 'table';
+        mount.innerHTML = '';
+        return;
+    }
+
+    // Landscape 2-column split using only visible category rows
+    srcTable.style.display = 'none';
+    const theadHtml = srcTable.querySelector('thead').outerHTML;
+    const splitIdx = Math.ceil(visibleRows.length / 2);
+
+    const leftRows = visibleRows.slice(0, splitIdx);
+    const rightRows = visibleRows.slice(splitIdx);
+
+    let rightExtraHeader = '';
+    if (rightRows.length > 0 && !rightRows[0].classList.contains('cat-row')) {
+        const catName = rightRows[0].getAttribute('data-cat') || '';
+        if (catName) {
+            rightExtraHeader = `<tr class="cat-row"><td colspan="${activeColsCount}">${catName} (cont.)</td></tr>`;
+        }
+    }
+
+    mount.innerHTML = `
+        <div class="two-col-grid">
+            <table class="menu-table">${theadHtml}<tbody>${leftRows.map(r => r.outerHTML).join('')}</tbody></table>
+            <table class="menu-table">${theadHtml}<tbody>${rightExtraHeader + rightRows.map(r => r.outerHTML).join('')}</tbody></table>
+        </div>
+    `;
+}
+
+document.addEventListener('DOMContentLoaded', applyMenuLayout);
+</script>
+
+</body>
+</html>

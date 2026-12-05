@@ -1,4 +1,4 @@
-# routes/products.py - Complete Product Catalog, Costing, Lifecycle & Relational Modifier Controller
+# routes/products.py - Complete Product Catalog, Suggested Pricing, Multi-Category Printable Menu Sheet, Costing, Lifecycle & Relational Modifier Controller
 from flask import Blueprint, request, redirect, session, render_template, flash, jsonify
 from modules.database import InventoryDB
 import pandas as pd
@@ -6,6 +6,57 @@ import sqlite3
 import re
 
 products_bp = Blueprint('products', __name__)
+
+def get_target_food_cost_pct(db_path):
+    """Retrieves saved Target Food Cost % from Store_Settings (defaults to 28.0%)."""
+    try:
+        conn = sqlite3.connect(db_path, timeout=20.0)
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Store_Settings (
+                Setting_Key TEXT PRIMARY KEY,
+                Setting_Value TEXT
+            )
+        """)
+        cursor.execute("SELECT Setting_Value FROM Store_Settings WHERE Setting_Key = 'target_food_cost_pct'")
+        row = cursor.fetchone()
+        conn.close()
+        if row and row[0]:
+            val = float(row[0])
+            if 1.0 <= val <= 99.0:
+                return val
+    except Exception:
+        pass
+    return 28.0
+
+def save_target_food_cost_pct(db_path, pct_val):
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS Store_Settings (
+            Setting_Key TEXT PRIMARY KEY,
+            Setting_Value TEXT
+        )
+    """)
+    cursor.execute(
+        "INSERT OR REPLACE INTO Store_Settings (Setting_Key, Setting_Value) VALUES ('target_food_cost_pct', ?)",
+        (str(round(float(pct_val), 2)),)
+    )
+    conn.commit()
+    conn.close()
+
+def get_store_brand_name(db_path, username):
+    try:
+        conn = sqlite3.connect(db_path, timeout=20.0)
+        cursor = conn.cursor()
+        cursor.execute("SELECT Setting_Value FROM Store_Settings WHERE Setting_Key = 'receipt_header_name'")
+        row = cursor.fetchone()
+        conn.close()
+        if row and row[0]:
+            return str(row[0]).strip().upper()
+    except Exception:
+        pass
+    return username.upper()
 
 def ensure_product_modifier_tables(db_path):
     """Ensures Modifier_Groups, Modifiers (with Group_ID migration), and Product_Modifiers relational tables exist."""
@@ -33,7 +84,6 @@ def ensure_product_modifier_tables(db_path):
             )
         """)
 
-        # Auto-migration: Check if existing Modifiers table is missing Group_ID column
         cursor.execute("PRAGMA table_info(Modifiers)")
         cols = [col[1] for col in cursor.fetchall()]
         if 'Group_ID' not in cols:
@@ -47,7 +97,6 @@ def ensure_product_modifier_tables(db_path):
             )
         """)
 
-        # Auto-assign legacy orphaned modifiers into a default "Add-ons & Upgrades" group
         cursor.execute("SELECT COUNT(*) FROM Modifiers WHERE Group_ID IS NULL OR TRIM(Group_ID) = ''")
         orphaned_count = cursor.fetchone()[0]
         if orphaned_count > 0:
@@ -125,7 +174,7 @@ def sync_product_categories(db_path):
 
 @products_bp.route('/portal/<username>/products/inline-update', methods=['POST'])
 def inline_update_product(username):
-    """Instant AJAX endpoint for inline editing Selling Price or Category directly from the catalog table."""
+    """Instant AJAX endpoint for inline editing Selling Price, Category, or Target Food Cost %."""
     username = username.lower().strip()
     if session.get('logged_in_user') != username and not session.get('is_admin'):
         return jsonify({'status': 'error', 'message': 'Unauthorized'}), 401
@@ -143,7 +192,16 @@ def inline_update_product(username):
 
     update_type = payload.get('type')
 
-    # 1. INLINE UPDATE SELLING PRICE
+    if update_type == 'target_food_cost':
+        try:
+            new_pct = float(payload.get('target_pct', 28.0))
+        except (ValueError, TypeError):
+            return jsonify({'status': 'error', 'message': 'Invalid percentage'}), 400
+        if new_pct < 1.0 or new_pct > 99.0:
+            return jsonify({'status': 'error', 'message': 'Target Food Cost % must be between 1% and 99%'}), 400
+        save_target_food_cost_pct(client_db_path, new_pct)
+        return jsonify({'status': 'success', 'target_pct': new_pct})
+
     if update_type == 'price':
         product_id = str(payload.get('product_id', '')).strip()
         try:
@@ -182,7 +240,6 @@ def inline_update_product(username):
             'margin_pct': margin_pct
         })
 
-    # 2. INLINE UPDATE CATEGORY
     elif update_type == 'category':
         new_category = str(payload.get('category', '')).strip()
         target_type = payload.get('target_type', 'product')
@@ -240,11 +297,11 @@ def web_products_tab(username):
     
     current_status = request.args.get('status', 'Yes')
     operator = session.get('logged_in_user', username)
+    target_food_cost_pct = get_target_food_cost_pct(client_db_path)
     
     if request.method == 'POST':
         action = request.form.get('action_type')
         
-        # 1. ACTION: ADD NEW PRODUCT OR VARIANT
         if action == 'add_product':
             parent_item = request.form.get('parent_item', '').strip()
             variant_name = request.form.get('variant_name', 'Regular').strip()
@@ -275,7 +332,6 @@ def web_products_tab(username):
                 'Active': request.form.get('status', 'Yes')
             }, username=operator)
 
-            # Save toggled modifier sets
             if success:
                 selected_mod_groups = request.form.getlist('modifier_groups[]')
                 if selected_mod_groups:
@@ -292,7 +348,6 @@ def web_products_tab(username):
             alert_type = 'success' if success else 'danger'
             return redirect(f"/portal/{username}/products?status=Yes&msg={msg}&alert_type={alert_type}")
             
-        # 2. ACTION: EDIT EXISTING PRODUCT
         elif action == 'edit_product':
             parent_item = request.form.get('parent_item', '').strip()
             variant_name = request.form.get('variant_name', 'Regular').strip()
@@ -323,7 +378,6 @@ def web_products_tab(username):
                 'Active': request.form.get('status', 'Yes')
             }, username=operator)
 
-            # Update toggled modifier sets
             selected_mod_groups = request.form.getlist('modifier_groups[]')
             conn = sqlite3.connect(client_db_path, timeout=20.0)
             cursor = conn.cursor()
@@ -339,7 +393,6 @@ def web_products_tab(username):
             alert_type = 'success' if success else 'danger'
             return redirect(f"/portal/{username}/products?status={current_status}&msg={msg}&alert_type={alert_type}")
             
-        # 3. ACTION: DELETE PRODUCT
         elif action == 'delete_product':
             product_id = request.form.get('product_id')
             success, msg = db.delete_product(product_id, username=operator)
@@ -354,7 +407,6 @@ def web_products_tab(username):
             alert_type = 'success' if success else 'danger'
             return redirect(f"/portal/{username}/products?status={current_status}&msg={msg}&alert_type={alert_type}")
 
-        # 4. ACTION: REACTIVATE PRODUCT
         elif action == 'reactivate_product':
             product_id = request.form.get('product_id')
             if hasattr(db, 'reactivate_product'):
@@ -369,7 +421,6 @@ def web_products_tab(username):
 
         return redirect(f"/portal/{username}/products?status={current_status}")
 
-    # ===== FETCH MODIFIER GROUPS & PRODUCT MAPPINGS =====
     all_modifier_groups = []
     product_modifiers_map = {}
 
@@ -398,7 +449,6 @@ def web_products_tab(username):
             product_modifiers_map[pid_s] = []
         product_modifiers_map[pid_s].append(str(gid).strip())
 
-    # Fetch all active categories from the Categories master table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS Categories (
             Category_ID TEXT PRIMARY KEY,
@@ -417,14 +467,12 @@ def web_products_tab(username):
     master_categories = [r[0] for r in cursor.fetchall() if r and r[0]]
     conn.close()
 
-    # ===== EXTRACT GET QUERY PARAMS BEFORE EMPTY-CHECK =====
     search = request.args.get('search', '').lower()
     status = request.args.get('status', 'Yes')
     category = request.args.get('category', 'All')
     sort_by = request.args.get('sort_by', 'id')
     order = request.args.get('order', 'asc')
 
-    # ===== GET DATA & APPLY FILTERS =====
     df = db.read_tab('Products')
     
     all_products_raw = []
@@ -432,14 +480,16 @@ def web_products_tab(username):
     unique_parents = []
     total_count = 0
 
-    # Combine categories from the master Categories table and any existing Product categories
     prod_categories = []
+    target_ratio = target_food_cost_pct / 100.0 if target_food_cost_pct > 0 else 0.28
+
     if not df.empty:
         df['Selling_Price'] = pd.to_numeric(df['Selling_Price'], errors='coerce').fillna(0.0)
         df['Cost_Price'] = pd.to_numeric(df['Cost_Price'], errors='coerce').fillna(0.0)
         df['Margin_Percentage'] = pd.to_numeric(df['Margin_Percentage'], errors='coerce').fillna(0.0)
 
         df['Cash_Profit'] = df['Selling_Price'] - df['Cost_Price']
+        df['Suggested_Price'] = (df['Cost_Price'] / target_ratio).round(2)
         df['Food_Cost_Pct'] = 0.0
         mask = df['Selling_Price'] > 0
         df.loc[mask, 'Food_Cost_Pct'] = (df.loc[mask, 'Cost_Price'] / df.loc[mask, 'Selling_Price']) * 100.0
@@ -447,7 +497,6 @@ def web_products_tab(username):
         if 'Category' in df.columns:
             prod_categories = [str(c).strip() for c in df['Category'].dropna().unique() if str(c).strip()]
 
-    # Case-insensitive deduplication, preserving clean display casing
     seen_cats = set()
     categories = []
     for c in master_categories + prod_categories:
@@ -497,7 +546,6 @@ def web_products_tab(username):
         if category != 'All':
             df = df[df['Category'] == category]
 
-        # CLICKABLE COLUMN HEADER SORTING HANDLERS
         ascending = (order == 'asc')
         if sort_by == 'id':
             df = df.sort_values('Product_ID', ascending=ascending)
@@ -509,6 +557,8 @@ def web_products_tab(username):
             df = df.sort_values('Selling_Price', ascending=ascending)
         elif sort_by == 'cost':
             df = df.sort_values('Cost_Price', ascending=ascending)
+        elif sort_by == 'suggested':
+            df = df.sort_values('Suggested_Price', ascending=ascending)
         elif sort_by == 'margin':
             df = df.sort_values('Margin_Percentage', ascending=ascending)
         elif sort_by == 'food_cost':
@@ -539,6 +589,7 @@ def web_products_tab(username):
         all_modifier_groups=all_modifier_groups,
         product_modifiers_map=product_modifiers_map,
         total_count=total_count,
+        target_food_cost_pct=target_food_cost_pct,
         error_msg=request.args.get('error', ''),
         msg=request.args.get('msg', ''),
         alert_type=request.args.get('alert_type', 'success'),
@@ -547,4 +598,88 @@ def web_products_tab(username):
         current_category=category,
         current_sort=sort_by,
         current_order=order
+    )
+
+
+@products_bp.route('/portal/<username>/products/print-menu', methods=['GET', 'POST'])
+def print_menu_sheet(username):
+    """Generates a customizable printable Menu & Pricing Sheet with multi-category toggles and column toggles."""
+    username = username.lower().strip()
+    if session.get('logged_in_user') != username and not session.get('is_admin'):
+        return redirect('/login')
+
+    client_db_path = f"data/client_{username}.db"
+    db = InventoryDB(client_db_path)
+    brand_name = get_store_brand_name(client_db_path, username)
+
+    src = request.form if request.method == 'POST' else request.args
+    selected_categories = request.form.getlist('selected_categories[]') if request.method == 'POST' else request.args.getlist('selected_categories')
+    selected_cats_clean = [c.strip() for c in selected_categories if c.strip()]
+
+    status_filter = src.get('status', 'Yes').strip()
+    target_pct = float(src.get('target_food_cost_pct', get_target_food_cost_pct(client_db_path)) or 28.0)
+    if target_pct <= 0:
+        target_pct = 28.0
+    target_ratio = target_pct / 100.0
+
+    # Column visibility flags
+    show_price = (src.get('show_price', 'no').lower() == 'yes')
+    show_cost = (src.get('show_cost', 'no').lower() == 'yes')
+    show_suggested = (src.get('show_suggested', 'no').lower() == 'yes')
+    show_margin = (src.get('show_margin', 'no').lower() == 'yes')
+    show_food_cost = (src.get('show_food_cost', 'no').lower() == 'yes')
+
+    df = db.read_tab('Products')
+    grouped_menu = {}
+    all_available_categories = []
+
+    if not df.empty:
+        df['Selling_Price'] = pd.to_numeric(df['Selling_Price'], errors='coerce').fillna(0.0)
+        df['Cost_Price'] = pd.to_numeric(df['Cost_Price'], errors='coerce').fillna(0.0)
+        df['Margin_Percentage'] = pd.to_numeric(df['Margin_Percentage'], errors='coerce').fillna(0.0)
+
+        if status_filter != 'All':
+            df = df[df['Active'].astype(str).str.upper() == status_filter.upper()]
+
+        df = df.sort_values(['Category', 'Product_Name'], ascending=[True, True])
+        all_available_categories = sorted(list({str(c).strip() for c in df['Category'].dropna().unique() if str(c).strip()}))
+
+        # If no specific categories were passed, default to all available categories
+        if not selected_cats_clean:
+            selected_cats_clean = list(all_available_categories)
+
+        for _, row in df.iterrows():
+            cat = str(row.get('Category', 'General') or 'General').strip()
+            sell_p = float(row['Selling_Price'])
+            cost_p = float(row['Cost_Price'])
+            sugg_p = round(cost_p / target_ratio, 2) if cost_p > 0 else 0.0
+            margin_amt = sell_p - cost_p
+            margin_pct = (margin_amt / sell_p * 100.0) if sell_p > 0 else 0.0
+            fc_pct = (cost_p / sell_p * 100.0) if sell_p > 0 else 0.0
+
+            grouped_menu.setdefault(cat, []).append({
+                'id': str(row['Product_ID']),
+                'name': str(row['Product_Name']),
+                'selling_price': sell_p,
+                'cost_price': cost_p,
+                'suggested_price': sugg_p,
+                'margin_amt': margin_amt,
+                'margin_pct': margin_pct,
+                'food_cost_pct': fc_pct,
+                'underpriced': (sugg_p > 0 and sell_p < sugg_p)
+            })
+
+    return render_template(
+        'products_menu_print.html',
+        username=username,
+        brand_name=brand_name,
+        grouped_menu=grouped_menu,
+        all_available_categories=all_available_categories,
+        selected_categories=selected_cats_clean,
+        target_pct=target_pct,
+        show_price=show_price,
+        show_cost=show_cost,
+        show_suggested=show_suggested,
+        show_margin=show_margin,
+        show_food_cost=show_food_cost
     )

@@ -15,7 +15,7 @@
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        padding: 12px 14px;
+        padding: 12px 12px;
         border-bottom: 2px solid #2d2d34;
         white-space: nowrap;
     }
@@ -28,7 +28,7 @@
         background-color: #262630 !important;
     }
     .loyverse-parent-row td {
-        padding: 10px 14px;
+        padding: 10px 12px;
         font-size: 14px;
         font-weight: 700;
         color: #ffffff !important;
@@ -42,7 +42,7 @@
         background-color: #22222a !important;
     }
     .loyverse-variant-row td {
-        padding: 8px 14px;
+        padding: 8px 12px;
         font-size: 13.5px;
         color: #e2e8f0 !important;
         border-bottom: 1px solid #27272c;
@@ -93,7 +93,7 @@
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 13px;
         font-weight: 700;
-        width: 105px;
+        width: 96px;
         transition: all 0.15s ease;
     }
     .inline-edit-input:hover {
@@ -115,7 +115,7 @@
         padding: 3px 8px;
         font-size: 12px;
         font-weight: 600;
-        width: 135px;
+        width: 130px;
         cursor: pointer;
         transition: all 0.15s ease;
     }
@@ -184,7 +184,6 @@
         box-shadow: 0 0 0 0.25rem rgba(59, 130, 246, 0.25);
     }
 
-    /* LOYVERSE-STYLE MODIFIER TOGGLE CONTAINER */
     .modifier-toggle-box {
         background-color: #121216;
         border: 1px solid #282834;
@@ -199,12 +198,17 @@
     }
 </style>
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <div>
         <h3 class="m-0 text-white" style="font-weight: 800; text-transform: uppercase; letter-spacing: -0.5px;">Products & Portion Costing</h3>
-        <small style="color: #cbd5e1;">Live BOM validation, Food Cost % health badges, and instant table catalog management.</small>
+        <small style="color: #cbd5e1;">Live BOM validation, Suggested Retail Pricing, Food Cost % health badges, and printable menus.</small>
     </div>
-    <button class="btn btn-primary fw-bold px-4 py-2" style="border-radius: 6px;" data-bs-toggle="modal" data-bs-target="#addProductModal">+ Add New Product</button>
+    <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-outline-info fw-bold px-3 py-2" style="border-radius: 6px;" data-bs-toggle="modal" data-bs-target="#printMenuModal">
+            Print Menu / Pricing
+        </button>
+        <button class="btn btn-primary fw-bold px-4 py-2" style="border-radius: 6px;" data-bs-toggle="modal" data-bs-target="#addProductModal">+ Add New Product</button>
+    </div>
 </div>
 
 {% if msg %}
@@ -232,21 +236,21 @@
     </li>
 </ul>
 
-<!-- STREAMLINED CONTROL & FILTER BAR (MATCHING INGREDIENTS TAB) -->
+<!-- STREAMLINED CONTROL & FILTER BAR + LIVE TARGET FOOD COST % -->
 <div class="content-card mb-3 p-3" style="background-color: #18181c; border: 1px solid #2d2d34; border-radius: 8px;">
-    <form method="GET" class="row gx-2 gy-3 align-items-center">
+    <form method="GET" class="row gx-2 gy-2 align-items-center">
         <input type="hidden" name="status" value="{{ current_status }}">
         <input type="hidden" name="sort_by" value="{{ current_sort }}">
         <input type="hidden" name="order" value="{{ current_order }}">
 
-        <div class="col-md-5 d-flex align-items-center">
-            <label class="text-light me-2 mb-0 small fw-bold text-nowrap">Live Instant Search:</label>
-            <input type="text" name="search" value="{{ current_search }}" class="form-control bg-dark text-white border-secondary" placeholder="Search product name or ID..." autocomplete="off">
+        <div class="col-md-4 d-flex align-items-center">
+            <label class="text-light me-2 mb-0 small fw-bold text-nowrap">Search:</label>
+            <input type="text" name="search" value="{{ current_search }}" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Name or ID..." autocomplete="off">
         </div>
 
-        <div class="col-md-4 d-flex align-items-center">
+        <div class="col-md-3 d-flex align-items-center">
             <label class="text-light me-2 mb-0 small fw-bold">Category:</label>
-            <select name="category" class="form-select bg-dark text-white border-secondary" onchange="this.form.submit()">
+            <select name="category" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="this.form.submit()">
                 <option value="All" {% if current_category == 'All' %}selected{% endif %}>All Categories</option>
                 {% for c in categories %}
                 <option value="{{ c }}" {% if current_category == c %}selected{% endif %}>{{ c }}</option>
@@ -254,8 +258,16 @@
             </select>
         </div>
 
+        <div class="col-md-3 d-flex align-items-center">
+            <label class="text-info me-2 mb-0 small fw-bold text-nowrap" title="Recalculates Suggested Price column automatically">Target Food Cost %:</label>
+            <div class="input-group input-group-sm" style="width: 110px;">
+                <input type="number" step="0.5" min="1" max="99" id="globalTargetFoodCostInput" class="form-control bg-dark text-info fw-bold font-monospace border-info" value="{{ '%.1f'|format(target_food_cost_pct) }}" onchange="updateGlobalTargetFoodCost(this)">
+                <span class="input-group-text bg-secondary text-white border-info">%</span>
+            </div>
+        </div>
+
         <div class="col-md-auto ms-auto d-flex align-items-end">
-            <a href="/portal/{{ username }}/products?status={{ current_status }}" class="btn btn-secondary fw-bold px-4">Clear</a>
+            <a href="/portal/{{ username }}/products?status={{ current_status }}" class="btn btn-sm btn-secondary fw-bold px-3">Clear</a>
         </div>
     </form>
 </div>
@@ -264,77 +276,54 @@
     Showing <span class="text-white fw-bold">{{ total_count }}</span> product option(s) in this view
 </div>
 
-<!-- UNIFIED LOYVERSE NESTED PRODUCT LEDGER WITH CLICKABLE SORT HEADERS -->
+<!-- UNIFIED LOYVERSE NESTED PRODUCT LEDGER WITH SUGGESTED PRICE COLUMN -->
 <div class="content-card p-0 overflow-hidden" style="background: #1e1e24; border: 1px solid #2d2d34; border-radius: 8px;">
     <div class="table-responsive">
         <table class="loyverse-table align-middle m-0">
             <thead>
                 <tr>
-                    <th style="width: 11%;">
-                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=id&order={{ 'desc' if current_sort == 'id' and current_order == 'asc' else 'asc' }}" class="sort-header-link" title="Click to sort by Product ID">
-                            PRODUCT ID 
-                            <span class="sort-indicator {% if current_sort == 'id' %}active{% endif %}">
-                                {% if current_sort == 'id' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}
-                            </span>
+                    <th style="width: 9%;">
+                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=id&order={{ 'desc' if current_sort == 'id' and current_order == 'asc' else 'asc' }}" class="sort-header-link">
+                            ID <span class="sort-indicator {% if current_sort == 'id' %}active{% endif %}">{% if current_sort == 'id' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}</span>
                         </a>
                     </th>
-                    <th style="width: 22%;">
-                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=name&order={{ 'desc' if current_sort == 'name' and current_order == 'asc' else 'asc' }}" class="sort-header-link" title="Click to sort by Product Name">
-                            PRODUCT / VARIANT ITEM 
-                            <span class="sort-indicator {% if current_sort == 'name' %}active{% endif %}">
-                                {% if current_sort == 'name' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}
-                            </span>
-                        </a>
-                    </th>
-                    <th style="width: 14%;">
-                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=category&order={{ 'desc' if current_sort == 'category' and current_order == 'asc' else 'asc' }}" class="sort-header-link" title="Click to sort by Category">
-                            CATEGORY 
-                            <span class="sort-indicator {% if current_sort == 'category' %}active{% endif %}">
-                                {% if current_sort == 'category' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}
-                            </span>
+                    <th style="width: 19%;">
+                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=name&order={{ 'desc' if current_sort == 'name' and current_order == 'asc' else 'asc' }}" class="sort-header-link">
+                            PRODUCT / VARIANT <span class="sort-indicator {% if current_sort == 'name' %}active{% endif %}">{% if current_sort == 'name' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}</span>
                         </a>
                     </th>
                     <th style="width: 12%;">
-                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=price&order={{ 'desc' if current_sort == 'price' and current_order == 'asc' else 'asc' }}" class="sort-header-link" title="Click to sort by Selling Price">
-                            SELLING PRICE 
-                            <span class="sort-indicator {% if current_sort == 'price' %}active{% endif %}">
-                                {% if current_sort == 'price' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}
-                            </span>
+                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=category&order={{ 'desc' if current_sort == 'category' and current_order == 'asc' else 'asc' }}" class="sort-header-link">
+                            CATEGORY <span class="sort-indicator {% if current_sort == 'category' %}active{% endif %}">{% if current_sort == 'category' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}</span>
+                        </a>
+                    </th>
+                    <th style="width: 11%;">
+                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=price&order={{ 'desc' if current_sort == 'price' and current_order == 'asc' else 'asc' }}" class="sort-header-link">
+                            SELLING PRICE <span class="sort-indicator {% if current_sort == 'price' %}active{% endif %}">{% if current_sort == 'price' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}</span>
+                        </a>
+                    </th>
+                    <th style="width: 9%;">
+                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=cost&order={{ 'desc' if current_sort == 'cost' and current_order == 'asc' else 'asc' }}" class="sort-header-link">
+                            BOM COST <span class="sort-indicator {% if current_sort == 'cost' %}active{% endif %}">{% if current_sort == 'cost' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}</span>
                         </a>
                     </th>
                     <th style="width: 10%;">
-                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=cost&order={{ 'desc' if current_sort == 'cost' and current_order == 'asc' else 'asc' }}" class="sort-header-link" title="Click to sort by Recipe BOM Cost">
-                            BOM COST 
-                            <span class="sort-indicator {% if current_sort == 'cost' %}active{% endif %}">
-                                {% if current_sort == 'cost' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}
-                            </span>
+                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=suggested&order={{ 'desc' if current_sort == 'suggested' and current_order == 'asc' else 'asc' }}" class="sort-header-link" title="BOM Cost / Target Food Cost %">
+                            SUGGESTED <span class="sort-indicator {% if current_sort == 'suggested' %}active{% endif %}">{% if current_sort == 'suggested' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}</span>
                         </a>
                     </th>
-                    <th style="width: 13%;">
-                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=margin&order={{ 'desc' if current_sort == 'margin' and current_order == 'asc' else 'asc' }}" class="sort-header-link" title="Click to sort by Gross Margin">
-                            GROSS MARGIN 
-                            <span class="sort-indicator {% if current_sort == 'margin' %}active{% endif %}">
-                                {% if current_sort == 'margin' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}
-                            </span>
+                    <th style="width: 12%;">
+                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=margin&order={{ 'desc' if current_sort == 'margin' and current_order == 'asc' else 'asc' }}" class="sort-header-link">
+                            GROSS MARGIN <span class="sort-indicator {% if current_sort == 'margin' %}active{% endif %}">{% if current_sort == 'margin' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}</span>
                         </a>
                     </th>
-                    <th style="width: 10%;">
-                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=food_cost&order={{ 'desc' if current_sort == 'food_cost' and current_order == 'asc' else 'asc' }}" class="sort-header-link" title="Click to sort by Food Cost %">
-                            FOOD COST % 
-                            <span class="sort-indicator {% if current_sort == 'food_cost' %}active{% endif %}">
-                                {% if current_sort == 'food_cost' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}
-                            </span>
+                    <th style="width: 8%;">
+                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=food_cost&order={{ 'desc' if current_sort == 'food_cost' and current_order == 'asc' else 'asc' }}" class="sort-header-link">
+                            FOOD COST % <span class="sort-indicator {% if current_sort == 'food_cost' %}active{% endif %}">{% if current_sort == 'food_cost' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}</span>
                         </a>
                     </th>
-                    <th class="text-center" style="width: 6%;">
-                        <a href="?status={{ current_status }}&search={{ current_search }}&category={{ current_category }}&sort_by=status&order={{ 'desc' if current_sort == 'status' and current_order == 'asc' else 'asc' }}" class="sort-header-link justify-content-center" title="Click to sort by Active/Inactive Status">
-                            STATUS 
-                            <span class="sort-indicator {% if current_sort == 'status' %}active{% endif %}">
-                                {% if current_sort == 'status' %}{{ '▲' if current_order == 'asc' else '▼' }}{% else %}-{% endif %}
-                            </span>
-                        </a>
-                    </th>
-                    <th class="text-end pe-4" style="width: 12%;">ACTIONS</th>
+                    <th class="text-center" style="width: 5%;">STATUS</th>
+                    <th class="text-end pe-3" style="width: 5%;">ACTIONS</th>
                 </tr>
             </thead>
             <tbody>
@@ -343,10 +332,9 @@
                     {% set has_multiple_variants = (variants|length > 1) %}
 
                     {% if has_multiple_variants %}
-                        <!-- PARENT ROW WITH EXPAND CARET & AGGREGATE SUMMARY -->
-                        <tr class="loyverse-parent-row" style="cursor: pointer;" onclick="toggleParentVariants({{ parent_index }})">
+                        <tr class="loyverse-parent-row" data-parent-group="{{ parent_index }}" style="cursor: pointer;" onclick="toggleParentVariants({{ parent_index }})">
                             <td>
-                                <span id="caret-{{ parent_index }}" class="font-monospace text-info me-2 fw-bold" style="display: inline-block; width: 14px;">v</span>
+                                <span id="caret-{{ parent_index }}" class="font-monospace text-info me-1 fw-bold" style="display: inline-block; width: 12px;">v</span>
                                 <span class="badge bg-dark border border-secondary text-info font-monospace">{{ variants|length }} VARS</span>
                             </td>
                             <td>
@@ -365,20 +353,17 @@
                             <td class="font-monospace text-light small">
                                 {% set min_p = variants|map(attribute='Selling_Price')|min %}
                                 {% set max_p = variants|map(attribute='Selling_Price')|max %}
-                                {% if min_p == max_p %}
-                                    PHP {{ "%.2f"|format(min_p) }}
-                                {% else %}
-                                    PHP {{ "%.2f"|format(min_p) }} - {{ "%.2f"|format(max_p) }}
-                                {% endif %}
+                                {% if min_p == max_p %}PHP {{ "%.2f"|format(min_p) }}{% else %}PHP {{ "%.2f"|format(min_p) }} - {{ "%.2f"|format(max_p) }}{% endif %}
                             </td>
                             <td class="font-monospace text-secondary small">
                                 {% set min_c = variants|map(attribute='Cost_Price')|min %}
                                 {% set max_c = variants|map(attribute='Cost_Price')|max %}
-                                {% if min_c == max_c %}
-                                    PHP {{ "%.2f"|format(min_c) }}
-                                {% else %}
-                                    PHP {{ "%.2f"|format(min_c) }} - {{ "%.2f"|format(max_c) }}
-                                {% endif %}
+                                {% if min_c == max_c %}PHP {{ "%.2f"|format(min_c) }}{% else %}PHP {{ "%.2f"|format(min_c) }} - {{ "%.2f"|format(max_c) }}{% endif %}
+                            </td>
+                            <td class="font-monospace text-info small parent-suggested-cell" data-min-cost="{{ min_c }}" data-max-cost="{{ max_c }}">
+                                {% set min_s = variants|map(attribute='Suggested_Price')|min %}
+                                {% set max_s = variants|map(attribute='Suggested_Price')|max %}
+                                {% if max_s <= 0 %}—{% elif min_s == max_s %}PHP {{ "%.2f"|format(min_s) }}{% else %}PHP {{ "%.2f"|format(min_s) }} - {{ "%.2f"|format(max_s) }}{% endif %}
                             </td>
                             <td class="text-secondary small font-monospace">
                                 <span>{{ variants|length }} variant options</span>
@@ -386,17 +371,17 @@
                             <td>
                                 {% set avg_fc = (variants|map(attribute='Food_Cost_Pct')|sum) / (variants|length) %}
                                 {% if avg_fc <= 30.0 %}
-                                    <span class="badge bg-success px-2 py-1" style="font-size:10px;">Avg {{ "%.1f"|format(avg_fc) }}% (Healthy)</span>
+                                    <span class="badge bg-success px-2 py-1" style="font-size:10px;">Avg {{ "%.1f"|format(avg_fc) }}%</span>
                                 {% elif avg_fc <= 35.0 %}
-                                    <span class="badge bg-warning text-dark px-2 py-1" style="font-size:10px;">Avg {{ "%.1f"|format(avg_fc) }}% (Caution)</span>
+                                    <span class="badge bg-warning text-dark px-2 py-1" style="font-size:10px;">Avg {{ "%.1f"|format(avg_fc) }}%</span>
                                 {% else %}
-                                    <span class="badge bg-danger px-2 py-1" style="font-size:10px;">Avg {{ "%.1f"|format(avg_fc) }}% (High Risk)</span>
+                                    <span class="badge bg-danger px-2 py-1" style="font-size:10px;">Avg {{ "%.1f"|format(avg_fc) }}%</span>
                                 {% endif %}
                             </td>
                             <td class="text-center">
                                 <span class="badge bg-success px-2 py-1" style="font-size:10px;">Active</span>
                             </td>
-                            <td class="text-end pe-4" onclick="event.stopPropagation();">
+                            <td class="text-end pe-3" onclick="event.stopPropagation();">
                                 <button type="button" 
                                         class="btn btn-sm btn-outline-success fw-bold px-2 py-1" 
                                         style="font-size: 11px; border-radius: 4px;" 
@@ -409,11 +394,10 @@
                             </td>
                         </tr>
 
-                        <!-- CHILD VARIANT ROWS WITH INLINE PRICE INPUT -->
                         {% for p in variants %}
                         <tr class="loyverse-variant-row child-group-{{ parent_index }}" style="display: none;" id="row-{{ p.Product_ID }}">
-                            <td class="ps-4">
-                                <span class="font-monospace text-info fw-bold" style="font-size: 12.5px;">{{ p.Product_ID }}</span>
+                            <td class="ps-3">
+                                <span class="font-monospace text-info fw-bold" style="font-size: 12px;">{{ p.Product_ID }}</span>
                             </td>
                             <td class="ps-3">
                                 <span class="variant-indent-tree">|-</span>
@@ -435,6 +419,13 @@
                                 </div>
                             </td>
                             <td class="font-monospace text-light" id="cost-{{ p.Product_ID }}">PHP {{ "%.2f"|format(p.Cost_Price) }}</td>
+                            <td class="font-monospace suggested-price-cell" id="sugg-{{ p.Product_ID }}" data-cost="{{ p.Cost_Price }}" data-sell="{{ p.Selling_Price }}">
+                                {% if p.Suggested_Price > 0 %}
+                                    <span class="{{ 'text-danger fw-bold' if p.Selling_Price < p.Suggested_Price else 'text-info fw-bold' }}">PHP {{ "%.2f"|format(p.Suggested_Price) }}</span>
+                                {% else %}
+                                    <span class="text-secondary">—</span>
+                                {% endif %}
+                            </td>
                             <td id="margin-{{ p.Product_ID }}">
                                 <span class="{{ 'text-success' if p.Margin_Percentage >= 65 else ('text-warning' if p.Margin_Percentage > 0 else 'text-danger') }} font-monospace fw-bold">
                                     PHP {{ "%.2f"|format(p.Cash_Profit) }} ({{ "%.1f"|format(p.Margin_Percentage) }}%)
@@ -442,13 +433,13 @@
                             </td>
                             <td id="fc-{{ p.Product_ID }}">
                                 {% if p.Selling_Price <= 0 or p.Cost_Price <= 0 %}
-                                    <span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe Set</span>
+                                    <span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe</span>
                                 {% elif p.Food_Cost_Pct <= 30.0 %}
-                                    <span class="badge bg-success px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}% (Healthy)</span>
+                                    <span class="badge bg-success px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}%</span>
                                 {% elif p.Food_Cost_Pct <= 35.0 %}
-                                    <span class="badge bg-warning text-dark px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}% (Caution)</span>
+                                    <span class="badge bg-warning text-dark px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}%</span>
                                 {% else %}
-                                    <span class="badge bg-danger px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}% (High Risk)</span>
+                                    <span class="badge bg-danger px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}%</span>
                                 {% endif %}
                             </td>
                             <td class="text-center">
@@ -458,7 +449,7 @@
                                     <span class="badge bg-secondary px-2 py-1 text-white" style="font-size:10px;">Inactive</span>
                                 {% endif %}
                             </td>
-                            <td class="text-end pe-4 text-nowrap">
+                            <td class="text-end pe-3 text-nowrap">
                                 <a href="/portal/{{ username }}/recipes?product_id={{ p.Product_ID }}" class="btn btn-sm btn-info text-white fw-bold px-2 py-0" style="font-size:11px;">Recipe</a>
                                 <button class="btn btn-sm btn-primary fw-bold px-2 py-0" style="font-size:11px;" data-bs-toggle="modal" data-bs-target="#editModal{{ p.Product_ID }}">Edit</button>
                                 
@@ -470,7 +461,7 @@
                                     </form>
                                 {% endif %}
 
-                                <form method="post" style="display: inline;" onsubmit="return confirm('Remove product: {{ p.Product_Name }}? (Unsold test items will be permanently erased; products with sales history will be archived to protect reports)');">
+                                <form method="post" style="display: inline;" onsubmit="return confirm('Remove product: {{ p.Product_Name }}?');">
                                     <input type="hidden" name="action_type" value="delete_product">
                                     <input type="hidden" name="product_id" value="{{ p.Product_ID }}">
                                     <button type="submit" class="btn btn-sm btn-danger fw-bold px-2 py-0" style="font-size:11px;">Delete</button>
@@ -480,11 +471,10 @@
                         {% endfor %}
 
                     {% else %}
-                        <!-- SINGLE STANDALONE ITEM WITH INLINE CATEGORY & PRICE EDITING -->
                         {% set p = variants[0] %}
                         <tr class="loyverse-variant-row" id="row-{{ p.Product_ID }}">
                             <td>
-                                <span class="font-monospace text-info fw-bold" style="font-size: 12.5px;">{{ p.Product_ID }}</span>
+                                <span class="font-monospace text-info fw-bold" style="font-size: 12px;">{{ p.Product_ID }}</span>
                             </td>
                             <td>
                                 <strong class="text-white fs-6">{{ p.Product_Name }}</strong>
@@ -511,6 +501,13 @@
                                 </div>
                             </td>
                             <td class="font-monospace text-light" id="cost-{{ p.Product_ID }}">PHP {{ "%.2f"|format(p.Cost_Price) }}</td>
+                            <td class="font-monospace suggested-price-cell" id="sugg-{{ p.Product_ID }}" data-cost="{{ p.Cost_Price }}" data-sell="{{ p.Selling_Price }}">
+                                {% if p.Suggested_Price > 0 %}
+                                    <span class="{{ 'text-danger fw-bold' if p.Selling_Price < p.Suggested_Price else 'text-info fw-bold' }}">PHP {{ "%.2f"|format(p.Suggested_Price) }}</span>
+                                {% else %}
+                                    <span class="text-secondary">—</span>
+                                {% endif %}
+                            </td>
                             <td id="margin-{{ p.Product_ID }}">
                                 <span class="{{ 'text-success' if p.Margin_Percentage >= 65 else ('text-warning' if p.Margin_Percentage > 0 else 'text-danger') }} font-monospace fw-bold">
                                     PHP {{ "%.2f"|format(p.Cash_Profit) }} ({{ "%.1f"|format(p.Margin_Percentage) }}%)
@@ -518,13 +515,13 @@
                             </td>
                             <td id="fc-{{ p.Product_ID }}">
                                 {% if p.Selling_Price <= 0 or p.Cost_Price <= 0 %}
-                                    <span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe Set</span>
+                                    <span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe</span>
                                 {% elif p.Food_Cost_Pct <= 30.0 %}
-                                    <span class="badge bg-success px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}% (Healthy)</span>
+                                    <span class="badge bg-success px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}%</span>
                                 {% elif p.Food_Cost_Pct <= 35.0 %}
-                                    <span class="badge bg-warning text-dark px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}% (Caution)</span>
+                                    <span class="badge bg-warning text-dark px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}%</span>
                                 {% else %}
-                                    <span class="badge bg-danger px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}% (High Risk)</span>
+                                    <span class="badge bg-danger px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}%</span>
                                 {% endif %}
                             </td>
                             <td class="text-center">
@@ -534,7 +531,7 @@
                                     <span class="badge bg-secondary px-2 py-1 text-white" style="font-size:10px;">Inactive</span>
                                 {% endif %}
                             </td>
-                            <td class="text-end pe-4 text-nowrap">
+                            <td class="text-end pe-3 text-nowrap">
                                 <button type="button" 
                                         class="btn btn-sm btn-outline-success fw-bold px-2 py-0 me-1" 
                                         style="font-size: 11px;" 
@@ -542,7 +539,7 @@
                                         data-bs-target="#addProductModal" 
                                         data-parent="{{ parent }}" 
                                         data-category="{{ p.Category }}">
-                                    + Add Variant
+                                    + Var
                                 </button>
                                 <a href="/portal/{{ username }}/recipes?product_id={{ p.Product_ID }}" class="btn btn-sm btn-info text-white fw-bold px-2 py-0" style="font-size:11px;">Recipe</a>
                                 <button class="btn btn-sm btn-primary fw-bold px-2 py-0" style="font-size:11px;" data-bs-toggle="modal" data-bs-target="#editModal{{ p.Product_ID }}">Edit</button>
@@ -555,7 +552,7 @@
                                     </form>
                                 {% endif %}
 
-                                <form method="post" style="display: inline;" onsubmit="return confirm('Remove product: {{ p.Product_Name }}? (Unsold test items will be permanently erased; products with sales history will be archived to protect reports)');">
+                                <form method="post" style="display: inline;" onsubmit="return confirm('Remove product: {{ p.Product_Name }}?');">
                                     <input type="hidden" name="action_type" value="delete_product">
                                     <input type="hidden" name="product_id" value="{{ p.Product_ID }}">
                                     <button type="submit" class="btn btn-sm btn-danger fw-bold px-2 py-0" style="font-size:11px;">Delete</button>
@@ -565,7 +562,7 @@
                     {% endif %}
                 {% else %}
                 <tr>
-                    <td colspan="9" class="text-center py-5 text-light">No products match your current view criteria.</td>
+                    <td colspan="10" class="text-center py-5 text-light">No products match your current view criteria.</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -573,7 +570,81 @@
     </div>
 </div>
 
-<!-- ADD PRODUCT / VARIANT MODAL WITH FULL INLINE CATEGORY CREATOR & LOYVERSE MODIFIERS ATTACHMENT -->
+<!-- PRINT MENU & PRICING SHEET MODAL (WITH MULTI-CATEGORY TOGGLES & COLUMN TOGGLES) -->
+<div class="modal fade" id="printMenuModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content bg-dark text-white border-secondary shadow-lg" style="background-color: #1e1e24 !important;">
+            <form method="post" action="/portal/{{ username }}/products/print-menu" target="_blank">
+                <input type="hidden" name="target_food_cost_pct" id="modalTargetFoodCostHidden" value="{{ target_food_cost_pct }}">
+                <div class="modal-header border-secondary" style="background-color: #151518;">
+                    <h5 class="modal-title fw-bold text-info">Print Menu & Pricing Sheet</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-4">
+                        <!-- LEFT: CATEGORY CHECKBOXES -->
+                        <div class="col-md-6">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <label class="form-label text-info m-0">1. Choose Categories to Print:</label>
+                                <div>
+                                    <button type="button" class="btn btn-xs btn-outline-info py-0 px-2" style="font-size:11px;" onclick="setAllPrintMenuCats(true)">All</button>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:11px;" onclick="setAllPrintMenuCats(false)">None</button>
+                                </div>
+                            </div>
+                            <div class="p-3 rounded border border-secondary" style="background: #151518; max-height: 230px; overflow-y: auto;">
+                                {% for c in categories %}
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input print-menu-cat-chk" type="checkbox" name="selected_categories[]" value="{{ c }}" id="pmCat_{{ loop.index }}" checked>
+                                    <label class="form-check-label text-white" for="pmCat_{{ loop.index }}" style="font-weight: 600 !important;">{{ c }}</label>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <!-- RIGHT: COLUMN CHECKBOXES & STATUS -->
+                        <div class="col-md-6">
+                            <label class="form-label text-warning mb-2">2. Choose Details / Columns to Show:</label>
+                            <div class="p-3 rounded border border-secondary mb-3" style="background: #151518;">
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" name="show_price" value="yes" id="pmShowPrice" checked>
+                                    <label class="form-check-label text-white" for="pmShowPrice">Selling Price (Encoded Menu Price)</label>
+                                </div>
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" name="show_cost" value="yes" id="pmShowCost">
+                                    <label class="form-check-label text-white" for="pmShowCost">Recipe BOM Cost</label>
+                                </div>
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" name="show_suggested" value="yes" id="pmShowSuggested">
+                                    <label class="form-check-label text-white" for="pmShowSuggested">Suggested Price (at <span id="pmTargetPctText">{{ "%.1f"|format(target_food_cost_pct) }}</span>% FC)</label>
+                                </div>
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" name="show_margin" value="yes" id="pmShowMargin">
+                                    <label class="form-check-label text-white" for="pmShowMargin">Gross Margin (PHP & %)</label>
+                                </div>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" name="show_food_cost" value="yes" id="pmShowFoodCost">
+                                    <label class="form-check-label text-white" for="pmShowFoodCost">Food Cost %</label>
+                                </div>
+                            </div>
+
+                            <label class="form-label">3. Product Status:</label>
+                            <select name="status" class="form-select">
+                                <option value="Yes" selected>Active Menu Items Only</option>
+                                <option value="All">All Products (Active & Inactive)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary" style="background-color: #151518;">
+                    <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-info text-dark fw-bold px-4">Generate Printable Sheet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ADD PRODUCT / VARIANT MODAL -->
 <div class="modal fade" id="addProductModal" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content bg-dark text-white border-secondary shadow-lg" style="background-color: #1e1e24 !important; border-radius: 10px;">
@@ -599,7 +670,6 @@
 
                             <div id="addProductNameErrorMsg" class="mb-3" style="display: none; color: #ff4d4d; font-size: 12px; font-weight: bold;">[ERROR] This variant already exists under this parent group.</div>
                             
-                            <!-- INLINE CATEGORY CREATOR -->
                             <label class="form-label mt-2">CATEGORY:</label>
                             <div class="input-group mb-2">
                                 <select name="category" id="addCategorySelect" class="form-select text-white border-secondary category-dropdown" required>
@@ -627,9 +697,7 @@
                             </select>
                         </div>
 
-                        <!-- RIGHT COLUMN: APPLICABLE MODIFIERS CARD & TARGET PRICING CALCULATOR -->
                         <div class="col-md-6 ps-3">
-                            <!-- LOYVERSE-STYLE APPLICABLE MODIFIERS CARD -->
                             <div class="p-3 rounded mb-3" style="background-color: #151518; border: 1px solid #2d2d34;">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <label class="form-label m-0" style="color: #60a5fa !important;">APPLICABLE MODIFIERS:</label>
@@ -652,7 +720,6 @@
                                 </div>
                             </div>
 
-                            <!-- SIMULATOR WIDGET -->
                             <div class="p-3 rounded" style="background-color: #151518; border: 1px solid #2d2d34;">
                                 <h6 style="color: #60a5fa; font-weight: bold;" class="mb-2">Target Pricing Calculator</h6>
                                 <p style="font-size: 11.5px; color: #cbd5e1;" class="mb-3">Test selling prices based on estimated BOM cost and target food cost percentage before saving.</p>
@@ -661,7 +728,7 @@
                                 <input type="number" step="0.01" id="addCalcBom" class="form-control text-white border-secondary mb-2 font-monospace" placeholder="e.g. 35.00" oninput="calcAddTargetPrice()">
 
                                 <label class="form-label">TARGET FOOD COST %:</label>
-                                <input type="number" step="0.1" id="addCalcTargetPct" class="form-control text-white border-secondary mb-3 font-monospace" value="28.0" oninput="calcAddTargetPrice()">
+                                <input type="number" step="0.1" id="addCalcTargetPct" class="form-control text-white border-secondary mb-3 font-monospace" value="{{ '%.1f'|format(target_food_cost_pct) }}" oninput="calcAddTargetPrice()">
 
                                 <div class="p-2 rounded mb-3" style="background-color: #1c1c24; border: 1px solid #2a2a38;">
                                     <small class="d-block" style="color: #94a3b8; font-size: 10px; font-weight: 700;">SUGGESTED RETAIL PRICE:</small>
@@ -681,7 +748,7 @@
     </div>
 </div>
 
-<!-- EDIT PRODUCT MODALS (WITH FULL INLINE CATEGORY CREATOR & LOYVERSE MODIFIERS ATTACHMENT) -->
+<!-- EDIT PRODUCT MODALS -->
 {% for parent, variants in grouped_products.items() %}
     {% for p in variants %}
     <div class="modal fade" id="editModal{{ p.Product_ID }}" tabindex="-1">
@@ -705,7 +772,6 @@
                                 
                                 <div id="editProductNameErrorMsg{{ p.Product_ID }}" class="mb-3" style="display: none; color: #ff4d4d; font-size: 12px; font-weight: bold;">[ERROR] This variant configuration is already used on another active product.</div>
                                 
-                                <!-- INLINE CATEGORY CREATOR -->
                                 <label class="form-label mt-2">CATEGORY:</label>
                                 <div class="input-group mb-2">
                                     <select name="category" id="editCategorySelect{{ p.Product_ID }}" class="form-select text-white border-secondary category-dropdown" required>
@@ -735,9 +801,7 @@
                                 </select>
                             </div>
 
-                            <!-- RIGHT COLUMN: APPLICABLE MODIFIERS CARD & TARGET PRICING CALCULATOR -->
                             <div class="col-md-6 ps-3">
-                                <!-- LOYVERSE-STYLE APPLICABLE MODIFIERS CARD -->
                                 <div class="p-3 rounded mb-3" style="background-color: #151518; border: 1px solid #2d2d34;">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
                                         <label class="form-label m-0" style="color: #60a5fa !important;">APPLICABLE MODIFIERS:</label>
@@ -762,7 +826,6 @@
                                     </div>
                                 </div>
 
-                                <!-- SIMULATOR WIDGET -->
                                 <div class="p-3 rounded" style="background-color: #151518; border: 1px solid #2d2d34;">
                                     <h6 style="color: #60a5fa; font-weight: bold;" class="mb-2">Target Pricing Calculator</h6>
                                     <p style="font-size: 11.5px; color: #cbd5e1;" class="mb-2">Calculates recommended selling price using this product's live Recipe BOM cost.</p>
@@ -773,16 +836,12 @@
                                     </div>
 
                                     <label class="form-label">TARGET FOOD COST %:</label>
-                                    <input type="number" step="0.1" id="editCalcTargetPct{{ p.Product_ID }}" class="form-control text-white border-secondary mb-3 font-monospace" value="28.0" oninput="calcEditTargetPrice('{{ p.Product_ID }}', {{ p.Cost_Price }})">
+                                    <input type="number" step="0.1" id="editCalcTargetPct{{ p.Product_ID }}" class="form-control text-white border-secondary mb-3 font-monospace" value="{{ '%.1f'|format(target_food_cost_pct) }}" oninput="calcEditTargetPrice('{{ p.Product_ID }}', {{ p.Cost_Price }})">
 
                                     <div class="p-2 rounded mb-3" style="background-color: #1c1c24; border: 1px solid #2a2a38;">
                                         <small class="d-block" style="color: #94a3b8; font-size: 10px; font-weight: 700;">SUGGESTED RETAIL PRICE:</small>
                                         <span id="editCalcResultPrice{{ p.Product_ID }}" class="font-monospace" style="font-size: 18px; font-weight: bold; color: #a6e3a1;">
-                                            {% if p.Cost_Price > 0 %}
-                                                PHP {{ "%.2f"|format(p.Cost_Price / 0.28) }}
-                                            {% else %}
-                                                PHP 0.00
-                                            {% endif %}
+                                            {% if p.Suggested_Price > 0 %}PHP {{ "%.2f"|format(p.Suggested_Price) }}{% else %}PHP 0.00{% endif %}
                                         </span>
                                     </div>
 
@@ -812,24 +871,60 @@ const globalMasterProductObjectsMap = [
     {% endfor %}
 ];
 
+function setAllPrintMenuCats(checked) {
+    document.querySelectorAll('.print-menu-cat-chk').forEach(chk => chk.checked = checked);
+}
+
 function toggleParentVariants(index) {
     const childRows = document.querySelectorAll('.child-group-' + index);
     const caret = document.getElementById('caret-' + index);
-    
     childRows.forEach(row => {
-        if (row.style.display === 'none' || row.style.display === '') {
-            row.style.display = 'table-row';
-        } else {
-            row.style.display = 'none';
-        }
+        row.style.display = (row.style.display === 'none' || row.style.display === '') ? 'table-row' : 'none';
     });
-    
-    if (caret) {
-        caret.textContent = (caret.textContent.trim() === 'v') ? '^' : 'v';
-    }
+    if (caret) caret.textContent = (caret.textContent.trim() === 'v') ? '^' : 'v';
 }
 
-// INLINE SELLING PRICE QUICK-UPDATE
+async function updateGlobalTargetFoodCost(inputEl) {
+    const newPct = parseFloat(inputEl.value) || 28.0;
+    if (newPct < 1 || newPct > 99) return;
+    const ratio = newPct / 100.0;
+
+    document.querySelectorAll('.suggested-price-cell').forEach(cell => {
+        const cost = parseFloat(cell.getAttribute('data-cost')) || 0.0;
+        const sell = parseFloat(cell.getAttribute('data-sell')) || 0.0;
+        if (cost > 0) {
+            const sugg = cost / ratio;
+            const cls = sell < sugg ? 'text-danger fw-bold' : 'text-info fw-bold';
+            cell.innerHTML = `<span class="${cls}">PHP ${sugg.toFixed(2)}</span>`;
+        }
+    });
+
+    document.querySelectorAll('.parent-suggested-cell').forEach(cell => {
+        const minC = parseFloat(cell.getAttribute('data-min-cost')) || 0.0;
+        const maxC = parseFloat(cell.getAttribute('data-max-cost')) || 0.0;
+        if (maxC <= 0) {
+            cell.textContent = '—';
+        } else if (Math.abs(minC - maxC) < 0.005) {
+            cell.textContent = `PHP ${(minC / ratio).toFixed(2)}`;
+        } else {
+            cell.textContent = `PHP ${(minC / ratio).toFixed(2)} - ${(maxC / ratio).toFixed(2)}`;
+        }
+    });
+
+    const hiddenPct = document.getElementById('modalTargetFoodCostHidden');
+    if (hiddenPct) hiddenPct.value = newPct.toFixed(1);
+    const txtPct = document.getElementById('pmTargetPctText');
+    if (txtPct) txtPct.textContent = newPct.toFixed(1);
+
+    try {
+        await fetch('/portal/{{ username }}/products/inline-update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'target_food_cost', target_pct: newPct })
+        });
+    } catch (e) {}
+}
+
 async function updateInlinePrice(inputEl) {
     const productId = inputEl.getAttribute('data-id');
     const costPrice = parseFloat(inputEl.getAttribute('data-cost')) || 0.0;
@@ -848,13 +943,8 @@ async function updateInlinePrice(inputEl) {
         const response = await fetch('/portal/{{ username }}/products/inline-update', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                type: 'price',
-                product_id: productId,
-                price: newPrice
-            })
+            body: JSON.stringify({ type: 'price', product_id: productId, price: newPrice })
         });
-
         const res = await response.json();
 
         if (res.status === 'success') {
@@ -872,27 +962,32 @@ async function updateInlinePrice(inputEl) {
                 marginCell.innerHTML = `<span class="${colorClass} font-monospace fw-bold">PHP ${profit.toFixed(2)} (${marginPct.toFixed(1)}%)</span>`;
             }
 
+            const suggCell = document.getElementById('sugg-' + productId);
+            if (suggCell && costPrice > 0) {
+                suggCell.setAttribute('data-sell', newPrice);
+                const targetPct = parseFloat(document.getElementById('globalTargetFoodCostInput')?.value || '28') || 28.0;
+                const sugg = costPrice / (targetPct / 100.0);
+                const cls = newPrice < sugg ? 'text-danger fw-bold' : 'text-info fw-bold';
+                suggCell.innerHTML = `<span class="${cls}">PHP ${sugg.toFixed(2)}</span>`;
+            }
+
             const fcCell = document.getElementById('fc-' + productId);
             if (fcCell) {
                 if (newPrice <= 0 || costPrice <= 0) {
-                    fcCell.innerHTML = '<span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe Set</span>';
+                    fcCell.innerHTML = '<span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe</span>';
                 } else if (foodCostPct <= 30.0) {
-                    fcCell.innerHTML = `<span class="badge bg-success px-2 py-1" style="font-size:10px;">${foodCostPct.toFixed(1)}% (Healthy)</span>`;
+                    fcCell.innerHTML = `<span class="badge bg-success px-2 py-1" style="font-size:10px;">${foodCostPct.toFixed(1)}%</span>`;
                 } else if (foodCostPct <= 35.0) {
-                    fcCell.innerHTML = `<span class="badge bg-warning text-dark px-2 py-1" style="font-size:10px;">${foodCostPct.toFixed(1)}% (Caution)</span>`;
+                    fcCell.innerHTML = `<span class="badge bg-warning text-dark px-2 py-1" style="font-size:10px;">${foodCostPct.toFixed(1)}%</span>`;
                 } else {
-                    fcCell.innerHTML = `<span class="badge bg-danger px-2 py-1" style="font-size:10px;">${foodCostPct.toFixed(1)}% (High Risk)</span>`;
+                    fcCell.innerHTML = `<span class="badge bg-danger px-2 py-1" style="font-size:10px;">${foodCostPct.toFixed(1)}%</span>`;
                 }
             }
 
             const editPriceInput = document.getElementById('editSellingPriceInput' + productId);
-            if (editPriceInput) {
-                editPriceInput.value = newPrice.toFixed(2);
-            }
+            if (editPriceInput) editPriceInput.value = newPrice.toFixed(2);
 
-            setTimeout(() => {
-                inputEl.style.borderColor = '#333340';
-            }, 1200);
+            setTimeout(() => { inputEl.style.borderColor = '#333340'; }, 1200);
         } else {
             inputEl.style.borderColor = '#ef4444';
             alert('Update failed: ' + res.message);
@@ -905,7 +1000,6 @@ async function updateInlinePrice(inputEl) {
     }
 }
 
-// INLINE CATEGORY QUICK-UPDATE
 async function updateInlineCategory(selectEl, targetType) {
     const newCategory = selectEl.value;
     const parentItem = selectEl.getAttribute('data-parent') || '';
@@ -926,7 +1020,6 @@ async function updateInlineCategory(selectEl, targetType) {
                 category: newCategory
             })
         });
-
         const res = await response.json();
 
         if (res.status === 'success') {
@@ -935,17 +1028,13 @@ async function updateInlineCategory(selectEl, targetType) {
 
             if (targetType === 'parent') {
                 const parentRow = selectEl.closest('tr');
-                const parentIndex = parentRow.getAttribute('onclick').match(/\d+/)[0];
-                const childRows = document.querySelectorAll('.child-group-' + parentIndex);
-                childRows.forEach(row => {
+                const parentIndex = parentRow.getAttribute('data-parent-group');
+                document.querySelectorAll('.child-group-' + parentIndex).forEach(row => {
                     const badge = row.querySelector('.child-cat-badge');
                     if (badge) badge.textContent = '↳ ' + newCategory;
                 });
             }
-
-            setTimeout(() => {
-                selectEl.style.borderColor = '#333340';
-            }, 1200);
+            setTimeout(() => { selectEl.style.borderColor = '#333340'; }, 1200);
         } else {
             selectEl.style.borderColor = '#ef4444';
             alert('Category update failed: ' + res.message);
@@ -977,9 +1066,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 variantInput.value = '';
                 priceInput.value = '';
                 modalTitle.textContent = 'Add Variant to: ' + parentName;
-                if (category) {
-                    categorySelect.value = category;
-                }
+                if (category) categorySelect.value = category;
                 setTimeout(() => variantInput.focus(), 200);
             } else {
                 parentInput.value = '';
@@ -999,16 +1086,9 @@ function checkDuplicateProductNameAdd() {
     const variant = document.getElementById('addVariantNameInput').value.trim().toLowerCase();
     const errorTextLabel = document.getElementById('addProductNameErrorMsg');
     const submitActionBtn = document.getElementById('addProductSubmitBtn');
-    
     const isConflictFound = globalMasterProductObjectsMap.some(p => p.parent === parent && p.variant === variant);
-    
-    if (isConflictFound) {
-        errorTextLabel.style.display = 'block';
-        submitActionBtn.disabled = true;
-    } else {
-        errorTextLabel.style.display = 'none';
-        submitActionBtn.disabled = false;
-    }
+    errorTextLabel.style.display = isConflictFound ? 'block' : 'none';
+    submitActionBtn.disabled = isConflictFound;
 }
 
 function checkDuplicateProductNameEdit(currentEditingId) {
@@ -1016,26 +1096,12 @@ function checkDuplicateProductNameEdit(currentEditingId) {
     const variant = document.getElementById('editVariantNameInput' + currentEditingId).value.trim().toLowerCase();
     const errorTextLabel = document.getElementById('editProductNameErrorMsg' + currentEditingId);
     const submitActionBtn = document.getElementById('editProductSubmitBtn' + currentEditingId);
-    
-    const isConflictFound = globalMasterProductObjectsMap.some(p => 
-        p.id !== currentEditingId && 
-        p.parent === parent && 
-        p.variant === variant
-    );
-    
-    if (isConflictFound) {
-        errorTextLabel.style.display = 'block';
-        submitActionBtn.disabled = true;
-    } else {
-        errorTextLabel.style.display = 'none';
-        submitActionBtn.disabled = false;
-    }
+    const isConflictFound = globalMasterProductObjectsMap.some(p => p.id !== currentEditingId && p.parent === parent && p.variant === variant);
+    errorTextLabel.style.display = isConflictFound ? 'block' : 'none';
+    submitActionBtn.disabled = isConflictFound;
 }
 
-function showInlineCategoryInput(divId) {
-    document.getElementById(divId).style.display = 'flex';
-}
-
+function showInlineCategoryInput(divId) { document.getElementById(divId).style.display = 'flex'; }
 function hideInlineCategoryInput(divId, inputId) {
     document.getElementById(divId).style.display = 'none';
     document.getElementById(inputId).value = "";
@@ -1044,12 +1110,9 @@ function hideInlineCategoryInput(divId, inputId) {
 function confirmInlineCategory(selectId, inputId, divId) {
     let inputField = document.getElementById(inputId);
     let newCategory = inputField.value.trim();
-    
     if (newCategory === "") return;
-    
     let dropdowns = document.querySelectorAll('.category-dropdown');
     let alreadyExists = false;
-    
     if (dropdowns.length > 0) {
         let referenceSelect = dropdowns[0];
         for (let i = 0; i < referenceSelect.options.length; i++) {
@@ -1060,7 +1123,6 @@ function confirmInlineCategory(selectId, inputId, divId) {
             }
         }
     }
-    
     if (!alreadyExists) {
         dropdowns.forEach(select => {
             let option = document.createElement('option');
@@ -1069,7 +1131,6 @@ function confirmInlineCategory(selectId, inputId, divId) {
             select.appendChild(option);
         });
     }
-    
     document.getElementById(selectId).value = newCategory;
     hideInlineCategoryInput(divId, inputId);
 }
@@ -1077,44 +1138,24 @@ function confirmInlineCategory(selectId, inputId, divId) {
 function calcAddTargetPrice() {
     const bom = parseFloat(document.getElementById('addCalcBom').value) || 0;
     const targetPct = parseFloat(document.getElementById('addCalcTargetPct').value) || 0;
-    
-    if (bom > 0 && targetPct > 0) {
-        const suggestedPrice = bom / (targetPct / 100.0);
-        document.getElementById('addCalcResultPrice').innerText = "PHP " + suggestedPrice.toFixed(2);
-    } else {
-        document.getElementById('addCalcResultPrice').innerText = "PHP 0.00";
-    }
+    document.getElementById('addCalcResultPrice').innerText = (bom > 0 && targetPct > 0) ? "PHP " + (bom / (targetPct / 100.0)).toFixed(2) : "PHP 0.00";
 }
 
 function applyAddSuggestedPrice() {
     const bom = parseFloat(document.getElementById('addCalcBom').value) || 0;
     const targetPct = parseFloat(document.getElementById('addCalcTargetPct').value) || 0;
-    
-    if (bom > 0 && targetPct > 0) {
-        const suggestedPrice = bom / (targetPct / 100.0);
-        document.getElementById('addSellingPriceInput').value = suggestedPrice.toFixed(2);
-    }
+    if (bom > 0 && targetPct > 0) document.getElementById('addSellingPriceInput').value = (bom / (targetPct / 100.0)).toFixed(2);
 }
 
 function calcEditTargetPrice(productId, bomCost) {
     const targetPct = parseFloat(document.getElementById('editCalcTargetPct' + productId).value) || 0;
     const resultSpan = document.getElementById('editCalcResultPrice' + productId);
-    
-    if (bomCost > 0 && targetPct > 0) {
-        const suggestedPrice = bomCost / (targetPct / 100.0);
-        resultSpan.innerText = "PHP " + suggestedPrice.toFixed(2);
-    } else {
-        resultSpan.innerText = "PHP 0.00";
-    }
+    resultSpan.innerText = (bomCost > 0 && targetPct > 0) ? "PHP " + (bomCost / (targetPct / 100.0)).toFixed(2) : "PHP 0.00";
 }
 
 function applyEditSuggestedPrice(productId, bomCost) {
     const targetPct = parseFloat(document.getElementById('editCalcTargetPct' + productId).value) || 0;
-    
-    if (bomCost > 0 && targetPct > 0) {
-        const suggestedPrice = bomCost / (targetPct / 100.0);
-        document.getElementById('editSellingPriceInput' + productId).value = suggestedPrice.toFixed(2);
-    }
+    if (bomCost > 0 && targetPct > 0) document.getElementById('editSellingPriceInput' + productId).value = (bomCost / (targetPct / 100.0)).toFixed(2);
 }
 </script>
 {% endblock %}
