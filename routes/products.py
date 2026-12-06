@@ -115,24 +115,42 @@ def ensure_product_modifier_tables(db_path):
         print(f"Product modifier tables migration error: {e}")
 
 def heal_product_variants(db_path):
-    """Automatically repairs any NULL, blank, or 'None' strings in Parent_Item and Variant_Name."""
+    """Automatically repairs NULL/blank Parent_Item & Variant_Name and extracts 'Parent (Variant)' names so variants stay grouped."""
     try:
-        conn = sqlite3.connect(db_path)
+        conn = sqlite3.connect(db_path, timeout=20.0)
         cursor = conn.cursor()
-        cursor.execute("""
-            UPDATE Products 
-            SET Variant_Name = 'Regular' 
-            WHERE Variant_Name IS NULL 
-               OR TRIM(Variant_Name) = '' 
-               OR LOWER(TRIM(Variant_Name)) IN ('none', 'nan', 'null');
-        """)
-        cursor.execute("""
-            UPDATE Products 
-            SET Parent_Item = Product_Name 
-            WHERE Parent_Item IS NULL 
-               OR TRIM(Parent_Item) = '' 
-               OR LOWER(TRIM(Parent_Item)) IN ('none', 'nan', 'null');
-        """)
+        cursor.execute("SELECT Product_ID, Product_Name, Parent_Item, Variant_Name FROM Products")
+        rows = cursor.fetchall()
+
+        for pid, pname, parent, variant in rows:
+            pname_s = str(pname or '').strip()
+            parent_s = str(parent or '').strip()
+            variant_s = str(variant or '').strip()
+
+            if variant_s.lower() in ('', 'none', 'nan', 'null'):
+                variant_s = 'Regular'
+            if parent_s.lower() in ('', 'none', 'nan', 'null'):
+                parent_s = pname_s
+
+            # Auto-extract "Parent (Variant)" when Parent_Item was flattened to Product_Name
+            if parent_s.lower() == pname_s.lower():
+                m_paren = re.match(r'^(.+?)\s*\(([^)]+)\)\s*$', pname_s)
+                if m_paren:
+                    parent_s = m_paren.group(1).strip()
+                    variant_s = m_paren.group(2).strip()
+                else:
+                    m_prefix = re.match(r'^(Hot|Iced|Warm|Cold)\s*[-–:]\s*(.+)$', pname_s, re.IGNORECASE)
+                    if m_prefix:
+                        parent_s = m_prefix.group(2).strip()
+                        if variant_s == 'Regular':
+                            variant_s = m_prefix.group(1).capitalize()
+
+            if parent_s != str(parent or '') or variant_s != str(variant or ''):
+                cursor.execute(
+                    "UPDATE Products SET Parent_Item = ?, Variant_Name = ? WHERE Product_ID = ?",
+                    (parent_s, variant_s, pid)
+                )
+
         conn.commit()
         conn.close()
     except Exception as e:
@@ -521,14 +539,19 @@ def web_products_tab(username):
                 v_str = 'Regular'
 
             p_str = str(raw_p).strip() if pd.notna(raw_p) else ''
-            if p_str.lower() in ['', 'nan', 'none', 'null']:
-                match = re.match(r'^(Hot|Iced|Warm|Cold)\s*[-–:]\s*(.+)$', raw_name, re.IGNORECASE)
-                if match:
-                    p_str = match.group(2).strip()
-                    if v_str == 'Regular':
-                        v_str = match.group(1).capitalize()
+            if p_str.lower() in ['', 'nan', 'none', 'null'] or p_str.lower() == raw_name.lower():
+                m_paren = re.match(r'^(.+?)\s*\(([^)]+)\)\s*$', raw_name)
+                if m_paren:
+                    p_str = m_paren.group(1).strip()
+                    v_str = m_paren.group(2).strip()
                 else:
-                    p_str = raw_name
+                    match = re.match(r'^(Hot|Iced|Warm|Cold)\s*[-–:]\s*(.+)$', raw_name, re.IGNORECASE)
+                    if match:
+                        p_str = match.group(2).strip()
+                        if v_str == 'Regular':
+                            v_str = match.group(1).capitalize()
+                    else:
+                        p_str = raw_name
 
             df.at[idx, 'Parent_Item'] = p_str
             df.at[idx, 'Variant_Name'] = v_str
@@ -572,7 +595,7 @@ def web_products_tab(username):
         
         products_list = df.to_dict('records')
         for p in products_list:
-            parent = p.get('Parent_Item') or p.get('Product_Name') or 'General Item'
+            parent = str(p.get('Parent_Item') or p.get('Product_Name') or 'General Item').strip()
             if parent not in grouped_products:
                 grouped_products[parent] = []
             grouped_products[parent].append(p)
@@ -622,7 +645,6 @@ def print_menu_sheet(username):
         target_pct = 28.0
     target_ratio = target_pct / 100.0
 
-    # Column visibility flags
     show_price = (src.get('show_price', 'no').lower() == 'yes')
     show_cost = (src.get('show_cost', 'no').lower() == 'yes')
     show_suggested = (src.get('show_suggested', 'no').lower() == 'yes')
@@ -644,7 +666,6 @@ def print_menu_sheet(username):
         df = df.sort_values(['Category', 'Product_Name'], ascending=[True, True])
         all_available_categories = sorted(list({str(c).strip() for c in df['Category'].dropna().unique() if str(c).strip()}))
 
-        # If no specific categories were passed, default to all available categories
         if not selected_cats_clean:
             selected_cats_clean = list(all_available_categories)
 

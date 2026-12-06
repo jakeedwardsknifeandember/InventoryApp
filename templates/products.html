@@ -370,7 +370,11 @@
                             </td>
                             <td>
                                 {% set avg_fc = (variants|map(attribute='Food_Cost_Pct')|sum) / (variants|length) %}
-                                {% if avg_fc <= 30.0 %}
+                                {% if max_c <= 0 %}
+                                    <span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe</span>
+                                {% elif max_p <= 0 %}
+                                    <span class="badge bg-info text-dark px-2 py-1" style="font-size:10px;">Set Price</span>
+                                {% elif avg_fc <= 30.0 %}
                                     <span class="badge bg-success px-2 py-1" style="font-size:10px;">Avg {{ "%.1f"|format(avg_fc) }}%</span>
                                 {% elif avg_fc <= 35.0 %}
                                     <span class="badge bg-warning text-dark px-2 py-1" style="font-size:10px;">Avg {{ "%.1f"|format(avg_fc) }}%</span>
@@ -432,8 +436,10 @@
                                 </span>
                             </td>
                             <td id="fc-{{ p.Product_ID }}">
-                                {% if p.Selling_Price <= 0 or p.Cost_Price <= 0 %}
+                                {% if p.Cost_Price <= 0 %}
                                     <span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe</span>
+                                {% elif p.Selling_Price <= 0 %}
+                                    <span class="badge bg-info text-dark px-2 py-1" style="font-size:10px;">Set Price</span>
                                 {% elif p.Food_Cost_Pct <= 30.0 %}
                                     <span class="badge bg-success px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}%</span>
                                 {% elif p.Food_Cost_Pct <= 35.0 %}
@@ -514,8 +520,10 @@
                                 </span>
                             </td>
                             <td id="fc-{{ p.Product_ID }}">
-                                {% if p.Selling_Price <= 0 or p.Cost_Price <= 0 %}
+                                {% if p.Cost_Price <= 0 %}
                                     <span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe</span>
+                                {% elif p.Selling_Price <= 0 %}
+                                    <span class="badge bg-info text-dark px-2 py-1" style="font-size:10px;">Set Price</span>
                                 {% elif p.Food_Cost_Pct <= 30.0 %}
                                     <span class="badge bg-success px-2 py-1" style="font-size:10px;">{{ "%.1f"|format(p.Food_Cost_Pct) }}%</span>
                                 {% elif p.Food_Cost_Pct <= 35.0 %}
@@ -973,8 +981,10 @@ async function updateInlinePrice(inputEl) {
 
             const fcCell = document.getElementById('fc-' + productId);
             if (fcCell) {
-                if (newPrice <= 0 || costPrice <= 0) {
+                if (costPrice <= 0) {
                     fcCell.innerHTML = '<span class="badge bg-secondary px-2 py-1" style="font-size:10px;">No Recipe</span>';
+                } else if (newPrice <= 0) {
+                    fcCell.innerHTML = '<span class="badge bg-info text-dark px-2 py-1" style="font-size:10px;">Set Price</span>';
                 } else if (foodCostPct <= 30.0) {
                     fcCell.innerHTML = `<span class="badge bg-success px-2 py-1" style="font-size:10px;">${foodCostPct.toFixed(1)}%</span>`;
                 } else if (foodCostPct <= 35.0) {
