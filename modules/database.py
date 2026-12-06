@@ -1,8 +1,25 @@
-# modules/database.py - FULL, COMPLETE RESTORED SQLITE ENGINE WITH CATEGORIES, MODIFIERS, AUDIT LOGGING & HYBRID DELETION
+# modules/database.py - FULL, COMPLETE RESTORED SQLITE ENGINE WITH CATEGORIES, MODIFIERS, AUDIT LOGGING, HYBRID DELETION, NaN-SAFE MATH & MULTI-PASS PREP COSTING
 import pandas as pd
 import sqlite3
+import math
 import os
 from datetime import datetime, timedelta
+
+
+def _safe_float(val, default=0.0):
+    """Safely converts any value to float, turning None, blanks, and pandas NaN/Inf into default (0.0)."""
+    if val is None:
+        return default
+    try:
+        if pd.isna(val):
+            return default
+        num = float(val)
+        if math.isnan(num) or math.isinf(num):
+            return default
+        return num
+    except (ValueError, TypeError):
+        return default
+
 
 class InventoryDB:
     def __init__(self, db_file):
@@ -49,11 +66,11 @@ class InventoryDB:
                     'Ingredient_Type', 'Purchase_Unit', 'Pack_Size', 'Purchase_Cost'
                 ]),
                 'Recipes': pd.DataFrame(columns=[
-                    'Recipe_ID', 'Product_ID', 'Ingredient_ID', 'Quantity_Required', 'Unit'
+                    'Recipe_ID', 'Product_ID', 'Ingredient_ID', 'Quantity_Required', 'Unit', 'Prep_Notes'
                 ]),
                 'Prep_Recipes': pd.DataFrame(columns=[
                     'Prep_Recipe_ID', 'Prepped_Ingredient_ID', 'Raw_Ingredient_ID', 'Quantity_Required', 'Unit',
-                    'Batch_Yield' 
+                    'Batch_Yield', 'Prep_Notes'
                 ]),
                 'Sales': pd.DataFrame(columns=[
                     'Sale_ID', 'Product_ID', 'Quantity', 
@@ -92,11 +109,19 @@ class InventoryDB:
                 cursor.execute("ALTER TABLE Ingredients ADD COLUMN Purchase_Cost REAL DEFAULT 0.0;")
             conn.commit()
 
+            cursor.execute("PRAGMA table_info(Recipes);")
+            rec_columns = [row[1] for row in cursor.fetchall()]
+            if 'Prep_Notes' not in rec_columns:
+                cursor.execute("ALTER TABLE Recipes ADD COLUMN Prep_Notes TEXT DEFAULT '';")
+                conn.commit()
+
             cursor.execute("PRAGMA table_info(Prep_Recipes);")
             prep_columns = [row[1] for row in cursor.fetchall()]
             if 'Batch_Yield' not in prep_columns:
                 cursor.execute("ALTER TABLE Prep_Recipes ADD COLUMN Batch_Yield REAL DEFAULT 1.0;")
-                conn.commit()
+            if 'Prep_Notes' not in prep_columns:
+                cursor.execute("ALTER TABLE Prep_Recipes ADD COLUMN Prep_Notes TEXT DEFAULT '';")
+            conn.commit()
 
             cursor.execute("PRAGMA table_info(Products);")
             prod_columns = [row[1] for row in cursor.fetchall()]
@@ -247,8 +272,8 @@ class InventoryDB:
 
             for _, recipe_item in mod_recipes.iterrows():
                 ingredient_id = recipe_item['Ingredient_ID']
-                quantity_needed = float(recipe_item['Quantity_Required'] or 0.0)
-                total_needed = quantity_needed * float(quantity_sold)
+                quantity_needed = _safe_float(recipe_item['Quantity_Required'], 0.0)
+                total_needed = quantity_needed * _safe_float(quantity_sold, 0.0)
 
                 ingredient_idx = inventory_df[inventory_df['Ingredient_ID'] == ingredient_id].index
                 if len(ingredient_idx) == 0:
@@ -256,7 +281,7 @@ class InventoryDB:
                     continue
 
                 idx = ingredient_idx[0]
-                current_stock = float(inventory_df.at[idx, 'Current_Stock'] or 0.0)
+                current_stock = _safe_float(inventory_df.at[idx, 'Current_Stock'], 0.0)
 
                 if current_stock < total_needed:
                     insufficient_stock.append(
@@ -555,6 +580,9 @@ class InventoryDB:
             elif 'Unit_y' in merged.columns:
                 merged['Unit'] = merged['Unit_y']
                 cols_to_return.append('Unit')
+
+            if 'Prep_Notes' in merged.columns:
+                cols_to_return.append('Prep_Notes')
                 
             return merged[cols_to_return]
         else:
@@ -574,7 +602,8 @@ class InventoryDB:
                     'Product_ID': product_id,
                     'Ingredient_ID': item['ingredient_id'],
                     'Quantity_Required': item['quantity'],
-                    'Unit': item.get('unit', '')
+                    'Unit': item.get('unit', ''),
+                    'Prep_Notes': item.get('prep_note', '')
                 })
             
             new_df = pd.DataFrame(new_records)
@@ -621,12 +650,9 @@ class InventoryDB:
         
         total_cost = 0.0
         for _, item in recipe_items.iterrows():
-            if 'Cost_Per_Unit' in item and 'Quantity_Required' in item:
-                try:
-                    cost = float(item['Cost_Per_Unit']) * float(item['Quantity_Required'])
-                    total_cost += cost
-                except (ValueError, TypeError):
-                    pass
+            unit_cost = _safe_float(item.get('Cost_Per_Unit'), 0.0)
+            req_qty = _safe_float(item.get('Quantity_Required'), 0.0)
+            total_cost += (unit_cost * req_qty)
         
         return total_cost
     
@@ -639,42 +665,51 @@ class InventoryDB:
             if products_df.empty:
                 return products_df
             
+            # 1. Multi-pass Kitchen Prep Costing (handles nested prep like Poolish -> Pizza Dough & kills NaN poison)
             if not prep_recipes_df.empty and not ingredients_df.empty:
                 ingredients_df['Ingredient_ID'] = ingredients_df['Ingredient_ID'].astype(str)
-                
-                for idx, ing_row in ingredients_df[ingredients_df['Ingredient_Type'] == 'PREPPED'].iterrows():
-                    ing_id = ing_row['Ingredient_ID']
-                    formulas = prep_recipes_df[prep_recipes_df['Prepped_Ingredient_ID'] == ing_id]
-                    
-                    if not formulas.empty:
-                        computed_prep_cost = 0.0
+                ingredients_df['Cost_Per_Unit'] = pd.to_numeric(ingredients_df['Cost_Per_Unit'], errors='coerce').fillna(0.0)
+
+                cost_map = {
+                    str(row['Ingredient_ID']): _safe_float(row['Cost_Per_Unit'], 0.0)
+                    for _, row in ingredients_df.iterrows()
+                }
+                prepped_indices = ingredients_df[
+                    ingredients_df['Ingredient_Type'].astype(str).str.upper() == 'PREPPED'
+                ].index.tolist()
+
+                for _pass in range(4):
+                    for idx in prepped_indices:
+                        ing_id = str(ingredients_df.at[idx, 'Ingredient_ID'])
+                        formulas = prep_recipes_df[prep_recipes_df['Prepped_Ingredient_ID'].astype(str) == ing_id]
+                        if formulas.empty:
+                            continue
+
                         batch_yield = 1.0
                         if 'Batch_Yield' in formulas.columns:
-                            try:
-                                yield_val = float(formulas['Batch_Yield'].iloc[0])
-                                if yield_val > 0:
-                                    batch_yield = yield_val
-                            except:
-                                pass
+                            y_val = _safe_float(formulas['Batch_Yield'].iloc[0], 1.0)
+                            if y_val > 0:
+                                batch_yield = y_val
 
+                        computed_prep_cost = 0.0
                         for _, form_row in formulas.iterrows():
                             raw_id = str(form_row['Raw_Ingredient_ID'])
-                            req_qty = float(form_row['Quantity_Required'] or 0.0)
-                            
-                            match = ingredients_df[ingredients_df['Ingredient_ID'] == raw_id]
-                            if not match.empty:
-                                raw_unit_cost = float(match['Cost_Per_Unit'].values[0] or 0.0)
-                                computed_prep_cost += (req_qty * raw_unit_cost)
-                        
-                        ingredients_df.at[idx, 'Cost_Per_Unit'] = computed_prep_cost / batch_yield
+                            req_qty = _safe_float(form_row['Quantity_Required'], 0.0)
+                            raw_unit_cost = cost_map.get(raw_id, 0.0)
+                            computed_prep_cost += (req_qty * raw_unit_cost)
+
+                        amortized = computed_prep_cost / batch_yield
+                        ingredients_df.at[idx, 'Cost_Per_Unit'] = amortized
+                        cost_map[ing_id] = amortized
                 
                 self.save_tab('Ingredients', ingredients_df)
             
+            # 2. NaN-safe Product BOM Cost Calculation
             costs = []
             for _, product in products_df.iterrows():
                 product_id = product['Product_ID']
                 cost = self.calculate_product_cost(product_id)
-                costs.append(cost)
+                costs.append(_safe_float(cost, 0.0))
             
             products_df['Cost_Price'] = costs
             
@@ -686,11 +721,14 @@ class InventoryDB:
                 
                 products_df['Margin_Percentage'] = 0.0
                 valid_sp = products_df['Selling_Price'] > 0
-                products_df.loc[valid_sp, 'Margin_Percentage'] = (products_df.loc[valid_sp, 'Profit_Margin'] / products_df.loc[valid_sp, 'Selling_Price'] * 100).round(2)
+                products_df.loc[valid_sp, 'Margin_Percentage'] = (
+                    products_df.loc[valid_sp, 'Profit_Margin'] / products_df.loc[valid_sp, 'Selling_Price'] * 100
+                ).round(2)
             
             self.save_tab('Products', products_df)
             return products_df
         except Exception as e:
+            print(f"Error updating product costs: {e}")
             return pd.DataFrame()
     
     def update_inventory_from_sale(self, product_id, quantity_sold, username="System"):
@@ -709,8 +747,8 @@ class InventoryDB:
             
             for _, recipe_item in recipe_items.iterrows():
                 ingredient_id = recipe_item['Ingredient_ID']
-                quantity_needed = float(recipe_item['Quantity_Required'] or 0.0)
-                total_needed = quantity_needed * float(quantity_sold)
+                quantity_needed = _safe_float(recipe_item['Quantity_Required'], 0.0)
+                total_needed = quantity_needed * _safe_float(quantity_sold, 0.0)
                 
                 ingredient_idx = inventory_df[inventory_df['Ingredient_ID'] == ingredient_id].index
                 
@@ -719,7 +757,7 @@ class InventoryDB:
                     continue
                 
                 idx = ingredient_idx[0]
-                current_stock = float(inventory_df.at[idx, 'Current_Stock'] or 0.0)
+                current_stock = _safe_float(inventory_df.at[idx, 'Current_Stock'], 0.0)
                 
                 if current_stock < total_needed:
                     insufficient_stock.append(
@@ -826,7 +864,7 @@ class InventoryDB:
                 return False, f"Ingredient {ingredient_id} not found"
             
             idx = ingredient_idx[0]
-            old_stock = float(inventory_df.at[idx, 'Current_Stock'] or 0.0)
+            old_stock = _safe_float(inventory_df.at[idx, 'Current_Stock'], 0.0)
             new_stock = old_stock + quantity_to_add
             
             inventory_df.at[idx, 'Current_Stock'] = new_stock
@@ -938,12 +976,12 @@ class InventoryDB:
                 elif col == 'Cost_Price':
                     new_product_row[col] = 0.0
                 elif col == 'Profit_Margin':
-                    selling_price = float(product_data.get('Selling_Price', 0) or 0.0)
-                    cost_price = float(product_data.get('Cost_Price', 0) or 0.0)
+                    selling_price = _safe_float(product_data.get('Selling_Price'), 0.0)
+                    cost_price = _safe_float(product_data.get('Cost_Price'), 0.0)
                     new_product_row[col] = selling_price - cost_price
                 elif col == 'Margin_Percentage':
-                    selling_price = float(product_data.get('Selling_Price', 0) or 0.0)
-                    cost_price = float(product_data.get('Cost_Price', 0) or 0.0)
+                    selling_price = _safe_float(product_data.get('Selling_Price'), 0.0)
+                    cost_price = _safe_float(product_data.get('Cost_Price'), 0.0)
                     if selling_price > 0:
                         new_product_row[col] = ((selling_price - cost_price) / selling_price * 100)
                     else:
@@ -1025,13 +1063,11 @@ class InventoryDB:
             idx = product_idx[0]
             product_name = str(products_df.at[idx, 'Product_Name'])
             
-            # Check historical sales ledger
             has_sales = False
             if not sales_df.empty and 'Product_ID' in sales_df.columns:
                 has_sales = (sales_df['Product_ID'].astype(str) == str(product_id)).any()
             
             if not has_sales:
-                # 1. HARD DELETE: Item has no sales, purge product and connected recipe formula cleanly
                 products_df = products_df[products_df['Product_ID'] != product_id]
                 self.save_tab('Products', products_df)
                 
@@ -1048,7 +1084,6 @@ class InventoryDB:
                 )
                 return True, f"Product '{product_name}' had zero sales history and was permanently removed from the database."
             else:
-                # 2. SOFT DELETE: Preserve ledger history, switch Active to 'No'
                 products_df.at[idx, 'Active'] = 'No'
                 self.save_tab('Products', products_df)
                 
@@ -1100,13 +1135,13 @@ class InventoryDB:
             if 'Purchase_Cost' not in ingredient_data or not ingredient_data['Purchase_Cost']:
                 ingredient_data['Purchase_Cost'] = 0.0
 
-            pack_size = float(ingredient_data['Pack_Size'] or 1.0)
+            pack_size = _safe_float(ingredient_data['Pack_Size'], 1.0)
             if pack_size <= 0:
                 pack_size = 1.0
                 ingredient_data['Pack_Size'] = 1.0
                 
-            purchase_cost = float(ingredient_data.get('Purchase_Cost', 0.0) or 0.0)
-            cost_per_unit = float(ingredient_data.get('Cost_Per_Unit', 0.0) or 0.0)
+            purchase_cost = _safe_float(ingredient_data.get('Purchase_Cost'), 0.0)
+            cost_per_unit = _safe_float(ingredient_data.get('Cost_Per_Unit'), 0.0)
             
             if purchase_cost > 0 and cost_per_unit == 0:
                 ingredient_data['Cost_Per_Unit'] = purchase_cost / pack_size
@@ -1237,7 +1272,7 @@ class InventoryDB:
                 return False, f"Ingredient {ingredient_id} not found"
             
             idx = idx[0]
-            current_stock = float(ingredients_df.at[idx, 'Current_Stock'] or 0.0)
+            current_stock = _safe_float(inventory_df.at[idx, 'Current_Stock'], 0.0) if False else _safe_float(ingredients_df.at[idx, 'Current_Stock'], 0.0)
             ingredients_df.at[idx, 'Current_Stock'] = current_stock + amount
             self.save_tab('Ingredients', ingredients_df)
             
