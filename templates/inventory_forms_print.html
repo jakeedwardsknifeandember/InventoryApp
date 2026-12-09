@@ -13,6 +13,8 @@
             background: #e5e7eb;
             color: #111827;
             padding: 64px 16px 32px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
         .print-toolbar {
             position: fixed;
@@ -120,6 +122,24 @@
             align-items: start;
         }
 
+        /* Optional Page Break before Prepped Ingredients */
+        .prepped-page-break {
+            margin-top: 16px;
+            padding-top: 12px;
+            border-top: 2px dashed #9ca3af;
+            page-break-before: always;
+            break-before: page;
+        }
+        .prepped-break-label {
+            font-size: 9px;
+            font-weight: 700;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+            text-align: center;
+        }
+
         table.sheet-table {
             width: 100%;
             border-collapse: collapse;
@@ -141,13 +161,45 @@
             letter-spacing: 0.2px;
             padding: 3px 3px;
         }
+
+        /* Major Section Banner (RAW vs PREPPED) */
+        tr.section-row td {
+            background: #374151;
+            color: #ffffff;
+            font-weight: 800;
+            text-transform: uppercase;
+            font-size: 9.5px;
+            letter-spacing: 0.7px;
+            padding: 3.5px 6px;
+        }
+        tr.section-row.section-prepped td {
+            background: #1e3a5f;
+        }
+
+        /* Category Header Row */
         tr.cat-row td {
             background: #e5e7eb;
+            color: #111827;
             font-weight: 800;
             text-transform: uppercase;
             font-size: 9px;
             letter-spacing: 0.4px;
             padding: 2px 4px;
+        }
+
+        /* Sub-type Header Row (inside By-Category Split mode) */
+        tr.subtype-row td {
+            background: #f3f4f6;
+            color: #374151;
+            font-weight: 700;
+            font-style: italic;
+            font-size: 8.5px;
+            letter-spacing: 0.3px;
+            padding: 1.5px 8px;
+        }
+        tr.subtype-row.subtype-prepped td {
+            background: #eff6ff;
+            color: #1e40af;
         }
 
         /* Standard (Roomier) Density Mode */
@@ -156,9 +208,17 @@
             padding: 5px 6px;
             font-size: 11px;
         }
+        body.density-normal tr.section-row td {
+            padding: 5px 7px;
+            font-size: 10.5px;
+        }
         body.density-normal tr.cat-row td {
             padding: 4px 6px;
             font-size: 10px;
+        }
+        body.density-normal tr.subtype-row td {
+            padding: 3px 8px;
+            font-size: 9.5px;
         }
 
         /* Tighter 1-page fit in 2-col Landscape Compact */
@@ -168,9 +228,17 @@
             padding: 1.5px 3.5px;
             line-height: 1.1;
         }
+        body.is-landscape.density-compact tr.section-row td {
+            font-size: 8.5px;
+            padding: 2px 4px;
+        }
         body.is-landscape.density-compact tr.cat-row td {
             font-size: 8.2px;
             padding: 1.5px 3.5px;
+        }
+        body.is-landscape.density-compact tr.subtype-row td {
+            font-size: 7.8px;
+            padding: 1px 6px;
         }
         body.is-landscape.density-normal table.sheet-table th,
         body.is-landscape.density-normal table.sheet-table td {
@@ -225,6 +293,14 @@
                 min-height: auto !important;
                 padding: 0;
             }
+            .prepped-page-break {
+                margin-top: 0;
+                padding-top: 0;
+                border-top: none;
+            }
+            .prepped-break-label {
+                display: none !important;
+            }
         }
     </style>
 </head>
@@ -233,11 +309,25 @@
 <div class="print-toolbar">
     <div style="font-size: 13px;"><strong>{{ brand_name }}</strong> &mdash; Operational Forms</div>
     <div class="toolbar-controls">
+        {% if form_type in ['inventory_sheet', 'both'] %}
+        <label for="groupingSelect">Grouping:</label>
+        <select id="groupingSelect" onchange="applyPrintLayout()" title="Switch how Raw and Prepped items are organized">
+            <option value="section" selected>By Section (Raw &rarr; Prepped)</option>
+            <option value="category_split">By Category (Raw / Prepped Split)</option>
+            <option value="combined">Combined (All Together)</option>
+        </select>
+
+        <label class="toolbar-check" id="preppedPageBreakWrap" title="Start Section 2 (Prepped Ingredients) on a separate page">
+            <input type="checkbox" id="preppedNewPageToggle" onchange="applyPrintLayout()">
+            <span>Prepped on New Page</span>
+        </label>
+        {% endif %}
+
         <label for="paperSizeSelect">Paper:</label>
         <select id="paperSizeSelect" onchange="applyPrintLayout()">
-            <option value="a4" selected>A4 (210 × 297 mm)</option>
-            <option value="short">Short / Letter (8.5 × 11 in)</option>
-            <option value="long">Long / Folio (8.5 × 13 in)</option>
+            <option value="a4" selected>A4 (210 &times; 297 mm)</option>
+            <option value="short">Short / Letter (8.5 &times; 11 in)</option>
+            <option value="long">Long / Folio (8.5 &times; 13 in)</option>
         </select>
 
         <label for="orientationSelect">Layout:</label>
@@ -298,7 +388,112 @@
 
         {% if sheet.has_items %}
         <div class="sheet-table-host">
-            <table class="sheet-table source-inventory-table">
+
+            <!-- SOURCE 1: BY SECTION (RAW INGREDIENTS -> PREPPED INGREDIENTS) -->
+            <table class="sheet-table source-inventory-table source-mode-section">
+                <thead>
+                    <tr>
+                        <th style="width: 31%; text-align: left;">Ingredient / Item</th>
+                        <th style="width: 8%;">Unit</th>
+                        <th style="width: 11%;">Beg.</th>
+                        <th style="width: 11%;">In (+)</th>
+                        <th style="width: 12%;">Adj/Wst (-)</th>
+                        <th style="width: 13%;">End (Act.)</th>
+                        <th style="width: 14%;">Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if sheet.has_raw %}
+                    <tr class="section-row section-raw" data-section="Raw Ingredients &amp; Packaging"><td colspan="7">Section 1: Raw Ingredients &amp; Packaging</td></tr>
+                    {% for cat_name, items in sheet.raw_grouped.items() %}
+                    <tr class="cat-row" data-section="Raw Ingredients &amp; Packaging" data-cat="{{ cat_name }}"><td colspan="7">{{ cat_name }}</td></tr>
+                    {% for it in items %}
+                    <tr data-section="Raw Ingredients &amp; Packaging" data-cat="{{ cat_name }}">
+                        <td><strong>{{ it.name }}</strong></td>
+                        <td class="center">{{ it.unit }}</td>
+                        <td class="center mono">{{ it.beg_stock }}</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    {% endfor %}
+                    {% endfor %}
+                    {% endif %}
+
+                    {% if sheet.has_prepped %}
+                    <tr class="section-row section-prepped" data-section="Prepped Ingredients (In-House)"><td colspan="7">{% if sheet.has_raw %}Section 2: {% endif %}Prepped Ingredients (In-House)</td></tr>
+                    {% for cat_name, items in sheet.prepped_grouped.items() %}
+                    <tr class="cat-row" data-section="Prepped Ingredients (In-House)" data-cat="{{ cat_name }}"><td colspan="7">{{ cat_name }}</td></tr>
+                    {% for it in items %}
+                    <tr data-section="Prepped Ingredients (In-House)" data-cat="{{ cat_name }}">
+                        <td><strong>{{ it.name }}</strong></td>
+                        <td class="center">{{ it.unit }}</td>
+                        <td class="center mono">{{ it.beg_stock }}</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    {% endfor %}
+                    {% endfor %}
+                    {% endif %}
+                </tbody>
+            </table>
+
+            <!-- SOURCE 2: BY CATEGORY (RAW & PREPPED SPLIT UNDERNEATH EACH CATEGORY) -->
+            <table class="sheet-table source-inventory-table source-mode-category_split" style="display: none;">
+                <thead>
+                    <tr>
+                        <th style="width: 31%; text-align: left;">Ingredient / Item</th>
+                        <th style="width: 8%;">Unit</th>
+                        <th style="width: 11%;">Beg.</th>
+                        <th style="width: 11%;">In (+)</th>
+                        <th style="width: 12%;">Adj/Wst (-)</th>
+                        <th style="width: 13%;">End (Act.)</th>
+                        <th style="width: 14%;">Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cat_name, bucket in sheet.category_split.items() %}
+                    <tr class="cat-row" data-cat="{{ cat_name }}"><td colspan="7">{{ cat_name }}</td></tr>
+                        {% if bucket.raw %}
+                            {% if bucket.prepped %}
+                            <tr class="subtype-row subtype-raw" data-cat="{{ cat_name }}" data-subtype="Raw Materials"><td colspan="7">&rsaquo; Raw Materials</td></tr>
+                            {% endif %}
+                            {% for it in bucket.raw %}
+                            <tr data-cat="{{ cat_name }}" data-subtype="Raw Materials">
+                                <td><strong>{{ it.name }}</strong></td>
+                                <td class="center">{{ it.unit }}</td>
+                                <td class="center mono">{{ it.beg_stock }}</td>
+                                <td></td>
+                                <td></td>
+                                <td></td>
+                                <td></td>
+                            </tr>
+                            {% endfor %}
+                        {% endif %}
+
+                        {% if bucket.prepped %}
+                            <tr class="subtype-row subtype-prepped" data-cat="{{ cat_name }}" data-subtype="Prepped / In-House"><td colspan="7">&rsaquo; Prepped / In-House</td></tr>
+                            {% for it in bucket.prepped %}
+                            <tr data-cat="{{ cat_name }}" data-subtype="Prepped / In-House">
+                                <td><strong>{{ it.name }}</strong></td>
+                                <td class="center">{{ it.unit }}</td>
+                                <td class="center mono">{{ it.beg_stock }}</td>
+                                <td></td>
+                                <td></td>
+                                <td></td>
+                                <td></td>
+                            </tr>
+                            {% endfor %}
+                        {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <!-- SOURCE 3: COMBINED (ORIGINAL FLAT CATEGORY LIST) -->
+            <table class="sheet-table source-inventory-table source-mode-combined" style="display: none;">
                 <thead>
                     <tr>
                         <th style="width: 31%; text-align: left;">Ingredient / Item</th>
@@ -327,6 +522,7 @@
                     {% endfor %}
                 </tbody>
             </table>
+
             <div class="rendered-table-mount"></div>
         </div>
         {% else %}
@@ -441,10 +637,60 @@ function toggleWastageBlocks() {
     });
 }
 
+function buildRenderedTableHtml(theadHtml, rows, orientKey) {
+    if (orientKey === 'portrait' || rows.length <= 2) {
+        const bodyHtml = rows.map(r => r.outerHTML).join('');
+        return `<table class="sheet-table">${theadHtml}<tbody>${bodyHtml}</tbody></table>`;
+    }
+
+    const splitIdx = Math.ceil(rows.length / 2);
+    const leftRows = rows.slice(0, splitIdx);
+    const rightRows = rows.slice(splitIdx);
+
+    let rightExtraHeader = '';
+    if (rightRows.length > 0) {
+        const firstRight = rightRows[0];
+        const secName = firstRight.getAttribute('data-section') || '';
+        const catName = firstRight.getAttribute('data-cat') || '';
+        const subName = firstRight.getAttribute('data-subtype') || '';
+
+        if (secName && !firstRight.classList.contains('section-row')) {
+            const isPreppedSec = secName.toLowerCase().includes('prepped');
+            rightExtraHeader += `<tr class="section-row ${isPreppedSec ? 'section-prepped' : ''}"><td colspan="7">${secName} (cont.)</td></tr>`;
+        }
+        if (catName && !firstRight.classList.contains('section-row') && !firstRight.classList.contains('cat-row')) {
+            rightExtraHeader += `<tr class="cat-row"><td colspan="7">${catName} (cont.)</td></tr>`;
+        }
+        if (subName && !firstRight.classList.contains('section-row') && !firstRight.classList.contains('cat-row') && !firstRight.classList.contains('subtype-row')) {
+            const isPreppedSub = subName.toLowerCase().includes('prepped');
+            rightExtraHeader += `<tr class="subtype-row ${isPreppedSub ? 'subtype-prepped' : ''}"><td colspan="7">&rsaquo; ${subName} (cont.)</td></tr>`;
+        }
+    }
+
+    const leftBody = leftRows.map(r => r.outerHTML).join('');
+    const rightBody = rightExtraHeader + rightRows.map(r => r.outerHTML).join('');
+
+    return `
+        <div class="two-col-grid">
+            <table class="sheet-table">${theadHtml}<tbody>${leftBody}</tbody></table>
+            <table class="sheet-table">${theadHtml}<tbody>${rightBody}</tbody></table>
+        </div>
+    `;
+}
+
 function applyPrintLayout() {
     const paperKey = document.getElementById('paperSizeSelect').value;
     const orientKey = document.getElementById('orientationSelect').value;
     const densityKey = document.getElementById('densitySelect').value;
+    const groupSel = document.getElementById('groupingSelect');
+    const groupKey = groupSel ? groupSel.value : 'section';
+    const preppedBreakChk = document.getElementById('preppedNewPageToggle');
+    const preppedBreakWrap = document.getElementById('preppedPageBreakWrap');
+
+    if (preppedBreakWrap) {
+        preppedBreakWrap.style.display = (groupKey === 'section') ? 'inline-flex' : 'none';
+    }
+    const splitPreppedPage = (groupKey === 'section' && preppedBreakChk && preppedBreakChk.checked);
 
     const dims = PAPER_DIMENSIONS[paperKey][orientKey];
 
@@ -461,41 +707,39 @@ function applyPrintLayout() {
     });
 
     document.querySelectorAll('.sheet-table-host').forEach(host => {
-        const srcTable = host.querySelector('.source-inventory-table');
+        const allSources = host.querySelectorAll('.source-inventory-table');
+        const activeSource = host.querySelector('.source-mode-' + groupKey) || allSources[0];
         const mount = host.querySelector('.rendered-table-mount');
-        if (!srcTable || !mount) return;
+        if (!activeSource || !mount) return;
+
+        allSources.forEach(tbl => { tbl.style.display = 'none'; });
+
+        const theadHtml = activeSource.querySelector('thead').outerHTML;
+        const allRows = Array.from(activeSource.querySelectorAll('tbody tr'));
+
+        if (splitPreppedPage) {
+            const preppedStartIdx = allRows.findIndex(r => r.classList.contains('section-prepped'));
+            if (preppedStartIdx > 0) {
+                const rawRows = allRows.slice(0, preppedStartIdx);
+                const preppedRows = allRows.slice(preppedStartIdx);
+
+                mount.innerHTML =
+                    buildRenderedTableHtml(theadHtml, rawRows, orientKey) +
+                    `<div class="prepped-page-break">
+                        <div class="prepped-break-label">&mdash; Page Break: Prepped Ingredients Start on New Page &mdash;</div>
+                        ${buildRenderedTableHtml(theadHtml, preppedRows, orientKey)}
+                    </div>`;
+                return;
+            }
+        }
 
         if (orientKey === 'portrait') {
-            srcTable.style.display = 'table';
+            activeSource.style.display = 'table';
             mount.innerHTML = '';
             return;
         }
 
-        srcTable.style.display = 'none';
-        const theadHtml = srcTable.querySelector('thead').outerHTML;
-        const allRows = Array.from(srcTable.querySelectorAll('tbody tr'));
-        const splitIdx = Math.ceil(allRows.length / 2);
-
-        const leftRows = allRows.slice(0, splitIdx);
-        const rightRows = allRows.slice(splitIdx);
-
-        let rightExtraHeader = '';
-        if (rightRows.length > 0 && !rightRows[0].classList.contains('cat-row')) {
-            const catName = rightRows[0].getAttribute('data-cat') || '';
-            if (catName) {
-                rightExtraHeader = `<tr class="cat-row"><td colspan="7">${catName} (cont.)</td></tr>`;
-            }
-        }
-
-        const leftBody = leftRows.map(r => r.outerHTML).join('');
-        const rightBody = rightExtraHeader + rightRows.map(r => r.outerHTML).join('');
-
-        mount.innerHTML = `
-            <div class="two-col-grid">
-                <table class="sheet-table">${theadHtml}<tbody>${leftBody}</tbody></table>
-                <table class="sheet-table">${theadHtml}<tbody>${rightBody}</tbody></table>
-            </div>
-        `;
+        mount.innerHTML = buildRenderedTableHtml(theadHtml, allRows, orientKey);
     });
 }
 

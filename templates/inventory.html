@@ -721,19 +721,21 @@
                 <div class="modal-custom-header d-flex justify-content-between align-items-center">
                     <div>
                         <h5 class="fw-bold m-0 text-info">Assign Inventory Stations (Bar / Kitchen / Outside Stock)</h5>
-                        <small class="text-high-contrast-muted">Tick where each item is counted. Items can belong to multiple stations.</small>
+                        <small class="text-high-contrast-muted">Tick where each item is counted. Click any "All" button again to uncheck, or click Undo to revert.</small>
                     </div>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-3">
                     <div class="row g-2 mb-3 align-items-center">
-                        <div class="col-md-5">
+                        <div class="col-md-4">
                             <input type="text" id="stationModalSearch" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Search ingredient or category..." oninput="filterStationAssignRows()">
                         </div>
-                        <div class="col-md-7 text-end">
-                            <button type="button" class="btn btn-xs btn-outline-info py-1 px-2 me-1" style="font-size:11px;" onclick="toggleAllStationChecks('bar', true)">All Bar</button>
-                            <button type="button" class="btn btn-xs btn-outline-warning py-1 px-2 me-1" style="font-size:11px;" onclick="toggleAllStationChecks('kitchen', true)">All Kitchen</button>
-                            <button type="button" class="btn btn-xs btn-outline-light py-1 px-2" style="font-size:11px;" onclick="toggleAllStationChecks('outside', true)">All Outside</button>
+                        <div class="col-md-8 text-end d-flex justify-content-end flex-wrap gap-1">
+                            <button type="button" class="btn btn-xs btn-outline-info py-1 px-2" style="font-size:11px;" onclick="toggleAllStationChecks('bar')">All Bar</button>
+                            <button type="button" class="btn btn-xs btn-outline-warning py-1 px-2" style="font-size:11px;" onclick="toggleAllStationChecks('kitchen')">All Kitchen</button>
+                            <button type="button" class="btn btn-xs btn-outline-light py-1 px-2" style="font-size:11px;" onclick="toggleAllStationChecks('outside')">All Outside</button>
+                            <button type="button" class="btn btn-xs btn-outline-danger py-1 px-2" style="font-size:11px;" onclick="clearAllStationChecks()">Clear All</button>
+                            <button type="button" id="stationUndoBtn" class="btn btn-xs btn-secondary py-1 px-2" style="font-size:11px;" onclick="undoStationChecks()" disabled>Undo</button>
                         </div>
                     </div>
                     <div style="max-height: 55vh; overflow-y: auto;">
@@ -1247,8 +1249,29 @@ function toggleWasteUIViews() {
 }
 
 // ==========================================
-// 4. STATION LOCATION FILTER & BULK TOGGLE
+// 4. STATION LOCATION FILTER, SMART TOGGLE & UNDO
 // ==========================================
+let stationUndoStack = [];
+
+function snapshotStationChecks() {
+    const checkboxes = Array.from(document.querySelectorAll('#stationAssignModal input[type="checkbox"]'));
+    stationUndoStack.push(checkboxes.map(chk => chk.checked));
+    if (stationUndoStack.length > 20) stationUndoStack.shift();
+    const undoBtn = document.getElementById('stationUndoBtn');
+    if (undoBtn) undoBtn.disabled = false;
+}
+
+function undoStationChecks() {
+    if (stationUndoStack.length === 0) return;
+    const prevState = stationUndoStack.pop();
+    const checkboxes = Array.from(document.querySelectorAll('#stationAssignModal input[type="checkbox"]'));
+    checkboxes.forEach((chk, idx) => {
+        if (idx < prevState.length) chk.checked = prevState[idx];
+    });
+    const undoBtn = document.getElementById('stationUndoBtn');
+    if (undoBtn) undoBtn.disabled = (stationUndoStack.length === 0);
+}
+
 function filterStationAssignRows() {
     const q = (document.getElementById('stationModalSearch').value || '').toLowerCase().trim();
     document.querySelectorAll('.station-assign-row').forEach(tr => {
@@ -1257,10 +1280,23 @@ function filterStationAssignRows() {
     });
 }
 
-function toggleAllStationChecks(station, checked) {
-    document.querySelectorAll(`.station-assign-row:not([style*="display: none"]) .station-chk-${station}`).forEach(chk => {
-        chk.checked = checked;
-    });
+function toggleAllStationChecks(station) {
+    const visibleChecks = Array.from(
+        document.querySelectorAll(`.station-assign-row:not([style*="display: none"]) .station-chk-${station}`)
+    );
+    if (visibleChecks.length === 0) return;
+    snapshotStationChecks();
+    const allAlreadyChecked = visibleChecks.every(chk => chk.checked);
+    visibleChecks.forEach(chk => { chk.checked = !allAlreadyChecked; });
+}
+
+function clearAllStationChecks() {
+    const visibleChecks = Array.from(
+        document.querySelectorAll('.station-assign-row:not([style*="display: none"]) input[type="checkbox"]')
+    );
+    if (visibleChecks.length === 0) return;
+    snapshotStationChecks();
+    visibleChecks.forEach(chk => { chk.checked = false; });
 }
 </script>
 

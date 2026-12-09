@@ -1,4 +1,4 @@
-# routes/inventory.py - Stock Inventory Module with RBAC, Dynamic Packaging, Dual-Input Yield Prep & Printable Station/Wastage Forms
+# routes/inventory.py - Stock Inventory Module with RBAC, Dynamic Packaging, Dual-Input Yield Prep & Dual-Layout Printable Station/Wastage Forms
 from flask import Blueprint, request, redirect, session, render_template
 from modules.database import InventoryDB
 from routes.settings import get_store_settings
@@ -679,7 +679,7 @@ def web_inventory_tab(username):
 
 @inventory_bp.route('/portal/<username>/inventory/print-forms', methods=['GET', 'POST'])
 def print_inventory_forms(username):
-    """Generates printable clipboard-ready Inventory Count Sheets (Bar / Kitchen / Outside Stock) and Daily Wastage Log."""
+    """Generates printable clipboard-ready Inventory Count Sheets (with Raw/Prepped dual-layout data) and Daily Wastage Log."""
     username = username.lower().strip()
     if session.get('logged_in_user') != username and not session.get('is_admin'):
         return redirect('/login')
@@ -711,29 +711,62 @@ def print_inventory_forms(username):
     if form_type in ['inventory_sheet', 'both']:
         for st_key in target_stations:
             grouped_items = {}
+            raw_grouped = {}
+            prepped_grouped = {}
+            category_split = {}
+
             if ingredients_df is not None and not ingredients_df.empty:
-                df_sorted = ingredients_df.sort_values(by=['Category', 'Ingredient_Name'], na_position='last')
+                df_active = ingredients_df.copy()
+                if 'Active' in df_active.columns:
+                    df_active = df_active[df_active['Active'].astype(str).str.strip().str.upper() != 'NO']
+                df_sorted = df_active.sort_values(by=['Category', 'Ingredient_Name'], na_position='last')
+
                 for _, row in df_sorted.iterrows():
                     iid = str(row['Ingredient_ID'])
                     assigned = station_map.get(iid, [])
                     if st_key not in assigned:
                         continue
+
                     cat = str(row.get('Category', 'General') or 'General').strip()
                     if cat.lower() == 'nan' or not cat:
                         cat = 'General'
+
+                    ing_type = str(row.get('Ingredient_Type', 'RAW') or 'RAW').strip().upper()
+                    is_prepped = (ing_type == 'PREPPED')
+
                     curr_stock = pd.to_numeric(row.get('Current_Stock', 0.0), errors='coerce')
                     curr_stock = 0.0 if pd.isna(curr_stock) else float(curr_stock)
-                    grouped_items.setdefault(cat, []).append({
+
+                    item_payload = {
                         'id': iid,
                         'name': str(row['Ingredient_Name']),
                         'unit': str(row.get('Unit', 'pcs') or 'pcs').strip(),
+                        'type': 'PREPPED' if is_prepped else 'RAW',
                         'beg_stock': f"{curr_stock:g}" if prefill_beg else ''
-                    })
+                    }
+
+                    grouped_items.setdefault(cat, []).append(item_payload)
+
+                    if is_prepped:
+                        prepped_grouped.setdefault(cat, []).append(item_payload)
+                    else:
+                        raw_grouped.setdefault(cat, []).append(item_payload)
+
+                    cat_bucket = category_split.setdefault(cat, {'raw': [], 'prepped': []})
+                    if is_prepped:
+                        cat_bucket['prepped'].append(item_payload)
+                    else:
+                        cat_bucket['raw'].append(item_payload)
 
             sheets.append({
                 'station_key': st_key,
                 'title': station_titles.get(st_key, 'INVENTORY COUNT SHEET'),
                 'grouped_items': grouped_items,
+                'raw_grouped': raw_grouped,
+                'prepped_grouped': prepped_grouped,
+                'category_split': category_split,
+                'has_raw': len(raw_grouped) > 0,
+                'has_prepped': len(prepped_grouped) > 0,
                 'has_items': len(grouped_items) > 0
             })
 
