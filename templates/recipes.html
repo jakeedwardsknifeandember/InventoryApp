@@ -101,6 +101,17 @@
         border-radius: 8px;
         padding: 10px 14px;
     }
+    .row-action-btns {
+        display: inline-flex;
+        gap: 3px;
+        align-items: center;
+        justify-content: flex-end;
+    }
+    .row-action-btns .btn {
+        padding: 3px 6px;
+        font-size: 11px;
+        line-height: 1.2;
+    }
 </style>
 
 <!-- STANDARD PREP / CUT NOTES AUTOCOMPLETE -->
@@ -711,7 +722,7 @@
 
                     <!-- SECTION 1: RECIPE INGREDIENTS -->
                     <div class="section-divider-header d-flex justify-content-between align-items-center">
-                        <span class="text-info fw-bold font-monospace" style="font-size: 12px;">1. RECIPE INGREDIENTS (TYPE TO SEARCH + OPTIONAL PREP/CUT NOTE)</span>
+                        <span class="text-info fw-bold font-monospace" style="font-size: 12px;">1. RECIPE INGREDIENTS (USE ▲/▼ TO SET PRINT BUILD ORDER)</span>
                         <button type="button" class="btn btn-xs btn-info fw-bold py-0 px-2" style="font-size: 11.5px;" onclick="appendSearchableRow('ingRows-create', false)">+ Add Ingredient</button>
                     </div>
                     <div id="ingRows-create" class="mb-3"></div>
@@ -864,7 +875,7 @@
 
                     <!-- SECTION 1: RECIPE INGREDIENTS -->
                     <div class="section-divider-header d-flex justify-content-between align-items-center">
-                        <span class="text-info fw-bold font-monospace" style="font-size: 12px;">1. RECIPE INGREDIENTS (TYPE TO SEARCH + OPTIONAL PREP/CUT NOTE)</span>
+                        <span class="text-info fw-bold font-monospace" style="font-size: 12px;">1. RECIPE INGREDIENTS (USE ▲/▼ TO SET PRINT BUILD ORDER)</span>
                         <button type="button" class="btn btn-xs btn-info fw-bold py-0 px-2" style="font-size: 11.5px;" onclick="appendSearchableRow('ingRows-{{ r['Product_ID'] }}', false)">+ Add Ingredient</button>
                     </div>
                     <div id="ingRows-{{ r['Product_ID'] }}" class="mb-3">
@@ -877,8 +888,8 @@
                                     <div class="searchable-combo-menu"></div>
                                 </div>
                             </div>
-                            <div class="col-3">
-                                <input type="text" name="prep_note[]" class="form-control" list="standardPrepNotesList" value="{{ item.get('Prep_Notes', '') }}" placeholder="Prep/Cut (e.g. Diced)" autocomplete="off">
+                            <div class="col-2">
+                                <input type="text" name="prep_note[]" class="form-control" list="standardPrepNotesList" value="{{ item.get('Prep_Notes', '') }}" placeholder="Prep/Cut" autocomplete="off">
                             </div>
                             <div class="col-2">
                                 <input type="number" step="any" name="quantity[]" class="form-control bg-light border-0 text-dark fw-bold font-monospace qty-input-node" value="{{ item['Qty'] }}" oninput="recalcModalLiveCost('{{ r['Product_ID'] }}')" required>
@@ -888,8 +899,12 @@
                                     <option value="{{ item['Unit'] }}" selected>{{ item['Unit'] }}</option>
                                 </select>
                             </div>
-                            <div class="col-1 text-center">
-                                <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="removeFormulaRow(this, '{{ r['Product_ID'] }}')">X</button>
+                            <div class="col-2 text-end">
+                                <div class="row-action-btns">
+                                    <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Up" onclick="moveFormulaRow(this, -1)">▲</button>
+                                    <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Down" onclick="moveFormulaRow(this, 1)">▼</button>
+                                    <button type="button" class="btn btn-danger fw-bold" title="Remove" onclick="removeFormulaRow(this, '{{ r['Product_ID'] }}')">X</button>
+                                </div>
                             </div>
                         </div>
                         {% endfor %}
@@ -912,7 +927,7 @@
                                     <div class="searchable-combo-menu"></div>
                                 </div>
                             </div>
-                            <div class="col-3">
+                            <div class="col-2">
                                 <input type="number" step="any" name="quantity[]" class="form-control bg-light border-0 text-dark fw-bold font-monospace qty-input-node" value="{{ item['Qty'] }}" oninput="recalcModalLiveCost('{{ r['Product_ID'] }}')" required>
                             </div>
                             <div class="col-3">
@@ -920,8 +935,12 @@
                                     <option value="{{ item['Unit'] }}" selected>{{ item['Unit'] }}</option>
                                 </select>
                             </div>
-                            <div class="col-1 text-center">
-                                <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="removeFormulaRow(this, '{{ r['Product_ID'] }}')">X</button>
+                            <div class="col-2 text-end">
+                                <div class="row-action-btns">
+                                    <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Up" onclick="moveFormulaRow(this, -1)">▲</button>
+                                    <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Down" onclick="moveFormulaRow(this, 1)">▼</button>
+                                    <button type="button" class="btn btn-danger fw-bold" title="Remove" onclick="removeFormulaRow(this, '{{ r['Product_ID'] }}')">X</button>
+                                </div>
                             </div>
                         </div>
                         {% endfor %}
@@ -983,7 +1002,7 @@
                             <div class="col-md-6">
                                 <textarea name="step_text[]" rows="2" class="form-control" placeholder="Instruction for this step...">{{ st['text'] }}</textarea>
                             </div>
-                            <div class="col-md-5">
+                            <div class="col-md-4">
                                 <input type="hidden" name="step_existing_img[]" value="{{ st['image'] }}">
                                 <input type="file" name="step_image[]" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.webp">
                                 {% if st['image'] %}
@@ -993,8 +1012,12 @@
                                 </div>
                                 {% endif %}
                             </div>
-                            <div class="col-md-1 text-center">
-                                <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="this.closest('.prep-step-row-block').remove()">X</button>
+                            <div class="col-md-2 text-end">
+                                <div class="row-action-btns">
+                                    <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Up" onclick="moveFormulaRow(this, -1)">▲</button>
+                                    <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Down" onclick="moveFormulaRow(this, 1)">▼</button>
+                                    <button type="button" class="btn btn-danger fw-bold" title="Remove" onclick="this.closest('.prep-step-row-block').remove()">X</button>
+                                </div>
                             </div>
                         </div>
                         {% endfor %}
@@ -1044,6 +1067,16 @@ function getModalKeyFromEl(el) {
     return modal ? modal.getAttribute('data-modal-key') : 'create';
 }
 
+function moveFormulaRow(btn, direction) {
+    const row = btn.closest('.tracking-ingredient-row-block, .prep-step-row-block');
+    if (!row || !row.parentElement) return;
+    if (direction === -1 && row.previousElementSibling) {
+        row.parentElement.insertBefore(row, row.previousElementSibling);
+    } else if (direction === 1 && row.nextElementSibling) {
+        row.parentElement.insertBefore(row.nextElementSibling, row);
+    }
+}
+
 function populateUnitDropdown(unitSelect, nativeUnit, preferredUnit) {
     const nat = (nativeUnit || 'pcs').trim().toLowerCase();
     const pref = (preferredUnit || '').trim().toLowerCase();
@@ -1084,7 +1117,7 @@ function appendSearchableRow(containerId, isPackaging, prefill = null) {
                         <div class="searchable-combo-menu"></div>
                     </div>
                 </div>
-                <div class="col-3">
+                <div class="col-2">
                     <input type="number" step="any" name="quantity[]" class="form-control bg-light border-0 text-dark fw-bold font-monospace qty-input-node" value="${defaultQty}" placeholder="0.00" oninput="recalcModalLiveCost('${modalKey}')" required>
                 </div>
                 <div class="col-3">
@@ -1092,8 +1125,12 @@ function appendSearchableRow(containerId, isPackaging, prefill = null) {
                         <option value="${preUnit}" selected>${preUnit || 'Unit...'}</option>
                     </select>
                 </div>
-                <div class="col-1 text-center">
-                    <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="removeFormulaRow(this, '${modalKey}')">X</button>
+                <div class="col-2 text-end">
+                    <div class="row-action-btns">
+                        <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Up" onclick="moveFormulaRow(this, -1)">▲</button>
+                        <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Down" onclick="moveFormulaRow(this, 1)">▼</button>
+                        <button type="button" class="btn btn-danger fw-bold" title="Remove" onclick="removeFormulaRow(this, '${modalKey}')">X</button>
+                    </div>
                 </div>
             </div>
         `;
@@ -1107,8 +1144,8 @@ function appendSearchableRow(containerId, isPackaging, prefill = null) {
                         <div class="searchable-combo-menu"></div>
                     </div>
                 </div>
-                <div class="col-3">
-                    <input type="text" name="prep_note[]" class="form-control" list="standardPrepNotesList" value="${preNote}" placeholder="Prep/Cut (e.g. Diced)" autocomplete="off">
+                <div class="col-2">
+                    <input type="text" name="prep_note[]" class="form-control" list="standardPrepNotesList" value="${preNote}" placeholder="Prep/Cut" autocomplete="off">
                 </div>
                 <div class="col-2">
                     <input type="number" step="any" name="quantity[]" class="form-control bg-light border-0 text-dark fw-bold font-monospace qty-input-node" value="${defaultQty}" placeholder="0.00" oninput="recalcModalLiveCost('${modalKey}')" required>
@@ -1118,8 +1155,12 @@ function appendSearchableRow(containerId, isPackaging, prefill = null) {
                         <option value="${preUnit}" selected>${preUnit || 'Unit...'}</option>
                     </select>
                 </div>
-                <div class="col-1 text-center">
-                    <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="removeFormulaRow(this, '${modalKey}')">X</button>
+                <div class="col-2 text-end">
+                    <div class="row-action-btns">
+                        <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Up" onclick="moveFormulaRow(this, -1)">▲</button>
+                        <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Down" onclick="moveFormulaRow(this, 1)">▼</button>
+                        <button type="button" class="btn btn-danger fw-bold" title="Remove" onclick="removeFormulaRow(this, '${modalKey}')">X</button>
+                    </div>
                 </div>
             </div>
         `;
@@ -1209,13 +1250,17 @@ function appendPrepStepRow(containerId, prefillText = '', prefillImg = '') {
             <div class="col-md-6">
                 <textarea name="step_text[]" rows="2" class="form-control" placeholder="Instruction for this step...">${escapeHtmlAttr(prefillText)}</textarea>
             </div>
-            <div class="col-md-5">
+            <div class="col-md-4">
                 <input type="hidden" name="step_existing_img[]" value="${safeImg}">
                 <input type="file" name="step_image[]" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.webp">
                 ${imgPreviewHtml}
             </div>
-            <div class="col-md-1 text-center">
-                <button type="button" class="btn btn-sm btn-danger fw-bold" onclick="this.closest('.prep-step-row-block').remove()">X</button>
+            <div class="col-md-2 text-end">
+                <div class="row-action-btns">
+                    <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Up" onclick="moveFormulaRow(this, -1)">▲</button>
+                    <button type="button" class="btn btn-outline-secondary fw-bold" title="Move Down" onclick="moveFormulaRow(this, 1)">▼</button>
+                    <button type="button" class="btn btn-danger fw-bold" title="Remove" onclick="this.closest('.prep-step-row-block').remove()">X</button>
+                </div>
             </div>
         </div>
     `);
