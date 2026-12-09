@@ -66,6 +66,7 @@
         }
         .btn-print { background: #2563eb; color: #fff; }
         .btn-toggle { background: #3f3f46; color: #fff; }
+        .btn-split { background: #0f766e; color: #fff; }
         .btn-close { background: #dc2626; color: #fff; }
 
         /* ==========================================
@@ -108,6 +109,7 @@
         }
         .blueprint-details-col { flex: 1; padding-top: 4px; }
         .bp-section-heading { font-size: 15px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 10px; }
+        .bp-variant-proc-block { margin-bottom: 12px; }
         .bp-table { width: 100%; border-collapse: collapse; margin-bottom: 22px; }
         .bp-table th, .bp-table td { border: 1.5px solid #111827; padding: 7px 11px; font-size: 13.5px; }
         .bp-table th { background: #1f2937; color: #fff; text-transform: uppercase; font-size: 11.5px; }
@@ -254,6 +256,9 @@
             letter-spacing: 0.6px;
             margin-bottom: 3px;
             color: #1f2937;
+        }
+        .bar-bp-variant-proc-block {
+            margin-bottom: 6px;
         }
         .bar-bp-proc-list {
             padding-left: 15px;
@@ -556,7 +561,7 @@
         <strong>{{ brand_name }}</strong> &mdash;
         {% if recipe_type == 'bar' %}
             <span id="barModeTitle">
-                {% if template_mode == 'blueprint' %}Bar Visual Blueprint (1 Page / Item){% else %}Bar Visual Blueprint (4 Per Page){% endif %}
+                {% if template_mode == 'blueprint' %}Bar Visual Blueprint (1 Page / Item — Grouped){% else %}Bar Visual Blueprint (4 Per Page — Grouped){% endif %}
             </span>
         {% elif recipe_type == 'kitchen' %}Kitchen Plating Guide{% else %}Kitchen Prep Sheet{% endif %}
     </div>
@@ -571,6 +576,7 @@
             <input type="checkbox" id="toggleBarPhotosChk" checked onchange="toggleBarPhotos()">
             Show Photos
         </label>
+        <button class="btn-split" id="variantModeBtn" onclick="toggleVariantMode()">Split Variants</button>
         <button class="btn-toggle" onclick="togglePrintMode()">Switch 1-Page / 4-Up</button>
         {% endif %}
         <button class="btn-print" onclick="window.print()">Print / Save as PDF</button>
@@ -586,9 +592,79 @@
 {% else %}
 
     {% if recipe_type == 'bar' %}
-    <!-- BAR VIEW 1: FULL 1-PAGE VISUAL BLUEPRINT -->
-    <div id="blueprintContainer" style="display: {% if template_mode == 'blueprint' %}block{% else %}none{% endif %};">
+    <!-- ==========================================
+         BAR VIEW 1A: 1-PAGE BLUEPRINT (GROUPED VARIANTS)
+         ========================================== -->
+    <div id="blueprintGrouped" style="display: {% if template_mode == 'blueprint' %}block{% else %}none{% endif %};">
         {% for grp in grouped_export %}
+        <div class="blueprint-page">
+            <div class="blueprint-watermark">{{ brand_name }}</div>
+            <div class="blueprint-header">
+                <h1 class="blueprint-title">{{ grp['parent_name'] }}</h1>
+                {% if grp['description'] %}
+                <div class="blueprint-desc">{{ grp['description'] }}</div>
+                {% endif %}
+            </div>
+            <div class="blueprint-body">
+                <div class="blueprint-photo-col bar-photo-toggle-target">
+                    {% if grp['image_path'] %}
+                    <img src="{{ grp['image_path'] }}" alt="{{ grp['parent_name'] }}">
+                    {% else %}
+                    <div class="blueprint-photo-placeholder">No Product Photo Uploaded</div>
+                    {% endif %}
+                </div>
+                <div class="blueprint-details-col">
+                    <div class="bp-section-heading">Ingredients:</div>
+                    <table class="bp-table">
+                        <thead>
+                            <tr>
+                                <th style="text-align: left;">Ingredient</th>
+                                {% for v_name in grp['variants'] %}
+                                <th>{{ v_name }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in grp['rows'] %}
+                            <tr>
+                                <td>{{ row['ingredient'] }}</td>
+                                {% for val in row['values'] %}
+                                <td>{{ val }}</td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if grp['variant_procedures'] %}
+                        {% for vp in grp['variant_procedures'] %}
+                        <div class="bp-variant-proc-block">
+                            <div class="bp-section-heading">Procedures ({{ vp['label'] }}):</div>
+                            <ol class="bp-procedures-list">
+                                {% for step in vp['steps'] %}
+                                <li>{{ step }}</li>
+                                {% endfor %}
+                            </ol>
+                        </div>
+                        {% endfor %}
+                    {% elif grp['procedures'] %}
+                    <div class="bp-section-heading">Procedures:</div>
+                    <ol class="bp-procedures-list">
+                        {% for step in grp['procedures'] %}
+                        <li>{{ step }}</li>
+                        {% endfor %}
+                    </ol>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- ==========================================
+         BAR VIEW 1B: 1-PAGE BLUEPRINT (SPLIT VARIANTS)
+         ========================================== -->
+    <div id="blueprintSplit" style="display: none;">
+        {% for grp in split_export %}
         <div class="blueprint-page">
             <div class="blueprint-watermark">{{ brand_name }}</div>
             <div class="blueprint-header">
@@ -641,9 +717,83 @@
         {% endfor %}
     </div>
 
-    <!-- BAR VIEW 2: 4-UP VISUAL BLUEPRINT GRID (4 PER LANDSCAPE PAGE) -->
-    <div id="quadrantContainer" style="display: {% if template_mode != 'blueprint' %}block{% else %}none{% endif %};">
+    <!-- ==========================================
+         BAR VIEW 2A: 4-UP GRID (GROUPED VARIANTS)
+         ========================================== -->
+    <div id="quadrantGrouped" style="display: {% if template_mode != 'blueprint' %}block{% else %}none{% endif %};">
         {% for page_cards in cheatsheet_pages %}
+        <div class="bar-grid-sheet">
+            {% for grp in page_cards %}
+            <div class="bar-bp-card">
+                <div class="bar-bp-watermark">{{ brand_name }}</div>
+                <div class="bar-bp-header">
+                    <div class="bar-bp-brand">{{ brand_name }}</div>
+                    <div class="bar-bp-title">{{ grp['parent_name'] }}</div>
+                    {% if grp['description'] %}
+                    <div class="bar-bp-desc">{{ grp['description'] }}</div>
+                    {% endif %}
+                </div>
+                <div class="bar-bp-body">
+                    <div class="bar-bp-photo-col bar-photo-toggle-target">
+                        {% if grp['image_path'] %}
+                        <img src="{{ grp['image_path'] }}" alt="{{ grp['parent_name'] }}">
+                        {% else %}
+                        <div class="bar-bp-photo-placeholder">No Product Photo Uploaded</div>
+                        {% endif %}
+                    </div>
+                    <div class="bar-bp-details-col">
+                        <table class="bar-bp-table">
+                            <thead>
+                                <tr>
+                                    <th style="text-align: left;">Ingredients</th>
+                                    {% for v_name in grp['variants'] %}
+                                    <th>{{ v_name }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in grp['rows'] %}
+                                <tr>
+                                    <td>{{ row['ingredient'] }}</td>
+                                    {% for val in row['values'] %}
+                                    <td>{{ val }}</td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% if grp['variant_procedures'] %}
+                            {% for vp in grp['variant_procedures'] %}
+                            <div class="bar-bp-variant-proc-block">
+                                <div class="bar-bp-proc-heading">Procedures ({{ vp['label'] }}):</div>
+                                <ol class="bar-bp-proc-list">
+                                    {% for step in vp['steps'] %}
+                                    <li>{{ step }}</li>
+                                    {% endfor %}
+                                </ol>
+                            </div>
+                            {% endfor %}
+                        {% elif grp['procedures'] %}
+                        <div class="bar-bp-proc-heading">Procedures:</div>
+                        <ol class="bar-bp-proc-list">
+                            {% for step in grp['procedures'] %}
+                            <li>{{ step }}</li>
+                            {% endfor %}
+                        </ol>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- ==========================================
+         BAR VIEW 2B: 4-UP GRID (SPLIT VARIANTS)
+         ========================================== -->
+    <div id="quadrantSplit" style="display: none;">
+        {% for page_cards in split_cheatsheet_pages %}
         <div class="bar-grid-sheet">
             {% for grp in page_cards %}
             <div class="bar-bp-card">
@@ -838,6 +988,39 @@
 {% endif %}
 
 <script>
+let barLayoutMode = "{{ 'blueprint' if template_mode == 'blueprint' else 'quadrant' }}";
+let barSplitVariants = false;
+
+function renderBarView() {
+    const bpGrp = document.getElementById('blueprintGrouped');
+    const bpSpl = document.getElementById('blueprintSplit');
+    const qdGrp = document.getElementById('quadrantGrouped');
+    const qdSpl = document.getElementById('quadrantSplit');
+    const titleEl = document.getElementById('barModeTitle');
+    const splitBtn = document.getElementById('variantModeBtn');
+    if (!bpGrp || !bpSpl || !qdGrp || !qdSpl) return;
+
+    bpGrp.style.display = (barLayoutMode === 'blueprint' && !barSplitVariants) ? 'block' : 'none';
+    bpSpl.style.display = (barLayoutMode === 'blueprint' && barSplitVariants) ? 'block' : 'none';
+    qdGrp.style.display = (barLayoutMode === 'quadrant' && !barSplitVariants) ? 'block' : 'none';
+    qdSpl.style.display = (barLayoutMode === 'quadrant' && barSplitVariants) ? 'block' : 'none';
+
+    const layoutLabel = (barLayoutMode === 'blueprint') ? '1 Page / Item' : '4 Per Page';
+    const variantLabel = barSplitVariants ? 'Split Variants' : 'Grouped';
+    if (titleEl) titleEl.textContent = `Bar Visual Blueprint (${layoutLabel} — ${variantLabel})`;
+    if (splitBtn) splitBtn.textContent = barSplitVariants ? 'Group Variants' : 'Split Variants';
+}
+
+function togglePrintMode() {
+    barLayoutMode = (barLayoutMode === 'blueprint') ? 'quadrant' : 'blueprint';
+    renderBarView();
+}
+
+function toggleVariantMode() {
+    barSplitVariants = !barSplitVariants;
+    renderBarView();
+}
+
 function applyPrintDensity() {
     const sel = document.getElementById('densitySelect');
     if (!sel) return;
@@ -849,22 +1032,6 @@ function applyPrintDensity() {
     }
 }
 
-function togglePrintMode() {
-    const bp = document.getElementById('blueprintContainer');
-    const quad = document.getElementById('quadrantContainer');
-    const titleEl = document.getElementById('barModeTitle');
-    if (!bp || !quad) return;
-    if (bp.style.display === 'none') {
-        bp.style.display = 'block';
-        quad.style.display = 'none';
-        if (titleEl) titleEl.textContent = 'Bar Visual Blueprint (1 Page / Item)';
-    } else {
-        bp.style.display = 'none';
-        quad.style.display = 'block';
-        if (titleEl) titleEl.textContent = 'Bar Visual Blueprint (4 Per Page)';
-    }
-}
-
 function toggleBarPhotos() {
     const show = document.getElementById('toggleBarPhotosChk').checked;
     document.querySelectorAll('.bar-photo-toggle-target').forEach(el => {
@@ -872,7 +1039,10 @@ function toggleBarPhotos() {
     });
 }
 
-document.addEventListener('DOMContentLoaded', applyPrintDensity);
+document.addEventListener('DOMContentLoaded', function() {
+    applyPrintDensity();
+    renderBarView();
+});
 </script>
 
 </body>

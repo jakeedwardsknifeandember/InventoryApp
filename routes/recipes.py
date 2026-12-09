@@ -1,4 +1,4 @@
-# routes/recipes.py - 3-Tab Recipes Studio with Atomic SQLite Transactions, Prep_Notes Support, Full Prep Deletion, Copy Formula & Steps, Searchable Comboboxes, Packaging Split & NaN-Safe Math
+# routes/recipes.py - 3-Tab Recipes Studio with Atomic SQLite Transactions, Prep_Notes Support, Full Prep Deletion, Copy Formula & Steps, Searchable Comboboxes, Packaging Split, Smart Variant Procedures & NaN-Safe Math
 from flask import Blueprint, request, redirect, session, render_template, flash
 from werkzeug.utils import secure_filename
 from modules.database import InventoryDB
@@ -749,7 +749,6 @@ def web_recipes_tab(username):
             recipe_data.append(recipe_obj)
             grouped_recipes[ing_row['Ingredient_Name']] = [recipe_obj]
 
-    # Build copy payload including ingredients AND procedures/steps/metadata
     recipes_copy_map = {}
     for r in recipe_data:
         has_steps = bool(r.get('Procedures') or r.get('Steps'))
@@ -797,7 +796,7 @@ def web_recipes_tab(username):
 
 @recipes_bp.route('/portal/<username>/recipes/export-guide', methods=['GET', 'POST'])
 def export_recipe_guide(username):
-    """Generates Bar (Blueprint / 4-Quadrant Cheat Sheet), Kitchen Plating Guide, or Kitchen Prep Sheet with Prep_Notes."""
+    """Generates Bar (Blueprint / 4-Quadrant Cheat Sheet with Smart Variant Procedures & Split Toggle), Kitchen Plating Guide, or Kitchen Prep Sheet."""
     username = username.lower().strip()
     if session.get('logged_in_user') != username and not session.get('is_admin'):
         return redirect('/login')
@@ -863,9 +862,18 @@ def export_recipe_guide(username):
             if 'Active' in products_df.columns:
                 products_df = products_df[products_df['Active'].astype(str).str.upper() == 'YES']
 
+            # For single Bar print, auto-include sibling variants sharing the same Parent_Item
+            target_parent_lower = None
+            if recipe_type == 'bar' and scope == 'single' and target_id:
+                match_rows = products_df[products_df['Product_ID'].astype(str) == target_id]
+                if not match_rows.empty:
+                    t_row = match_rows.iloc[0]
+                    target_parent_lower = str(t_row.get('Parent_Item') or t_row['Product_Name']).strip().lower()
+
             for _, p in products_df.iterrows():
                 p_id = str(p['Product_ID'])
                 p_cat = str(p.get('Category', 'General') or 'General').strip()
+                p_parent = str(p.get('Parent_Item') or p['Product_Name']).strip()
                 is_bar_item = (p_cat.lower() in bar_cats_lower)
 
                 if recipe_type == 'bar' and not is_bar_item:
@@ -873,8 +881,12 @@ def export_recipe_guide(username):
                 if recipe_type == 'kitchen' and is_bar_item:
                     continue
 
-                if scope == 'single' and p_id != target_id:
-                    continue
+                if scope == 'single':
+                    if recipe_type == 'bar' and target_parent_lower:
+                        if p_parent.lower() != target_parent_lower:
+                            continue
+                    elif p_id != target_id:
+                        continue
                 elif scope == 'category' and target_category != 'All' and p_cat != target_category:
                     continue
                 elif scope == 'selected' and p_id not in selected_ids:
@@ -905,7 +917,7 @@ def export_recipe_guide(username):
                 export_records.append({
                     'id': p_id,
                     'title': str(p['Product_Name']),
-                    'parent_item': str(p.get('Parent_Item') or p['Product_Name']).strip(),
+                    'parent_item': p_parent,
                     'variant_name': str(p.get('Variant_Name') or 'Regular').strip(),
                     'category': p_cat,
                     'ingredients': ing_list,
@@ -981,6 +993,7 @@ def export_recipe_guide(username):
                     'has_step_photos': has_step_photos
                 })
 
+    # 1. GROUPED BAR EXPORT (Variants combined on 1 card with Smart Variant Procedures)
     grouped_export = []
     parent_buckets = {}
     for rec in export_records:
@@ -1007,7 +1020,14 @@ def export_recipe_guide(username):
 
         best_desc = next((v['description'] for v in variants if v['description']), '')
         best_img = next((v['image_path'] for v in variants if v['image_path']), '')
-        best_procs = next((v['procedures'] for v in variants if v['procedures']), [])
+
+        variant_procs = [
+            {'label': v['variant_name'], 'steps': v['procedures']}
+            for v in variants if v['procedures']
+        ]
+        unique_proc_sets = {tuple(vp['steps']) for vp in variant_procs}
+        has_distinct_procedures = (len(unique_proc_sets) > 1)
+        shared_procs = variant_procs[0]['steps'] if (variant_procs and not has_distinct_procedures) else []
 
         grouped_export.append({
             'parent_name': parent_name,
@@ -1016,10 +1036,30 @@ def export_recipe_guide(username):
             'image_path': best_img,
             'variants': [v['variant_name'] for v in variants],
             'rows': matrix_rows,
-            'procedures': best_procs
+            'procedures': shared_procs,
+            'variant_procedures': variant_procs if has_distinct_procedures else []
+        })
+
+    # 2. SPLIT BAR EXPORT (Each variant on its own dedicated card)
+    split_export = []
+    for rec in export_records:
+        rows = []
+        for item in rec['ingredients']:
+            lbl = f"{item['name']} ({item['prep_note']})" if item.get('prep_note') else item['name']
+            rows.append({'ingredient': lbl, 'values': [item['qty_display']]})
+        split_export.append({
+            'parent_name': rec['title'],
+            'category': rec['category'],
+            'description': rec['description'],
+            'image_path': rec['image_path'],
+            'variants': [rec['variant_name']],
+            'rows': rows,
+            'procedures': rec['procedures'],
+            'variant_procedures': []
         })
 
     cheatsheet_pages = [grouped_export[i:i + 4] for i in range(0, len(grouped_export), 4)]
+    split_cheatsheet_pages = [split_export[i:i + 4] for i in range(0, len(split_export), 4)]
 
     return render_template(
         'recipe_guide_print.html',
@@ -1029,5 +1069,7 @@ def export_recipe_guide(username):
         recipe_type=recipe_type,
         export_records=export_records,
         grouped_export=grouped_export,
-        cheatsheet_pages=cheatsheet_pages
+        cheatsheet_pages=cheatsheet_pages,
+        split_export=split_export,
+        split_cheatsheet_pages=split_cheatsheet_pages
     )
