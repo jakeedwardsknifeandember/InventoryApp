@@ -1,4 +1,4 @@
-# routes/inventory.py - Stock Inventory Module with RBAC, Dynamic Packaging, Dual-Input Yield Prep, Dual-Layout Count Sheets, Station-Filtered Stock Order & Stock Receiving Forms
+# routes/inventory.py - Stock Inventory Module with RBAC, Dynamic Packaging, Dual-Input Yield Prep, Dual-Layout Count Sheets, Station-Filtered Stock Order (Latest Supplier Price) & Stock Receiving Forms
 from flask import Blueprint, request, redirect, session, render_template
 from modules.database import InventoryDB
 from routes.settings import get_store_settings
@@ -120,7 +120,7 @@ def web_inventory_tab(username):
             ingredients_df['Ingredient_ID'] = ingredients_df['Ingredient_ID'].astype(str)
             ingredients_df['Current_Stock'] = pd.to_numeric(ingredients_df['Current_Stock'], errors='coerce').fillna(0.0)
 
-            # 1. PROCESS SUPPLY DELIVERIES (WITH DYNAMIC PACK OVERRIDE & ADAPTIVE COSTING)
+            # 1. PROCESS SUPPLY DELIVERIES (WEIGHTED AVG FOR COSTING + LATEST SUPPLIER PRICE FOR ORDERING)
             if action == 'receive_stock':
                 ing_ids = request.form.getlist('ingredient_id[]')
                 quantities = request.form.getlist('quantity[]')
@@ -188,11 +188,13 @@ def web_inventory_tab(username):
                             total_old_value = current_stock_bal * old_unit_cost
                             new_weighted_cost = (total_old_value + total_line_cost) / (current_stock_bal + base_qty)
                         
+                        # Costing side: Weighted Average Cost for Recipe BOMs & Food Cost %
                         ingredients_df.loc[row_idx, cost_price_col] = round(new_weighted_cost, 4)
                         ingredients_df.loc[row_idx, 'Current_Stock'] = current_stock_bal + base_qty
                         
-                        if 'Purchase_Cost' in ingredients_df.columns:
-                            ingredients_df.loc[row_idx, 'Purchase_Cost'] = round(new_weighted_cost * default_pack_size, 2)
+                        # Ordering side: Latest Supplier Price for future Stock Order Forms
+                        if 'Purchase_Cost' in ingredients_df.columns and incoming_unit_price > 0:
+                            ingredients_df.loc[row_idx, 'Purchase_Cost'] = round(incoming_unit_price * default_pack_size, 2)
                         
                         total_delivery_expense += total_line_cost
                         
@@ -226,7 +228,7 @@ def web_inventory_tab(username):
                             'Amount': total_delivery_expense,
                             'Category': 'Supplier Deliveries',
                             'Payment_Method': payment_method,
-                            'Notes': f"Auto-weighted cost matrix recalculated cleanly via column handle: {cost_price_col} with pack-to-base conversion."
+                            'Notes': f"Auto-weighted cost matrix recalculated via {cost_price_col}; Purchase_Cost updated to latest supplier rate."
                         })
                     
                     feedback_msg = f"Success: Processed delivery for {logged_count} items from supplier: {supplier}. Financial invoice total of PHP {total_delivery_expense:,.2f} pushed to accounting."
