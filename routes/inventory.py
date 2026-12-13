@@ -1,10 +1,11 @@
-# routes/inventory.py - Stock Inventory Module with RBAC, Dynamic Packaging, Dual-Input Yield Prep & Dual-Layout Printable Station/Wastage Forms
+# routes/inventory.py - Stock Inventory Module with RBAC, Dynamic Packaging, Dual-Input Yield Prep, Dual-Layout Count Sheets, Station-Filtered Stock Order & Stock Receiving Forms
 from flask import Blueprint, request, redirect, session, render_template
 from modules.database import InventoryDB
 from routes.settings import get_store_settings
 import pandas as pd
 import sqlite3
 import json
+import math
 from datetime import datetime
 
 inventory_bp = Blueprint('inventory', __name__)
@@ -679,7 +680,7 @@ def web_inventory_tab(username):
 
 @inventory_bp.route('/portal/<username>/inventory/print-forms', methods=['GET', 'POST'])
 def print_inventory_forms(username):
-    """Generates printable clipboard-ready Inventory Count Sheets (with Raw/Prepped dual-layout data) and Daily Wastage Log."""
+    """Generates printable Inventory Count Sheets, Station-Filtered Stock Order Forms (PO), Stock Receiving Forms & Daily Wastage Logs."""
     username = username.lower().strip()
     if session.get('logged_in_user') != username and not session.get('is_admin'):
         return redirect('/login')
@@ -694,6 +695,8 @@ def print_inventory_forms(username):
     station_filter = src.get('station', 'bar').lower().strip()
     prefill_beg = (src.get('prefill_beg', 'no').lower().strip() == 'yes')
     include_wastage = (src.get('include_wastage', 'no').lower().strip() == 'yes')
+    blank_date = (src.get('blank_date', 'yes').lower().strip() == 'yes')
+    include_prepped = (src.get('include_prepped', 'no').lower().strip() == 'yes')
     shift_label = src.get('shift_label', 'Full Day / AM-PM').strip() or 'Full Day'
 
     station_map = get_inventory_station_map(client_db_path)
@@ -770,14 +773,99 @@ def print_inventory_forms(username):
                 'has_items': len(grouped_items) > 0
             })
 
+    # Build master item roster for Stock Order Form & Stock Receiving Form (with Station tags)
+    order_items = []
+    order_categories = []
+    if form_type in ['stock_order', 'stock_receiving']:
+        if ingredients_df is not None and not ingredients_df.empty:
+            df_active = ingredients_df.copy()
+            if 'Active' in df_active.columns:
+                df_active = df_active[df_active['Active'].astype(str).str.strip().str.upper() != 'NO']
+            df_sorted = df_active.sort_values(by=['Category', 'Ingredient_Name'], na_position='last')
+
+            cat_set = set()
+            for _, row in df_sorted.iterrows():
+                iid = str(row['Ingredient_ID'])
+                cat = str(row.get('Category', 'General') or 'General').strip()
+                if cat.lower() == 'nan' or not cat:
+                    cat = 'General'
+                cat_set.add(cat)
+
+                ing_type = str(row.get('Ingredient_Type', 'RAW') or 'RAW').strip().upper()
+                is_prepped = (ing_type == 'PREPPED')
+
+                base_unit = str(row.get('Unit', 'pcs') or 'pcs').strip()
+                raw_punit = str(row.get('Purchase_Unit', '') or '').strip()
+                if is_prepped or raw_punit.lower() in ('', 'nan', 'none'):
+                    purchase_unit = base_unit
+                else:
+                    purchase_unit = raw_punit
+
+                pack_size = pd.to_numeric(row.get('Pack_Size', 1.0), errors='coerce')
+                pack_size = 1.0 if pd.isna(pack_size) or float(pack_size) <= 0 or is_prepped else float(pack_size)
+
+                cost_per_unit = pd.to_numeric(row.get('Cost_Per_Unit', 0.0), errors='coerce')
+                cost_per_unit = 0.0 if pd.isna(cost_per_unit) else float(cost_per_unit)
+
+                purchase_cost = pd.to_numeric(row.get('Purchase_Cost', 0.0), errors='coerce')
+                purchase_cost = 0.0 if pd.isna(purchase_cost) else float(purchase_cost)
+                if is_prepped or purchase_cost <= 0:
+                    purchase_cost = round(cost_per_unit * pack_size, 2)
+
+                curr_stock = pd.to_numeric(row.get('Current_Stock', 0.0), errors='coerce')
+                curr_stock = 0.0 if pd.isna(curr_stock) else float(curr_stock)
+
+                min_stock = pd.to_numeric(row.get('Min_Stock', 0.0), errors='coerce')
+                min_stock = 0.0 if pd.isna(min_stock) else float(min_stock)
+
+                is_low = (min_stock > 0 and curr_stock <= min_stock)
+                suggested_packs = 0
+                if is_low:
+                    deficit = max(0.0, min_stock - curr_stock)
+                    suggested_packs = max(1, int(math.ceil(deficit / pack_size))) if pack_size > 0 else 1
+
+                supplier = str(row.get('Supplier', '') or '').strip()
+                if supplier.lower() in ('nan', 'none'):
+                    supplier = ''
+
+                pack_label = f"{purchase_unit} ({pack_size:g} {base_unit})" if (not is_prepped and pack_size > 1) else purchase_unit
+                assigned_stations = station_map.get(iid, [])
+
+                order_items.append({
+                    'id': iid,
+                    'name': str(row['Ingredient_Name']),
+                    'category': cat,
+                    'type': 'PREPPED' if is_prepped else 'RAW',
+                    'stations': assigned_stations,
+                    'stations_csv': ','.join(assigned_stations),
+                    'unit': base_unit,
+                    'purchase_unit': purchase_unit,
+                    'pack_size': pack_size,
+                    'pack_label': pack_label,
+                    'unit_price': round(purchase_cost, 2),
+                    'current_stock': round(curr_stock, 2),
+                    'min_stock': round(min_stock, 2),
+                    'is_low_stock': is_low,
+                    'suggested_packs': suggested_packs,
+                    'supplier': supplier
+                })
+
+            order_categories = sorted(list(cat_set))
+
     return render_template(
         'inventory_forms_print.html',
         username=username,
         brand_name=brand_name,
         form_type=form_type,
         sheets=sheets,
+        order_items=order_items,
+        order_items_json=json.dumps(order_items),
+        order_categories=order_categories,
         prefill_beg=prefill_beg,
         include_wastage=include_wastage,
+        blank_date=blank_date,
+        include_prepped=include_prepped,
         shift_label=shift_label,
-        today_str=datetime.now().strftime('%B %d, %Y')
+        today_str=datetime.now().strftime('%B %d, %Y'),
+        po_number=f"PO-{datetime.now().strftime('%Y%m%d-%H%M')}"
     )

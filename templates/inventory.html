@@ -64,7 +64,7 @@
             </button>
             {% endif %}
             <button class="btn btn-sm btn-info text-dark fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#printFormsModal">
-                Print Inventory & Waste Forms
+                Print Inventory, Order & Waste Forms
             </button>
         </div>
     </div>
@@ -158,7 +158,6 @@
                                     {% endif %}
                                 </td>
                                 {% else %}
-                                <!-- CREW VIEW: BLIND TO INVENTORY BALANCES & UNIT COSTS -->
                                 <td class="text-end font-monospace text-warning fw-bold">
                                     {{ "{:,.2f}".format(item.Batch_Yield or 1.0) }} {{ item.Unit }} / batch
                                 </td>
@@ -192,7 +191,6 @@
                     <input type="date" name="filter_date" value="{{ current_filter_date }}" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" onchange="this.form.submit()">
                 </form>
 
-                <!-- Supply Receipts strictly visible to Manager/Owner to protect vendor purchase costs -->
                 {% if not is_crew %}
                 <div class="stream-header">Supply Receipts & Audits</div>
                 <div class="stream-card-container">
@@ -408,7 +406,6 @@
                         </div>
                     </div>
 
-                    <!-- DUAL-INPUT SCALING ROW -->
                     <div class="row g-3 mb-3 p-3 rounded" style="background: #17255422; border: 1px solid #3b82f644;">
                         <div class="col-md-6">
                             <label class="form-label-custom text-info">Actual Usable Yield Produced:</label>
@@ -439,7 +436,6 @@
                         </div>
                     </div>
 
-                    <!-- LIVE INGREDIENT DEDUCTION PREVIEW -->
                     <div id="prepDeductionPreviewCard" class="prep-preview-card d-none">
                         <span class="text-white fw-bold d-block mb-2" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">
                             Raw Ingredients Depletion Breakdown:
@@ -492,7 +488,6 @@
                 </div>
                 
                 <div class="modal-body p-4">
-                    <!-- STAGE 1: PHYSICAL BLIND COUNT ENTRY SCREEN -->
                     <div id="auditStage1Container">
                         <div class="row g-3 mb-4">
                             <div class="col-md-6">
@@ -546,7 +541,6 @@
                         </div>
                     </div>
 
-                    <!-- STAGE 2: VARIANCE & FINANCIAL SHRINKAGE AUDIT SCREEN -->
                     <div id="auditStage2Container" class="d-none">
                         <div class="p-3 mb-3 rounded" style="background: #161622; border: 1px solid #3f3f46; color: #ffffff;">
                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -779,24 +773,27 @@
 </div>
 {% endif %}
 
-<!-- PRINT INVENTORY & WASTAGE FORMS MODAL -->
+<!-- PRINT INVENTORY, ORDER, RECEIVING & WASTAGE FORMS MODAL -->
 <div class="modal fade" id="printFormsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content modal-custom-content shadow-lg">
             <form method="post" action="/portal/{{ username }}/inventory/print-forms" target="_blank">
                 <div class="modal-custom-header d-flex justify-content-between align-items-center">
-                    <h5 class="fw-bold m-0 text-info">Print Operational Inventory & Waste Forms</h5>
+                    <h5 class="fw-bold m-0 text-info">Print Operational Inventory & Purchasing Forms</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4">
                     <div class="mb-3">
                         <label class="form-label-custom">1. Select Form Type:</label>
-                        <select name="form_type" class="form-select bg-dark text-white border-secondary">
+                        <select name="form_type" id="printFormTypeSelect" class="form-select bg-dark text-white border-secondary fw-bold" onchange="togglePrintModalOptions()">
                             <option value="inventory_sheet">Station Inventory Count Sheet</option>
-                            <option value="wastage_log">Standalone Daily Wastage & Spoilage Log</option>
+                            <option value="stock_order">Stock Order Form (Purchase Order — Editable / Blank)</option>
+                            <option value="stock_receiving">Stock Receiving Form (Delivery &amp; Food Safety QC)</option>
+                            <option value="wastage_log">Standalone Daily Wastage &amp; Spoilage Log</option>
                         </select>
                     </div>
-                    <div class="mb-3">
+
+                    <div class="mb-3" id="printStationGroup">
                         <label class="form-label-custom">2. Select Station:</label>
                         <select name="station" class="form-select bg-dark text-white border-secondary">
                             <option value="bar">Bar Station</option>
@@ -805,17 +802,34 @@
                             <option value="all">All Stations (Separate Pages)</option>
                         </select>
                     </div>
-                    <div class="mb-3">
+
+                    <div class="mb-3" id="printShiftGroup">
                         <label class="form-label-custom">3. Shift Label (Printed on Header):</label>
                         <input type="text" name="shift_label" class="form-control bg-dark text-white border-secondary" value="Full Day (AM / PM)">
                     </div>
+
+                    <!-- ALWAYS AVAILABLE: BLANK DATE TEMPLATE TOGGLE (DEFAULT ON) -->
                     <div class="form-check form-switch mb-2">
-                        <input class="form-check-input" type="checkbox" name="prefill_beg" value="yes" id="prefillBegToggle">
-                        <label class="form-check-label text-white small fw-bold" for="prefillBegToggle">Pre-fill Beginning Inventory from App Stock (Off = Blind Count)</label>
+                        <input class="form-check-input" type="checkbox" name="blank_date" value="yes" id="blankDateToggle" checked>
+                        <label class="form-check-label text-info small fw-bold" for="blankDateToggle">Leave Date Blank (Save &amp; Reprint as Reusable Template)</label>
                     </div>
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" name="include_wastage" value="yes" id="includeWastageToggle" checked>
-                        <label class="form-check-label text-white small fw-bold" for="includeWastageToggle">Include Daily Wastage Log at Bottom of Count Sheet</label>
+
+                    <!-- COMMISSARY TOGGLE FOR STOCK ORDER & RECEIVING -->
+                    <div id="printCommissaryGroup" class="form-check form-switch mb-2" style="display: none;">
+                        <input class="form-check-input" type="checkbox" name="include_prepped" value="yes" id="includePreppedToggle">
+                        <label class="form-check-label text-warning small fw-bold" for="includePreppedToggle">Include Prepped Items (Commissary Ordering)</label>
+                    </div>
+
+                    <!-- COUNT SHEET ONLY OPTIONS -->
+                    <div id="printCountSheetOptions">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" name="prefill_beg" value="yes" id="prefillBegToggle">
+                            <label class="form-check-label text-white small fw-bold" for="prefillBegToggle">Pre-fill Beginning Inventory from App Stock (Off = Blind Count)</label>
+                        </div>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" name="include_wastage" value="yes" id="includeWastageToggle" checked>
+                            <label class="form-check-label text-white small fw-bold" for="includeWastageToggle">Include Daily Wastage Log at Bottom of Count Sheet</label>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-custom-footer text-end">
@@ -836,6 +850,19 @@ const auditPolicy = {
     alertPct: parseFloat("{{ store_settings.get('variance_alert_pct', '2.0') }}") || 2.0,
     alertValue: parseFloat("{{ store_settings.get('variance_alert_value', '100.0') }}") || 100.0
 };
+
+function togglePrintModalOptions() {
+    const ftype = document.getElementById('printFormTypeSelect')?.value || 'inventory_sheet';
+    const stationGrp = document.getElementById('printStationGroup');
+    const shiftGrp = document.getElementById('printShiftGroup');
+    const countOpts = document.getElementById('printCountSheetOptions');
+    const commGrp = document.getElementById('printCommissaryGroup');
+
+    if (stationGrp) stationGrp.style.display = (ftype === 'inventory_sheet') ? 'block' : 'none';
+    if (shiftGrp) shiftGrp.style.display = (ftype === 'inventory_sheet' || ftype === 'wastage_log') ? 'block' : 'none';
+    if (countOpts) countOpts.style.display = (ftype === 'inventory_sheet') ? 'block' : 'none';
+    if (commGrp) commGrp.style.display = (ftype === 'stock_order' || ftype === 'stock_receiving') ? 'block' : 'none';
+}
 
 // ==========================================
 // 1. KITCHEN PREP & YIELD PRODUCTION
@@ -1298,6 +1325,8 @@ function clearAllStationChecks() {
     snapshotStationChecks();
     visibleChecks.forEach(chk => { chk.checked = false; });
 }
+
+document.addEventListener('DOMContentLoaded', togglePrintModalOptions);
 </script>
 
 {% endblock %}
