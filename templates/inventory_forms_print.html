@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>{{ brand_name }} — Operational Inventory, Order &amp; Receiving Forms</title>
+    <title>{{ brand_name }}{% if form_type == 'stock_order' %}_{{ po_number }}{% elif form_type == 'stock_receiving' %}_Stock_Receiving_Form{% elif form_type == 'wastage_log' %}_Daily_Wastage_Log{% else %}_Inventory_Count_Sheet{% endif %}</title>
     <style id="dynamicPageStyle">
         @page { size: 210mm 297mm; margin: 5mm; }
     </style>
@@ -1081,6 +1081,9 @@
 {% endif %}
 
 <script>
+const BRAND_NAME = "{{ brand_name }}";
+const FORM_TYPE = "{{ form_type }}";
+
 const PAPER_DIMENSIONS = {
     a4:    { portrait: { w: '210mm', h: '297mm', blankRows: 33 }, landscape: { w: '297mm', h: '210mm', blankRows: 22 } },
     short: { portrait: { w: '8.5in', h: '11in',  blankRows: 30 }, landscape: { w: '11in',  h: '8.5in', blankRows: 20 } },
@@ -1088,6 +1091,22 @@ const PAPER_DIMENSIONS = {
 };
 
 let showingMatchingReceiving = false;
+
+function updateDocumentTitle() {
+    if (FORM_TYPE === 'stock_order') {
+        const rawPo = (document.getElementById('poNumberInput')?.value || 'PO').trim();
+        const safePo = rawPo.replace(/[\\/:*?"<>|]/g, '-') || 'PO';
+        document.title = showingMatchingReceiving
+            ? `${BRAND_NAME}_Receiving_${safePo}`
+            : `${BRAND_NAME}_${safePo}`;
+    } else if (FORM_TYPE === 'stock_receiving') {
+        document.title = `${BRAND_NAME}_Stock_Receiving_Form`;
+    } else if (FORM_TYPE === 'wastage_log') {
+        document.title = `${BRAND_NAME}_Daily_Wastage_Log`;
+    } else {
+        document.title = `${BRAND_NAME}_Inventory_Count_Sheet`;
+    }
+}
 
 function applyBlankDateMode() {
     const isBlank = document.getElementById('blankDateLiveToggle')?.checked;
@@ -1144,6 +1163,7 @@ function syncPoNumberDisplay() {
     const val = document.getElementById('poNumberInput')?.value || '';
     const disp = document.getElementById('poNumberDisplay');
     if (disp) disp.textContent = val;
+    updateDocumentTitle();
 }
 
 function renderStockOrderMode() {
@@ -1394,6 +1414,7 @@ function toggleOrderVsMatchingReceiving() {
         btn.textContent = 'Switch to Matching Receiving Form';
     }
     renderStockOrderMode();
+    updateDocumentTitle();
 }
 
 // ==========================================
@@ -1534,6 +1555,7 @@ document.addEventListener('DOMContentLoaded', () => {
     applyPrintLayout();
     applyBlankDateMode();
     toggleWastageBlocks();
+    updateDocumentTitle();
     if (document.getElementById('interactiveOrderTable')) {
         filterOrderTable();
         recalcOrderTotals();

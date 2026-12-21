@@ -1,0 +1,2179 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+    .dist-title-block { font-size: 24px; font-weight: 800; color: #ffffff; }
+    .nav-tabs-custom { border-bottom: 2px solid #2d2d3f; margin-bottom: 20px; }
+    .nav-link-custom {
+        color: #cbd5e1;
+        font-weight: 700;
+        border: none;
+        padding: 10px 18px;
+        text-decoration: none;
+        display: inline-block;
+        transition: all 0.2s;
+        font-size: 13.5px;
+    }
+    .nav-link-custom:hover { color: #ffffff; background: #222235; border-radius: 4px 4px 0 0; }
+    .nav-link-custom.active { color: #3b8ed0; border-bottom: 3px solid #3b8ed0; background: transparent; }
+
+    .kpi-card {
+        background: #1e1e2e;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        padding: 14px 16px;
+        height: 100%;
+    }
+    .kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: #94a3b8;
+        margin-bottom: 4px;
+    }
+    .kpi-value {
+        font-size: 20px;
+        font-weight: 800;
+        color: #ffffff;
+        font-family: 'Consolas', monospace;
+    }
+    .kpi-sub { font-size: 11.5px; color: #cbd5e1; margin-top: 2px; }
+
+    .dist-card {
+        background: #1e1e2e;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        padding: 16px;
+    }
+    .dist-table th {
+        color: #cbd5e1 !important;
+        font-size: 11.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        font-weight: 700;
+        border-bottom: 2px solid #3f3f46 !important;
+        background: #161622 !important;
+        white-space: nowrap;
+    }
+    .dist-table td {
+        font-size: 13px;
+        color: #ffffff;
+        vertical-align: middle;
+        border-bottom: 1px solid #2d2d3f;
+    }
+    .modal-custom-content {
+        background-color: #1e1e2e;
+        border: 1px solid #52525b;
+        border-radius: 8px;
+        color: #ffffff;
+    }
+    .modal-custom-header { border-bottom: 1px solid #3f3f46; padding: 14px 20px; }
+    .modal-custom-footer { border-top: 1px solid #3f3f46; padding: 14px 20px; }
+    .form-label-custom {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #f1f5f9;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        margin-bottom: 4px;
+        display: block;
+    }
+    .high-contrast-muted { color: #94a3b8 !important; }
+    .order-line-box {
+        background: #161622;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        padding: 10px;
+        margin-bottom: 10px;
+    }
+    .order-summary-strip {
+        background: #14221d;
+        border: 1px solid #10b98166;
+        border-radius: 6px;
+        padding: 12px 14px;
+    }
+    .badge-overdue {
+        background: #dc2626;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 6px;
+        border-radius: 4px;
+        margin-left: 4px;
+    }
+    .badge-dropship {
+        background: #7c3aed;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+    .tier-switch-group {
+        display: flex;
+        gap: 3px;
+        margin-bottom: 4px;
+    }
+    .tier-btn {
+        flex: 1;
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 5px;
+        border-radius: 4px;
+        border: 1px solid #52525b;
+        background: #1e293b;
+        color: #cbd5e1;
+        cursor: pointer;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+        transition: all 0.15s ease;
+    }
+    .tier-btn:hover { border-color: #38bdf8; color: #ffffff; }
+    .tier-btn.active-single { background: #16a34a; border-color: #22c55e; color: #ffffff; }
+    .tier-btn.active-case { background: #0284c7; border-color: #38bdf8; color: #ffffff; }
+    .tier-btn.active-contract { background: #d97706; border-color: #fbbf24; color: #111827; }
+    .fulfill-switch-group {
+        display: flex;
+        gap: 3px;
+        margin-top: 4px;
+        margin-bottom: 4px;
+    }
+    .fulfill-btn {
+        flex: 1;
+        font-size: 9.5px;
+        font-weight: 800;
+        padding: 2px 5px;
+        border-radius: 4px;
+        border: 1px solid #52525b;
+        background: #181826;
+        color: #94a3b8;
+        cursor: pointer;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+        transition: all 0.15s ease;
+    }
+    .fulfill-btn:hover { border-color: #a78bfa; color: #ffffff; }
+    .fulfill-btn.active-warehouse { background: #0f766e; border-color: #14b8a6; color: #ffffff; }
+    .fulfill-btn.active-dropship { background: #7c3aed; border-color: #a78bfa; color: #ffffff; }
+    .dropship-fields-box {
+        background: #1c142e;
+        border: 1px solid #7c3aed88;
+        border-radius: 5px;
+        padding: 6px;
+        margin-top: 4px;
+    }
+    .line-per-unit-note {
+        font-size: 10px;
+        color: #7dd3fc;
+        font-family: 'Consolas', monospace;
+        margin-top: 2px;
+        text-align: right;
+    }
+</style>
+
+<datalist id="supplierNamesDatalist">
+    {% for sname in supplier_names_list|default([]) %}
+    <option value="{{ sname }}"></option>
+    {% endfor %}
+</datalist>
+
+<div class="container-fluid p-0">
+    <!-- PAGE HEADER -->
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h1 class="dist-title-block mb-0">Distribution &amp; Wholesale Hub</h1>
+            <small class="high-contrast-muted">Manage B2B clients, wholesale orders, direct dropship deliveries, Delivery Receipts (DR), Accounts Receivable &amp; contract pricing.</small>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-success fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#createOrderModal" onclick="initNewOrderModal()">
+                + New Wholesale Order / DR
+            </button>
+            <button class="btn btn-sm btn-primary fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#addClientModal">
+                + Add Client
+            </button>
+            <button class="btn btn-sm btn-outline-info fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#addContractPriceModal">
+                + Set Contract Price
+            </button>
+        </div>
+    </div>
+
+    {% if msg %}
+    <div class="alert alert-{{ alert_type if alert_type else 'success' }} border-start border-4 mb-3 fw-bold shadow-sm">
+        {{ msg }}
+    </div>
+    {% endif %}
+    {% if error_msg %}
+    <div class="alert alert-danger border-start border-4 mb-3 fw-bold shadow-sm">
+        Notice: {{ error_msg }}
+    </div>
+    {% endif %}
+
+    <!-- KPI SUMMARY STRIP -->
+    <div class="row g-3 mb-4">
+        <div class="col-xl col-md-4 col-sm-6">
+            <div class="kpi-card">
+                <div class="kpi-label">This Month Wholesale Sales</div>
+                <div class="kpi-value text-info">PHP {{ "{:,.2f}".format(kpis.month_sales) }}</div>
+                <div class="kpi-sub">Gross Profit: <b class="{{ 'text-success' if kpis.month_profit >= 0 else 'text-danger' }}">PHP {{ "{:,.2f}".format(kpis.month_profit) }}</b></div>
+            </div>
+        </div>
+        <div class="col-xl col-md-4 col-sm-6">
+            <div class="kpi-card">
+                <div class="kpi-label">Total Receivables (Unpaid A/R)</div>
+                <div class="kpi-value text-warning">PHP {{ "{:,.2f}".format(kpis.total_receivables) }}</div>
+                <div class="kpi-sub">{{ receivables_orders|length }} open order(s) with balance</div>
+            </div>
+        </div>
+        <div class="col-xl col-md-4 col-sm-6">
+            <div class="kpi-card">
+                <div class="kpi-label">Overdue Balance</div>
+                <div class="kpi-value {{ 'text-danger' if kpis.overdue_total > 0 else 'text-success' }}">PHP {{ "{:,.2f}".format(kpis.overdue_total) }}</div>
+                <div class="kpi-sub">{{ kpis.overdue_count }} past-due account(s)</div>
+            </div>
+        </div>
+        <div class="col-xl col-md-6 col-sm-6">
+            <div class="kpi-card" style="border-color: #7c3aed66;">
+                <div class="kpi-label" style="color: #c4b5fd;">Dropship Supplier Payables</div>
+                <div class="kpi-value" style="color: {{ '#fbbf24' if (kpis.dropship_unpaid_total|default(0)) > 0 else '#34d399' }};">
+                    PHP {{ "{:,.2f}".format(kpis.dropship_unpaid_total|default(0)) }}
+                </div>
+                <div class="kpi-sub">{{ kpis.dropship_unpaid_count|default(0) }} unpaid supplier line(s)</div>
+            </div>
+        </div>
+        <div class="col-xl col-md-6 col-sm-12">
+            <div class="kpi-card">
+                <div class="kpi-label">Active B2B Clients</div>
+                <div class="kpi-value text-white">{{ kpis.active_clients }}</div>
+                <div class="kpi-sub">{{ kpis.total_orders }} total DR / orders logged</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- NAVIGATION TABS -->
+    <div class="nav-tabs-custom">
+        <a href="/portal/{{ username }}/distribution?tab=orders" class="nav-link-custom {% if active_tab == 'orders' %}active{% endif %}">
+            Wholesale Orders &amp; DRs ({{ orders|length }})
+        </a>
+        <a href="/portal/{{ username }}/distribution?tab=clients" class="nav-link-custom {% if active_tab == 'clients' %}active{% endif %}">
+            Client Directory ({{ clients|length }})
+        </a>
+        <a href="/portal/{{ username }}/distribution?tab=receivables" class="nav-link-custom {% if active_tab == 'receivables' %}active{% endif %}">
+            Receivables &amp; Payments ({{ receivables_orders|length }} Open)
+        </a>
+        <a href="/portal/{{ username }}/distribution?tab=dropship" class="nav-link-custom {% if active_tab == 'dropship' %}active{% endif %}">
+            Dropship Payables ({{ kpis.dropship_unpaid_count|default(0) }} Unpaid)
+        </a>
+        <a href="/portal/{{ username }}/distribution?tab=prices" class="nav-link-custom {% if active_tab == 'prices' %}active{% endif %}">
+            Contract Prices &amp; Margin Watch ({{ client_prices|length }})
+        </a>
+    </div>
+
+    <!-- ======================================================================
+         TAB 1: WHOLESALE ORDERS & DELIVERY RECEIPTS (DR)
+         ====================================================================== -->
+    {% if active_tab == 'orders' %}
+    <div class="dist-card">
+        <div class="row g-2 mb-3 align-items-center">
+            <div class="col-md-5">
+                <input type="text" id="ordersSearchInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Search DR #, client name, supplier, PO ref..." oninput="filterOrdersTable()">
+            </div>
+            <div class="col-md-3">
+                <select id="ordersStatusFilter" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="filterOrdersTable()">
+                    <option value="All">All Order Statuses</option>
+                    <option value="Draft">Draft (Stock Not Deducted)</option>
+                    <option value="Confirmed">Confirmed</option>
+                    <option value="Delivered">Delivered</option>
+                    <option value="Cancelled">Cancelled / Void</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select id="ordersPayFilter" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="filterOrdersTable()">
+                    <option value="All">All Payment Statuses</option>
+                    <option value="Unpaid">Unpaid</option>
+                    <option value="Partial">Partial</option>
+                    <option value="Paid">Paid</option>
+                    <option value="Overdue">Overdue Only</option>
+                    <option value="Dropship">Has Dropship Items</option>
+                </select>
+            </div>
+            <div class="col-md-1 text-end">
+                <button type="button" class="btn btn-sm btn-outline-secondary w-100 fw-bold" onclick="resetOrdersFilter()">Clear</button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-dark table-hover dist-table m-0">
+                <thead>
+                    <tr>
+                        <th>DR / Order #</th>
+                        <th>Date / Due</th>
+                        <th>Client</th>
+                        <th class="text-center">Items</th>
+                        <th class="text-end">Total (PHP)</th>
+                        <th class="text-end">Profit / Margin</th>
+                        <th class="text-end">Balance Due</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="ordersTableBody">
+                    {% for o in orders %}
+                    {% set margin_pct = ((o.Gross_Profit / (o.Subtotal - o.Discount_Amount)) * 100) if (o.Subtotal - o.Discount_Amount) > 0 else 0 %}
+                    <tr class="order-row-item"
+                        data-search="{{ (o.Order_ID ~ ' ' ~ o.Client_Name ~ ' ' ~ (o.PO_Ref or '') ~ ' ' ~ (o.dropship_suppliers|default([])|join(' ')))|lower }}"
+                        data-status="{{ o.Status }}"
+                        data-pay="{{ o.Payment_Status }}"
+                        data-overdue="{{ 'yes' if o.is_overdue else 'no' }}"
+                        data-dropship="{{ 'yes' if o.has_dropship else 'no' }}">
+                        <td>
+                            <div class="font-monospace fw-bold text-info">{{ o.Order_ID }}</div>
+                            {% if o.PO_Ref %}
+                            <small class="high-contrast-muted">PO: {{ o.PO_Ref }}</small>
+                            {% endif %}
+                        </td>
+                        <td class="font-monospace small">
+                            <div class="text-white">{{ o.Order_Date }}</div>
+                            <div class="high-contrast-muted">
+                                Due: {{ o.Due_Date or o.Order_Date }}
+                                {% if o.is_overdue %}<span class="badge-overdue">OVERDUE</span>{% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-white">{{ o.Client_Name }}</div>
+                            <small class="high-contrast-muted">{{ o.Payment_Terms }}</small>
+                        </td>
+                        <td class="text-center font-monospace">
+                            <div>{{ o.item_count }}</div>
+                            {% if o.all_dropship %}
+                            <span class="badge-dropship">Dropship</span>
+                            {% elif o.has_dropship %}
+                            <span class="badge-dropship">{{ o.dropship_item_count }} DS</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace fw-bold text-white">PHP {{ "{:,.2f}".format(o.Grand_Total) }}</td>
+                        <td class="text-end font-monospace">
+                            <div class="{{ 'text-success' if o.Gross_Profit >= 0 else 'text-danger' }} fw-bold">
+                                PHP {{ "{:,.2f}".format(o.Gross_Profit) }}
+                            </div>
+                            <small class="high-contrast-muted">{{ "%.1f"|format(margin_pct) }}% margin</small>
+                        </td>
+                        <td class="text-end font-monospace">
+                            <div class="{{ 'text-warning fw-bold' if o.Balance_Due > 0 else 'text-success' }}">
+                                PHP {{ "{:,.2f}".format(o.Balance_Due) }}
+                            </div>
+                            <span class="badge {{ 'bg-success' if o.Payment_Status == 'Paid' else ('bg-warning text-dark' if o.Payment_Status == 'Partial' else ('bg-secondary' if o.Payment_Status == 'Void' else 'bg-danger')) }}" style="font-size: 10px;">
+                                {{ o.Payment_Status }}
+                            </span>
+                        </td>
+                        <td class="text-center">
+                            <span class="badge {{ 'bg-success' if o.Status == 'Delivered' else ('bg-primary' if o.Status == 'Confirmed' else ('bg-secondary' if o.Status == 'Draft' else 'bg-danger')) }}">
+                                {{ o.Status }}
+                            </span>
+                            {% if o.Stock_Deducted == 1 %}
+                            <div class="small text-info" style="font-size: 10px;">Stock Out</div>
+                            {% elif o.all_dropship and o.Status != 'Cancelled' %}
+                            <div class="small" style="font-size: 10px; color: #c4b5fd;">Direct Ship</div>
+                            {% elif o.Status == 'Draft' %}
+                            <div class="small high-contrast-muted" style="font-size: 10px;">Not Deducted</div>
+                            {% endif %}
+                            {% if o.has_dropship and o.Status != 'Cancelled' and (o.supplier_unpaid_total|default(0)) > 0.01 %}
+                            <div class="small text-warning fw-bold" style="font-size: 9.5px;">Sup. Unpaid</div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-sm btn-outline-light fw-bold py-1 px-2" data-bs-toggle="modal" data-bs-target="#orderDetailModal{{ loop.index }}">
+                                View
+                            </button>
+                            <a href="/portal/{{ username }}/distribution/order/{{ o.Order_ID }}/print?view=invoice" target="_blank" class="btn btn-sm btn-info text-dark fw-bold py-1 px-2">
+                                Print DR
+                            </a>
+                            {% if o.Status != 'Cancelled' and o.Balance_Due > 0.01 %}
+                            <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2"
+                                    onclick="openRecordPaymentModal('{{ o.Order_ID }}', '{{ o.Client_Name|escape }}', '{{ '%.2f'|format(o.Balance_Due) }}', 'orders')">
+                                Pay
+                            </button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="text-center high-contrast-muted py-5">
+                            No wholesale orders logged yet. Click <strong>+ New Wholesale Order / DR</strong> to create your first client delivery.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ORDER DETAIL MODALS -->
+    {% for o in orders %}
+    <div class="modal fade" id="orderDetailModal{{ loop.index }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content modal-custom-content shadow-lg">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold m-0 text-info">
+                            {{ o.Order_ID }} &mdash; {{ o.Client_Name }}
+                            {% if o.all_dropship %}
+                            <span class="badge-dropship ms-2 align-middle">Dropship Order</span>
+                            {% elif o.has_dropship %}
+                            <span class="badge-dropship ms-2 align-middle">Mixed ({{ o.dropship_item_count }} Dropship)</span>
+                            {% endif %}
+                        </h5>
+                        <small class="high-contrast-muted">
+                            Order Date: {{ o.Order_Date }} | Terms: {{ o.Payment_Terms }} (Due: {{ o.Due_Date or o.Order_Date }}) | Created by: {{ o.Created_By }}
+                        </small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3 small">
+                        <div class="col-md-4">
+                            <span class="high-contrast-muted d-block">Contact / Phone:</span>
+                            <b class="text-white">{{ o.Contact_Person or '—' }} {{ ('| ' ~ o.Phone) if o.Phone else '' }}</b>
+                        </div>
+                        <div class="col-md-5">
+                            <span class="high-contrast-muted d-block">Delivery Address:</span>
+                            <b class="text-white">{{ o.Delivery_Address or '—' }}</b>
+                        </div>
+                        <div class="col-md-3">
+                            <span class="high-contrast-muted d-block">Client PO Ref:</span>
+                            <b class="text-white">{{ o.PO_Ref or '—' }}</b>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive mb-3">
+                        <table class="table table-dark table-sm dist-table m-0">
+                            <thead>
+                                <tr>
+                                    <th>Item</th>
+                                    <th class="text-center">Unit</th>
+                                    <th class="text-end">Qty</th>
+                                    <th class="text-end">Fulfillment / Stock</th>
+                                    <th class="text-end">Unit Price</th>
+                                    <th class="text-end">COGS / Unit</th>
+                                    <th class="text-end">Line Total</th>
+                                    <th class="text-end">Line Profit</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for it in o.items %}
+                                <tr>
+                                    <td>
+                                        <b class="text-white">{{ it.Item_Name }}</b>
+                                        {% if it.Fulfillment_Type == 'DROPSHIP' %}
+                                        <span class="badge-dropship ms-1">Dropship</span>
+                                        <div class="small" style="color: #c4b5fd;">
+                                            Supplier: <b>{{ it.Supplier_Name or 'Unspecified' }}</b>
+                                            {% if it.Supplier_Paid %}
+                                                <span class="badge bg-success ms-1" style="font-size: 9.5px;">Sup. Paid ({{ it.Supplier_Payment_Date or 'Yes' }})</span>
+                                                {% if it.Supplier_Payment_Ref %}<span class="high-contrast-muted ms-1">Ref: {{ it.Supplier_Payment_Ref }}</span>{% endif %}
+                                            {% elif o.Status != 'Cancelled' %}
+                                                <span class="badge bg-warning text-dark ms-1" style="font-size: 9.5px;">Sup. Unpaid</span>
+                                                <button type="button"
+                                                        class="btn btn-xs btn-outline-warning py-0 px-2 ms-1 fw-bold"
+                                                        style="font-size: 10px;"
+                                                        data-item-row-id="{{ it.Item_Row_ID }}"
+                                                        data-order-id="{{ o.Order_ID }}"
+                                                        data-title="{{ it.Item_Name }} ({{ it.Supplier_Name or 'Supplier' }})"
+                                                        data-amount="{{ '%.2f'|format(it.Line_COGS) }}"
+                                                        data-return-tab="orders"
+                                                        onclick="openSupplierPaymentModal(this)">
+                                                    Mark Paid
+                                                </button>
+                                            {% endif %}
+                                        </div>
+                                        {% endif %}
+                                        {% if it.Notes %}<div class="small high-contrast-muted">{{ it.Notes }}</div>{% endif %}
+                                    </td>
+                                    <td class="text-center">{{ it.Sell_Unit }}</td>
+                                    <td class="text-end font-monospace">{{ "{:,.2f}".format(it.Qty) }}</td>
+                                    <td class="text-end font-monospace high-contrast-muted">
+                                        {% if it.Fulfillment_Type == 'DROPSHIP' %}
+                                            <span style="color: #c4b5fd;">Direct Ship (0 stock)</span>
+                                        {% elif it.Ingredient_ID %}
+                                            {{ "{:,.2f}".format(it.Total_Base_Deducted) }} {{ it.Base_Unit }}
+                                        {% else %}
+                                            Custom
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(it.Unit_Price) }}</td>
+                                    <td class="text-end font-monospace high-contrast-muted">PHP {{ "{:,.2f}".format(it.Unit_Cost_Snapshot) }}</td>
+                                    <td class="text-end font-monospace fw-bold">PHP {{ "{:,.2f}".format(it.Line_Total) }}</td>
+                                    <td class="text-end font-monospace {{ 'text-success' if it.Line_Profit >= 0 else 'text-danger' }}">
+                                        PHP {{ "{:,.2f}".format(it.Line_Profit) }}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="row g-3 align-items-start">
+                        <div class="col-md-7">
+                            <div class="p-3 rounded" style="background: #161622; border: 1px solid #3f3f46;">
+                                <div class="fw-bold small text-uppercase text-info mb-2">Client Payment History ({{ o.payments|length }})</div>
+                                {% if o.payments %}
+                                <table class="table table-dark table-sm m-0 small">
+                                    <thead>
+                                        <tr class="high-contrast-muted">
+                                            <th>ID</th>
+                                            <th>Date</th>
+                                            <th>Method</th>
+                                            <th>Ref #</th>
+                                            <th class="text-end">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for p in o.payments %}
+                                        <tr>
+                                            <td class="font-monospace text-info">{{ p.Payment_ID }}</td>
+                                            <td>{{ p.Payment_Date }}</td>
+                                            <td>{{ p.Method }}</td>
+                                            <td>{{ p.Reference_No or '—' }}</td>
+                                            <td class="text-end font-monospace text-success fw-bold">PHP {{ "{:,.2f}".format(p.Amount) }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                                {% else %}
+                                <div class="small high-contrast-muted">No payments recorded for this order yet.</div>
+                                {% endif %}
+                                {% if o.Notes %}
+                                <div class="mt-2 pt-2 border-top border-secondary small high-contrast-muted">
+                                    <b>Order Notes:</b> {{ o.Notes }}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="p-3 rounded font-monospace small" style="background: #161622; border: 1px solid #3f3f46;">
+                                <div class="d-flex justify-content-between mb-1"><span>Subtotal:</span><span>PHP {{ "{:,.2f}".format(o.Subtotal) }}</span></div>
+                                {% if o.Discount_Amount > 0 %}
+                                <div class="d-flex justify-content-between mb-1 text-warning"><span>Discount:</span><span>-PHP {{ "{:,.2f}".format(o.Discount_Amount) }}</span></div>
+                                {% endif %}
+                                {% if o.Delivery_Fee > 0 %}
+                                <div class="d-flex justify-content-between mb-1"><span>Delivery Fee:</span><span>PHP {{ "{:,.2f}".format(o.Delivery_Fee) }}</span></div>
+                                {% endif %}
+                                <div class="d-flex justify-content-between border-top border-secondary pt-1 mt-1 fw-bold fs-6 text-white">
+                                    <span>Grand Total:</span><span>PHP {{ "{:,.2f}".format(o.Grand_Total) }}</span>
+                                </div>
+                                <div class="d-flex justify-content-between mt-1 text-success"><span>Amount Paid:</span><span>PHP {{ "{:,.2f}".format(o.Amount_Paid) }}</span></div>
+                                <div class="d-flex justify-content-between fw-bold text-warning"><span>Balance Due:</span><span>PHP {{ "{:,.2f}".format(o.Balance_Due) }}</span></div>
+                                <div class="d-flex justify-content-between border-top border-secondary pt-1 mt-2 high-contrast-muted">
+                                    <span>Snapshot COGS:</span><span>PHP {{ "{:,.2f}".format(o.Total_COGS) }}</span>
+                                </div>
+                                {% if o.has_dropship %}
+                                <div class="d-flex justify-content-between" style="color: #c4b5fd;">
+                                    <span>Dropship Supplier Due:</span>
+                                    <span>PHP {{ "{:,.2f}".format(o.supplier_unpaid_total|default(0)) }}</span>
+                                </div>
+                                {% endif %}
+                                <div class="d-flex justify-content-between {{ 'text-success' if o.Gross_Profit >= 0 else 'text-danger' }} fw-bold">
+                                    <span>Gross Profit:</span><span>PHP {{ "{:,.2f}".format(o.Gross_Profit) }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-custom-footer d-flex justify-content-between flex-wrap gap-2">
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a href="/portal/{{ username }}/distribution/order/{{ o.Order_ID }}/print?view=invoice" target="_blank" class="btn btn-sm btn-info text-dark fw-bold">
+                            Print Billing Invoice / DR
+                        </a>
+                        <a href="/portal/{{ username }}/distribution/order/{{ o.Order_ID }}/print?view=dr" target="_blank" class="btn btn-sm btn-outline-info fw-bold">
+                            Print Blind DR (No Prices)
+                        </a>
+                        {% if o.has_dropship and o.Status != 'Cancelled' and (o.supplier_unpaid_total|default(0)) > 0.01 %}
+                        <button type="button"
+                                class="btn btn-sm fw-bold text-white"
+                                style="background: #7c3aed;"
+                                data-item-row-id=""
+                                data-order-id="{{ o.Order_ID }}"
+                                data-title="All Dropship Suppliers on {{ o.Order_ID }}"
+                                data-amount="{{ '%.2f'|format(o.supplier_unpaid_total|default(0)) }}"
+                                data-return-tab="orders"
+                                onclick="openSupplierPaymentModal(this)">
+                            Mark Suppliers Paid
+                        </button>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        {% if o.Status == 'Draft' %}
+                        <form method="post" action="/portal/{{ username }}/distribution">
+                            <input type="hidden" name="action_type" value="update_order_status">
+                            <input type="hidden" name="order_id" value="{{ o.Order_ID }}">
+                            <input type="hidden" name="new_status" value="Confirmed">
+                            <input type="hidden" name="return_tab" value="orders">
+                            <button type="submit" class="btn btn-sm btn-primary fw-bold">
+                                {{ 'Confirm Dropship Order' if o.all_dropship else 'Confirm & Deduct Stock' }}
+                            </button>
+                        </form>
+                        {% endif %}
+                        {% if o.Status in ('Draft', 'Confirmed') %}
+                        <form method="post" action="/portal/{{ username }}/distribution">
+                            <input type="hidden" name="action_type" value="update_order_status">
+                            <input type="hidden" name="order_id" value="{{ o.Order_ID }}">
+                            <input type="hidden" name="new_status" value="Delivered">
+                            <input type="hidden" name="return_tab" value="orders">
+                            <button type="submit" class="btn btn-sm btn-success fw-bold">Mark Delivered</button>
+                        </form>
+                        {% endif %}
+                        {% if o.Status != 'Cancelled' %}
+                        <form method="post" action="/portal/{{ username }}/distribution" onsubmit="return confirm('Cancel {{ o.Order_ID }}? Any deducted warehouse stock will be restored (dropship lines untouched).');">
+                            <input type="hidden" name="action_type" value="update_order_status">
+                            <input type="hidden" name="order_id" value="{{ o.Order_ID }}">
+                            <input type="hidden" name="new_status" value="Cancelled">
+                            <input type="hidden" name="return_tab" value="orders">
+                            <button type="submit" class="btn btn-sm btn-outline-danger fw-bold">Cancel Order</button>
+                        </form>
+                        {% endif %}
+                        <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- ======================================================================
+         TAB 2: CLIENT DIRECTORY
+         ====================================================================== -->
+    {% if active_tab == 'clients' %}
+    <div class="dist-card">
+        <div class="row g-2 mb-3 align-items-center">
+            <div class="col-md-6">
+                <input type="text" id="clientsSearchInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Search client name, contact person, phone, address..." oninput="filterClientsTable()">
+            </div>
+            <div class="col-md-6 text-end">
+                <button class="btn btn-sm btn-primary fw-bold" data-bs-toggle="modal" data-bs-target="#addClientModal">+ Add New Client</button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-dark table-hover dist-table m-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Client / Business Name</th>
+                        <th>Contact &amp; Phone</th>
+                        <th>Address</th>
+                        <th class="text-center">Default Terms</th>
+                        <th class="text-end">Lifetime Sales</th>
+                        <th class="text-end">Open Balance</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cl in clients %}
+                    <tr class="client-row-item" data-search="{{ (cl.Client_ID ~ ' ' ~ cl.Client_Name ~ ' ' ~ (cl.Contact_Person or '') ~ ' ' ~ (cl.Phone or '') ~ ' ' ~ (cl.Address or ''))|lower }}">
+                        <td class="font-monospace text-info fw-bold">{{ cl.Client_ID }}</td>
+                        <td>
+                            <div class="fw-bold text-white">{{ cl.Client_Name }}</div>
+                            {% if cl.Notes %}<small class="high-contrast-muted">{{ cl.Notes }}</small>{% endif %}
+                        </td>
+                        <td class="small">
+                            <div class="text-white">{{ cl.Contact_Person or '—' }}</div>
+                            <div class="high-contrast-muted">{{ cl.Phone or '' }}{% if cl.Email %} | {{ cl.Email }}{% endif %}</div>
+                        </td>
+                        <td class="small high-contrast-muted" style="max-width: 220px;">{{ cl.Address or '—' }}</td>
+                        <td class="text-center">
+                            <span class="badge bg-dark border border-secondary text-info">{{ cl.Payment_Terms }}</span>
+                        </td>
+                        <td class="text-end font-monospace">
+                            PHP {{ "{:,.2f}".format(cl.lifetime_sales) }}
+                            <div class="small high-contrast-muted">{{ cl.total_orders }} order(s)</div>
+                        </td>
+                        <td class="text-end font-monospace fw-bold {{ 'text-warning' if cl.open_balance > 0 else 'text-success' }}">
+                            PHP {{ "{:,.2f}".format(cl.open_balance) }}
+                        </td>
+                        <td class="text-center">
+                            <span class="badge {{ 'bg-success' if cl.Active != 'No' else 'bg-secondary' }}">
+                                {{ 'Active' if cl.Active != 'No' else 'Inactive' }}
+                            </span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-sm btn-outline-success fw-bold py-1 px-2"
+                                    onclick="startOrderForClient('{{ cl.Client_ID }}')">
+                                + Order
+                            </button>
+                            <button type="button" class="btn btn-sm btn-primary fw-bold py-1 px-2"
+                                    data-bs-toggle="modal" data-bs-target="#editClientModal{{ loop.index }}">
+                                Edit
+                            </button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="text-center high-contrast-muted py-5">
+                            No B2B clients registered yet. Click <strong>+ Add New Client</strong> to add your first account.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- EDIT CLIENT MODALS -->
+    {% for cl in clients %}
+    <div class="modal fade" id="editClientModal{{ loop.index }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content modal-custom-content shadow-lg">
+                <form method="post" action="/portal/{{ username }}/distribution">
+                    <input type="hidden" name="action_type" value="edit_client">
+                    <input type="hidden" name="client_id" value="{{ cl.Client_ID }}">
+                    <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                        <h5 class="fw-bold m-0 text-white">Edit Client: {{ cl.Client_Name }} ({{ cl.Client_ID }})</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label-custom">Business / Client Name:</label>
+                                <input type="text" name="client_name" required class="form-control bg-dark text-white border-secondary" value="{{ cl.Client_Name }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-custom">Contact Person:</label>
+                                <input type="text" name="contact_person" class="form-control bg-dark text-white border-secondary" value="{{ cl.Contact_Person or '' }}">
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label-custom">Phone / Viber / Mobile:</label>
+                                <input type="text" name="phone" class="form-control bg-dark text-white border-secondary" value="{{ cl.Phone or '' }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-custom">Email:</label>
+                                <input type="email" name="email" class="form-control bg-dark text-white border-secondary" value="{{ cl.Email or '' }}">
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label-custom">Delivery Address:</label>
+                            <input type="text" name="address" class="form-control bg-dark text-white border-secondary" value="{{ cl.Address or '' }}">
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label-custom">Default Payment Terms:</label>
+                                <select name="payment_terms" class="form-select bg-dark text-white border-secondary">
+                                    {% for term in payment_terms_list %}
+                                    <option value="{{ term }}" {% if cl.Payment_Terms == term %}selected{% endif %}>{{ term }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-custom">Custom Terms Days:</label>
+                                <input type="number" min="0" name="terms_days" class="form-control bg-dark text-white border-secondary font-monospace" value="{{ cl.Terms_Days }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-custom">Account Status:</label>
+                                <select name="active" class="form-select bg-dark text-white border-secondary">
+                                    <option value="Yes" {% if cl.Active != 'No' %}selected{% endif %}>Active</option>
+                                    <option value="No" {% if cl.Active == 'No' %}selected{% endif %}>Inactive / Archived</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label-custom">Delivery Notes / Special Instructions:</label>
+                            <input type="text" name="notes" class="form-control bg-dark text-white border-secondary" value="{{ cl.Notes or '' }}">
+                        </div>
+                    </div>
+                    <div class="modal-custom-footer text-end">
+                        <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold px-4">Save Client Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- ======================================================================
+         TAB 3: ACCOUNTS RECEIVABLE & PAYMENT TRACKER
+         ====================================================================== -->
+    {% if active_tab == 'receivables' %}
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="dist-card">
+                <h5 class="fw-bold text-white mb-3" style="font-size: 15px;">Open Receivables (Unpaid &amp; Partial Orders)</h5>
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover dist-table m-0">
+                        <thead>
+                            <tr>
+                                <th>DR #</th>
+                                <th>Client</th>
+                                <th>Due Date</th>
+                                <th class="text-end">Total</th>
+                                <th class="text-end">Paid</th>
+                                <th class="text-end">Balance Due</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for o in receivables_orders %}
+                            <tr>
+                                <td class="font-monospace text-info fw-bold">{{ o.Order_ID }}</td>
+                                <td>
+                                    <div class="fw-bold text-white">{{ o.Client_Name }}</div>
+                                    <small class="high-contrast-muted">{{ o.Payment_Terms }}</small>
+                                </td>
+                                <td class="font-monospace small">
+                                    {{ o.Due_Date or o.Order_Date }}
+                                    {% if o.is_overdue %}<div><span class="badge-overdue ms-0">OVERDUE</span></div>{% endif %}
+                                </td>
+                                <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(o.Grand_Total) }}</td>
+                                <td class="text-end font-monospace text-success">PHP {{ "{:,.2f}".format(o.Amount_Paid) }}</td>
+                                <td class="text-end font-monospace fw-bold text-warning">PHP {{ "{:,.2f}".format(o.Balance_Due) }}</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2"
+                                            onclick="openRecordPaymentModal('{{ o.Order_ID }}', '{{ o.Client_Name|escape }}', '{{ '%.2f'|format(o.Balance_Due) }}', 'receivables')">
+                                        Record Payment
+                                    </button>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="7" class="text-center high-contrast-muted py-5">
+                                    All active orders are fully settled. No outstanding receivables.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="dist-card">
+                <h5 class="fw-bold text-white mb-3" style="font-size: 15px;">Recent Client Payments</h5>
+                <div class="table-responsive" style="max-height: 55vh; overflow-y: auto;">
+                    <table class="table table-dark table-sm dist-table m-0">
+                        <thead>
+                            <tr>
+                                <th>Date / ID</th>
+                                <th>Order &amp; Method</th>
+                                <th class="text-end">Amount</th>
+                                <th class="text-end">Undo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in payments_all %}
+                            <tr>
+                                <td class="small font-monospace">
+                                    <div class="text-white">{{ p.Payment_Date }}</div>
+                                    <div class="text-info">{{ p.Payment_ID }}</div>
+                                </td>
+                                <td class="small">
+                                    <div class="fw-bold text-white">{{ p.Order_ID }} &mdash; {{ p.Method }}</div>
+                                    <div class="high-contrast-muted">{{ p.Reference_No or p.Notes or 'Recorded by ' ~ p.Recorded_By }}</div>
+                                </td>
+                                <td class="text-end font-monospace text-success fw-bold">PHP {{ "{:,.2f}".format(p.Amount) }}</td>
+                                <td class="text-end">
+                                    <form method="post" action="/portal/{{ username }}/distribution" onsubmit="return confirm('Remove payment {{ p.Payment_ID }} (PHP {{ '%.2f'|format(p.Amount) }})? The order balance will be recalculated.');">
+                                        <input type="hidden" name="action_type" value="delete_payment">
+                                        <input type="hidden" name="payment_id" value="{{ p.Payment_ID }}">
+                                        <input type="hidden" name="return_tab" value="receivables">
+                                        <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2" style="font-size: 11px;">X</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="4" class="text-center high-contrast-muted py-4">No payments logged yet.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ======================================================================
+         TAB 4: DROPSHIP FULFILLMENT & SUPPLIER PAYABLES
+         ====================================================================== -->
+    {% if active_tab == 'dropship' %}
+    <div class="dist-card">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold text-white m-0" style="font-size: 15px;">Dropship Fulfillment &amp; Supplier Payables Tracker</h5>
+                <small class="high-contrast-muted">Track direct-from-supplier shipments (QC syrups, coffee beans, etc.) and whether you have settled each supplier. Marking Paid here tracks remittance only and will not double-count into Operating Expenses.</small>
+            </div>
+            <div class="text-end font-monospace small">
+                <span class="high-contrast-muted">Unpaid Total:</span>
+                <b class="text-warning fs-6">PHP {{ "{:,.2f}".format(kpis.dropship_unpaid_total|default(0)) }}</b>
+            </div>
+        </div>
+
+        <div class="row g-2 mb-3 align-items-center">
+            <div class="col-md-6">
+                <input type="text" id="dropshipSearchInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Search supplier, DR #, client, item name..." oninput="filterDropshipTable()">
+            </div>
+            <div class="col-md-3">
+                <select id="dropshipPayFilter" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="filterDropshipTable()">
+                    <option value="All">All Supplier Payment Statuses</option>
+                    <option value="Unpaid">Unpaid to Supplier</option>
+                    <option value="Paid">Paid to Supplier</option>
+                </select>
+            </div>
+            <div class="col-md-3 text-end">
+                <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="resetDropshipFilter()">Clear Filter</button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-dark table-hover dist-table m-0">
+                <thead>
+                    <tr>
+                        <th>DR # / Date</th>
+                        <th>Client</th>
+                        <th>Dropship Item</th>
+                        <th>Supplier</th>
+                        <th class="text-end">Supplier Cost</th>
+                        <th class="text-end">Client Sale / Profit</th>
+                        <th class="text-center">Supplier Status</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ds in dropship_lines|default([]) %}
+                    <tr class="dropship-row-item"
+                        data-search="{{ (ds.Order_ID ~ ' ' ~ ds.Client_Name ~ ' ' ~ ds.Item_Name ~ ' ' ~ (ds.Supplier_Name or '') ~ ' ' ~ (ds.Supplier_Payment_Ref or ''))|lower }}"
+                        data-sup-paid="{{ 'Paid' if ds.Supplier_Paid else 'Unpaid' }}">
+                        <td class="font-monospace small">
+                            <div class="fw-bold text-info">{{ ds.Order_ID }}</div>
+                            <div class="high-contrast-muted">{{ ds.Order_Date }}</div>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-white">{{ ds.Client_Name }}</div>
+                            <span class="badge {{ 'bg-success' if ds.Payment_Status == 'Paid' else ('bg-warning text-dark' if ds.Payment_Status == 'Partial' else 'bg-danger') }}" style="font-size: 9.5px;">
+                                Client: {{ ds.Payment_Status }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-white">{{ ds.Item_Name }}</div>
+                            <small class="high-contrast-muted font-monospace">{{ "{:g}".format(ds.Qty) }} &times; {{ ds.Sell_Unit }}</small>
+                        </td>
+                        <td>
+                            <span class="badge bg-dark border border-secondary" style="color: #c4b5fd;">{{ ds.Supplier_Name or 'Unspecified' }}</span>
+                        </td>
+                        <td class="text-end font-monospace">
+                            <div class="fw-bold text-warning">PHP {{ "{:,.2f}".format(ds.Line_COGS) }}</div>
+                            <small class="high-contrast-muted">@ PHP {{ "{:,.2f}".format(ds.Unit_Cost_Snapshot) }} / unit</small>
+                        </td>
+                        <td class="text-end font-monospace">
+                            <div class="text-white">PHP {{ "{:,.2f}".format(ds.Line_Total) }}</div>
+                            <small class="{{ 'text-success' if ds.Line_Profit >= 0 else 'text-danger' }} fw-bold">
+                                Profit: PHP {{ "{:,.2f}".format(ds.Line_Profit) }}
+                            </small>
+                        </td>
+                        <td class="text-center small">
+                            {% if ds.Supplier_Paid %}
+                                <span class="badge bg-success">Paid</span>
+                                <div class="high-contrast-muted font-monospace" style="font-size: 10px;">
+                                    {{ ds.Supplier_Payment_Date }} {{ ('| ' ~ ds.Supplier_Payment_Method) if ds.Supplier_Payment_Method else '' }}
+                                </div>
+                                {% if ds.Supplier_Payment_Ref %}
+                                <div class="text-info font-monospace" style="font-size: 10px;">Ref: {{ ds.Supplier_Payment_Ref }}</div>
+                                {% endif %}
+                            {% else %}
+                                <span class="badge bg-warning text-dark">Unpaid</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            {% if not ds.Supplier_Paid %}
+                            <button type="button"
+                                    class="btn btn-sm btn-success fw-bold py-1 px-2"
+                                    data-item-row-id="{{ ds.Item_Row_ID }}"
+                                    data-order-id="{{ ds.Order_ID }}"
+                                    data-title="{{ ds.Item_Name }} — {{ ds.Supplier_Name or 'Supplier' }}"
+                                    data-amount="{{ '%.2f'|format(ds.Line_COGS) }}"
+                                    data-return-tab="dropship"
+                                    onclick="openSupplierPaymentModal(this)">
+                                Mark Paid
+                            </button>
+                            {% else %}
+                            <form method="post" action="/portal/{{ username }}/distribution" class="d-inline" onsubmit="return confirm('Mark this supplier payment back to Unpaid?');">
+                                <input type="hidden" name="action_type" value="update_supplier_payment">
+                                <input type="hidden" name="item_row_id" value="{{ ds.Item_Row_ID }}">
+                                <input type="hidden" name="supplier_paid" value="0">
+                                <input type="hidden" name="return_tab" value="dropship">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary py-1 px-2">Undo</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center high-contrast-muted py-5">
+                            No dropship line items logged yet. Toggle any item line to <strong>Dropship</strong> inside <strong>+ New Wholesale Order / DR</strong> to track direct supplier shipments here.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ======================================================================
+         TAB 5: CONTRACT PRICES, LIVE MARGIN WATCH & PRICE HISTORY
+         ====================================================================== -->
+    {% if active_tab == 'prices' %}
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="dist-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-white m-0" style="font-size: 15px;">Client Contract Prices &amp; Live Margin Watch</h5>
+                    <button class="btn btn-sm btn-info text-dark fw-bold" data-bs-toggle="modal" data-bs-target="#addContractPriceModal">+ Add / Update Contract Price</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover dist-table m-0">
+                        <thead>
+                            <tr>
+                                <th>Client</th>
+                                <th>Item &amp; Unit</th>
+                                <th class="text-end">Contract Price</th>
+                                <th class="text-end">Live WAC COGS</th>
+                                <th class="text-end">Live Margin</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for cp in client_prices %}
+                            <tr>
+                                <td class="fw-bold text-white">{{ cp.Client_Name or cp.Client_ID }}</td>
+                                <td>
+                                    <div class="fw-bold text-info">{{ cp.Item_Name }}</div>
+                                    <small class="high-contrast-muted">{{ cp.Sell_Unit }} ({{ "{:g}".format(cp.Base_Deduct_Per_Unit) }} {{ cp.Base_Unit }})</small>
+                                </td>
+                                <td class="text-end font-monospace fw-bold text-white">PHP {{ "{:,.2f}".format(cp.Custom_Price) }}</td>
+                                <td class="text-end font-monospace high-contrast-muted">PHP {{ "{:,.2f}".format(cp.Live_COGS) }}</td>
+                                <td class="text-end font-monospace">
+                                    <div class="{{ 'text-danger fw-bold' if cp.Live_Margin_Pct < 15 else 'text-success fw-bold' }}">
+                                        PHP {{ "{:,.2f}".format(cp.Live_Profit) }}
+                                    </div>
+                                    <span class="badge {{ 'bg-danger' if cp.Live_Margin_Pct < 10 else ('bg-warning text-dark' if cp.Live_Margin_Pct < 20 else 'bg-success') }}" style="font-size: 10px;">
+                                        {{ "%.1f"|format(cp.Live_Margin_Pct) }}%
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <form method="post" action="/portal/{{ username }}/distribution" onsubmit="return confirm('Remove this contract price override?');">
+                                        <input type="hidden" name="action_type" value="delete_client_price">
+                                        <input type="hidden" name="client_id" value="{{ cp.Client_ID }}">
+                                        <input type="hidden" name="ingredient_id" value="{{ cp.Ingredient_ID }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">Remove</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="6" class="text-center high-contrast-muted py-5">
+                                    No client-specific contract prices yet. Standard POS direct-sale prices apply until you set an account override.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="dist-card">
+                <h5 class="fw-bold text-white mb-3" style="font-size: 15px;">Selling Price Change History</h5>
+                <div class="table-responsive" style="max-height: 55vh; overflow-y: auto;">
+                    <table class="table table-dark table-sm dist-table m-0">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Item &amp; Client</th>
+                                <th class="text-end">Price Change</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ph in price_history %}
+                            <tr>
+                                <td class="small font-monospace high-contrast-muted">{{ ph.Changed_At[:10] }}</td>
+                                <td class="small">
+                                    <div class="fw-bold text-white">{{ ph.Item_Name }}</div>
+                                    <div class="high-contrast-muted">{{ ph.Client_Name or ph.Client_ID or 'Standard' }} &mdash; {{ ph.Notes }}</div>
+                                </td>
+                                <td class="text-end font-monospace small">
+                                    <span class="high-contrast-muted">{{ "{:,.2f}".format(ph.Old_Value) }}</span>
+                                    &rarr;
+                                    <b class="text-info">{{ "{:,.2f}".format(ph.New_Value) }}</b>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="3" class="text-center high-contrast-muted py-4">No price changes recorded yet.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ==========================================================================
+     MODAL 1: CREATE WHOLESALE ORDER / DELIVERY RECEIPT (DR)
+     ========================================================================== -->
+<div class="modal fade" id="createOrderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg">
+            <form method="post" action="/portal/{{ username }}/distribution" id="createOrderForm">
+                <input type="hidden" name="action_type" value="create_order">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold m-0 text-success">Create Wholesale Order &amp; Delivery Receipt (DR)</h5>
+                        <small class="high-contrast-muted">Mix base-stocked items (Warehouse) and direct-from-supplier items (Dropship) on one DR. Dropship lines skip local stock deduction.</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4" style="max-height: 76vh; overflow-y: auto;">
+                    <!-- CLIENT & ORDER METADATA -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label-custom text-info">Select Saved Client (Optional):</label>
+                            <select name="client_id" id="ordClientSelect" class="form-select form-select-sm bg-dark text-white border-info fw-bold" onchange="onOrderClientSelected()">
+                                <option value="">-- Walk-In / One-Time Buyer --</option>
+                                {% for cl in active_clients %}
+                                <option value="{{ cl.Client_ID }}">{{ cl.Client_Name }} ({{ cl.Payment_Terms }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-custom">Client / Business Name *:</label>
+                            <input type="text" name="client_name" id="ordClientNameInput" required class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. Brew Brothers Cafe">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label-custom">Order Date:</label>
+                            <input type="date" name="order_date" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" value="{{ today_str }}" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label-custom">Client PO Ref #:</label>
+                            <input type="text" name="po_ref" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Optional">
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label-custom">Contact Person:</label>
+                            <input type="text" name="contact_person" id="ordContactInput" class="form-control form-control-sm bg-dark text-white border-secondary">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-custom">Phone / Mobile:</label>
+                            <input type="text" name="phone" id="ordPhoneInput" class="form-control form-control-sm bg-dark text-white border-secondary">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-custom">Payment Terms:</label>
+                            <select name="payment_terms" id="ordTermsSelect" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="syncOrderTermsDays()">
+                                {% for term in payment_terms_list %}
+                                <option value="{{ term }}">{{ term }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-custom">Order Status:</label>
+                            <select name="order_status" class="form-select form-select-sm bg-dark text-white border-warning fw-bold">
+                                <option value="Confirmed" selected>Confirmed (Deduct Warehouse Stock)</option>
+                                <option value="Delivered">Delivered (Deduct Warehouse Stock)</option>
+                                <option value="Draft">Draft / Quote (Do Not Deduct Stock)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-8">
+                            <label class="form-label-custom">Delivery Address:</label>
+                            <input type="text" name="delivery_address" id="ordAddressInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Store branch address...">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-custom">Delivery / Driver Notes:</label>
+                            <input type="text" name="notes" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. Delivery fee paid by client upon receiving">
+                        </div>
+                    </div>
+                    <input type="hidden" name="terms_days" id="ordTermsDaysInput" value="0">
+
+                    <!-- QUICK CATALOG PICKER BAR -->
+                    <div class="p-2 rounded mb-3 d-flex flex-wrap gap-2 align-items-center" style="background: #161622; border: 1px solid #3b8ed066;">
+                        <span class="small fw-bold text-info text-uppercase">Add Item:</span>
+                        <select id="catalogQuickPicker" class="form-select form-select-sm bg-dark text-white border-secondary" style="max-width: 440px;">
+                            <option value="">-- Choose Inventory Item --</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-info text-dark fw-bold" onclick="addSelectedCatalogItem(false)">+ Warehouse</button>
+                        <button type="button" class="btn btn-sm text-white fw-bold" style="background: #7c3aed;" onclick="addSelectedCatalogItem(true)">+ Dropship</button>
+                        <button type="button" class="btn btn-sm btn-outline-light fw-bold" onclick="addCustomOrderLine()">+ Custom Line</button>
+                        <div class="form-check form-switch ms-auto mb-0">
+                            <input class="form-check-input" type="checkbox" id="pickerIncludePrepped" onchange="rebuildCatalogPicker()">
+                            <label class="form-check-label small text-warning fw-bold" for="pickerIncludePrepped">Include Prepped</label>
+                        </div>
+                    </div>
+
+                    <!-- ORDER LINE ITEMS TABLE -->
+                    <div class="table-responsive mb-3">
+                        <table class="table table-dark table-sm dist-table m-0">
+                            <thead>
+                                <tr>
+                                    <th style="width: 26%;">Item Name &amp; Fulfillment</th>
+                                    <th style="width: 16%;">Sell Unit / Tier</th>
+                                    <th style="width: 8%;" class="text-center">Qty</th>
+                                    <th style="width: 13%;" class="text-center">Base Deduct / Unit</th>
+                                    <th style="width: 13%;" class="text-end">Unit Price (PHP)</th>
+                                    <th style="width: 11%;" class="text-end">Line Total</th>
+                                    <th style="width: 9%;" class="text-end">Est. Margin</th>
+                                    <th style="width: 4%;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="orderBuilderTbody">
+                                <tr id="orderBuilderEmptyRow">
+                                    <td colspan="8" class="text-center high-contrast-muted py-4">
+                                        Pick an item above and click <strong>+ Warehouse</strong> (from base stock) or <strong>+ Dropship</strong> (direct from supplier).
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- TOTALS, FEES, OPTIONS & INITIAL PAYMENT -->
+                    <div class="row g-3 align-items-stretch">
+                        <div class="col-md-6">
+                            <div class="order-line-box h-100">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label-custom">Discount (PHP):</label>
+                                        <input type="number" step="0.01" min="0" name="discount_amount" id="ordDiscountInput" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" value="0.00" oninput="recalcOrderBuilderTotals()">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label-custom">Delivery / Shipping Fee (PHP):</label>
+                                        <input type="number" step="0.01" min="0" name="delivery_fee" id="ordDeliveryFeeInput" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" value="0.00" oninput="recalcOrderBuilderTotals()">
+                                    </div>
+                                </div>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label-custom text-success">Initial Payment (Optional):</label>
+                                        <input type="number" step="0.01" min="0" name="initial_payment" class="form-control form-control-sm bg-dark text-white border-success font-monospace" value="0.00" placeholder="0.00">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label-custom">Pay Method:</label>
+                                        <select name="initial_payment_method" class="form-select form-select-sm bg-dark text-white border-secondary">
+                                            {% for m in payment_methods %}
+                                            <option value="{{ m }}">{{ m }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label-custom">Ref #:</label>
+                                        <input type="text" name="initial_payment_ref" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="GCash / Bank ref">
+                                    </div>
+                                </div>
+                                <div class="form-check form-switch mb-1">
+                                    <input class="form-check-input" type="checkbox" name="save_contract_prices" value="yes" id="ordSaveContractChk">
+                                    <label class="form-check-label small text-info fw-bold" for="ordSaveContractChk">Save these unit prices as this client's default contract prices</label>
+                                </div>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" name="allow_negative" value="yes" id="ordAllowNegChk">
+                                    <label class="form-check-label small text-warning fw-bold" for="ordAllowNegChk">Allow negative warehouse stock override (Warehouse lines only)</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="order-summary-strip h-100 d-flex flex-column justify-content-between font-monospace">
+                                <div>
+                                    <div class="d-flex justify-content-between mb-1 small"><span>Items Subtotal:</span><span id="ordSubtotalDisplay">PHP 0.00</span></div>
+                                    <div class="d-flex justify-content-between mb-1 small text-warning"><span>Discount:</span><span id="ordDiscountDisplay">-PHP 0.00</span></div>
+                                    <div class="d-flex justify-content-between mb-2 small"><span>Delivery Fee:</span><span id="ordFeeDisplay">PHP 0.00</span></div>
+                                    <div class="d-flex justify-content-between border-top border-secondary pt-2 fs-5 fw-bold text-white">
+                                        <span>GRAND TOTAL:</span><span id="ordGrandTotalDisplay">PHP 0.00</span>
+                                    </div>
+                                </div>
+                                <div class="border-top border-secondary pt-2 mt-2 small">
+                                    <div class="d-flex justify-content-between high-contrast-muted"><span>Estimated Total COGS:</span><span id="ordCogsDisplay">PHP 0.00</span></div>
+                                    <div class="d-flex justify-content-between" id="ordDropshipCogsRow" style="display: none !important; color: #c4b5fd;">
+                                        <span>↳ Dropship Supplier Cost:</span>
+                                        <span id="ordDropshipCogsDisplay">PHP 0.00</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between fw-bold"><span class="text-white">Estimated Gross Profit:</span><span id="ordProfitDisplay" class="text-success">PHP 0.00 (0.0%)</span></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-success fw-bold px-4">Create Wholesale Order / DR</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
+     MODAL 2: ADD NEW CLIENT
+     ========================================================================== -->
+<div class="modal fade" id="addClientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg">
+            <form method="post" action="/portal/{{ username }}/distribution">
+                <input type="hidden" name="action_type" value="add_client">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold m-0 text-white">Register New Wholesale / Distribution Client</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Business / Client Name *:</label>
+                            <input type="text" name="client_name" required class="form-control bg-dark text-white border-secondary" placeholder="e.g. Kapehan sa Kanto">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Contact Person:</label>
+                            <input type="text" name="contact_person" class="form-control bg-dark text-white border-secondary" placeholder="Owner / Purchasing Officer">
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Phone / Viber / Mobile:</label>
+                            <input type="text" name="phone" class="form-control bg-dark text-white border-secondary" placeholder="09XX-XXX-XXXX">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Email:</label>
+                            <input type="email" name="email" class="form-control bg-dark text-white border-secondary" placeholder="client@example.com">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-custom">Delivery Address:</label>
+                        <input type="text" name="address" class="form-control bg-dark text-white border-secondary" placeholder="Full store / warehouse delivery address">
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Default Payment Terms:</label>
+                            <select name="payment_terms" class="form-select bg-dark text-white border-secondary">
+                                {% for term in payment_terms_list %}
+                                <option value="{{ term }}">{{ term }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Custom Terms Days (Optional Override):</label>
+                            <input type="number" min="0" name="terms_days" class="form-control bg-dark text-white border-secondary font-monospace" placeholder="Leave blank to match selected term">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label-custom">Notes / Delivery Schedule:</label>
+                        <input type="text" name="notes" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Mon/Thu deliveries only, look for Manager Anna">
+                    </div>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">Save Client Account</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
+     MODAL 3: RECORD CLIENT PAYMENT
+     ========================================================================== -->
+<div class="modal fade" id="recordPaymentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg">
+            <form method="post" action="/portal/{{ username }}/distribution">
+                <input type="hidden" name="action_type" value="record_payment">
+                <input type="hidden" name="order_id" id="payModalOrderId">
+                <input type="hidden" name="return_tab" id="payModalReturnTab" value="{{ active_tab }}">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold m-0 text-success">Record Client Payment</h5>
+                        <small class="high-contrast-muted" id="payModalSubtitle"></small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Amount Received (PHP) *:</label>
+                            <input type="number" step="0.01" min="0.01" name="amount" id="payModalAmountInput" required class="form-control bg-dark text-white border-success font-monospace fw-bold">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Payment Date:</label>
+                            <input type="date" name="payment_date" value="{{ today_str }}" required class="form-control bg-dark text-white border-secondary font-monospace">
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Payment Method:</label>
+                            <select name="method" class="form-select bg-dark text-white border-secondary fw-bold">
+                                {% for m in payment_methods %}
+                                <option value="{{ m }}">{{ m }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Reference / Check #:</label>
+                            <input type="text" name="reference_no" class="form-control bg-dark text-white border-secondary" placeholder="e.g. GCash Ref #12345">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label-custom">Notes:</label>
+                        <input type="text" name="notes" class="form-control bg-dark text-white border-secondary" placeholder="Optional remarks...">
+                    </div>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-success fw-bold px-4">Post Payment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
+     MODAL 4: ADD / UPDATE CLIENT CONTRACT PRICE
+     ========================================================================== -->
+<div class="modal fade" id="addContractPriceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg">
+            <form method="post" action="/portal/{{ username }}/distribution">
+                <input type="hidden" name="action_type" value="save_client_price">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold m-0 text-info">Set Client Contract Price</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label-custom">Client *:</label>
+                        <select name="client_id" required class="form-select bg-dark text-white border-secondary">
+                            <option value="" disabled selected>Select client...</option>
+                            {% for cl in active_clients %}
+                            <option value="{{ cl.Client_ID }}">{{ cl.Client_Name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-custom">Inventory Item *:</label>
+                        <select name="ingredient_id" id="cpItemSelect" required class="form-select bg-dark text-white border-secondary" onchange="onContractPriceItemChange()">
+                            <option value="" disabled selected>Select item...</option>
+                            {% for it in catalog %}
+                            <option value="{{ it.id }}">{{ it.name }} [{{ it.type }}] (Cost: PHP {{ '%.2f'|format(it.default_cogs) }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div id="cpTierPresetBar" class="mb-3 d-flex gap-2" style="display: none !important;">
+                        <button type="button" class="btn btn-sm btn-outline-success fw-bold flex-fill" onclick="applyContractTierPreset('single')">Use Single / Piece Defaults</button>
+                        <button type="button" class="btn btn-sm btn-outline-info fw-bold flex-fill" onclick="applyContractTierPreset('case')">Use Case / Bulk Defaults</button>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label-custom">Contract Price (PHP) *:</label>
+                            <input type="number" step="0.01" min="0.01" name="custom_price" id="cpPriceInput" required class="form-control bg-dark text-white border-info font-monospace fw-bold" oninput="updateContractMarginHint()">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-custom">Sell Unit Label:</label>
+                            <input type="text" name="sell_unit" id="cpSellUnitInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Piece / Case">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-custom">Base Deduct / Unit:</label>
+                            <input type="number" step="any" min="0.0001" name="deduct_per_unit" id="cpDeductInput" class="form-control bg-dark text-white border-secondary font-monospace" oninput="updateContractMarginHint()">
+                        </div>
+                    </div>
+                    <div id="cpMarginHint" class="small fw-bold text-info mb-3"></div>
+                    <div>
+                        <label class="form-label-custom">Reason / Note:</label>
+                        <input type="text" name="notes" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Q1 agreed wholesale rate">
+                    </div>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-info text-dark fw-bold px-4">Save Contract Price</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
+     MODAL 5: MARK DROPSHIP SUPPLIER PAID
+     ========================================================================== -->
+<div class="modal fade" id="supplierPaymentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg" style="border-color: #7c3aed;">
+            <form method="post" action="/portal/{{ username }}/distribution">
+                <input type="hidden" name="action_type" value="update_supplier_payment">
+                <input type="hidden" name="supplier_paid" value="1">
+                <input type="hidden" name="item_row_id" id="supPayItemRowId">
+                <input type="hidden" name="order_id" id="supPayOrderId">
+                <input type="hidden" name="return_tab" id="supPayReturnTab" value="{{ active_tab }}">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center" style="background: #1c142e;">
+                    <div>
+                        <h5 class="fw-bold m-0" style="color: #c4b5fd;">Record Dropship Supplier Payment</h5>
+                        <small class="high-contrast-muted" id="supPaySubtitle"></small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="p-2 px-3 rounded mb-3 font-monospace d-flex justify-content-between align-items-center" style="background: #161622; border: 1px solid #3f3f46;">
+                        <span class="small high-contrast-muted">Supplier Cost Due:</span>
+                        <span class="fw-bold text-warning fs-6" id="supPayAmountDisplay">PHP 0.00</span>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Payment Date:</label>
+                            <input type="date" name="supplier_payment_date" value="{{ today_str }}" required class="form-control bg-dark text-white border-secondary font-monospace">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Payment Method:</label>
+                            <select name="supplier_payment_method" class="form-select bg-dark text-white border-secondary fw-bold">
+                                {% for m in payment_methods %}
+                                <option value="{{ m }}" {% if m == 'GCash' %}selected{% endif %}>{{ m }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label-custom">Transfer Reference / Receipt #:</label>
+                        <input type="text" name="supplier_payment_ref" id="supPayRefInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. GCash Ref #, Bank Transfer Ref, Shott SO #">
+                    </div>
+                    <small class="high-contrast-muted d-block" style="font-size: 11px;">
+                        Note: This marks your dropship supplier remittance as paid without creating a duplicate Operating Expense (the cost is already captured in COGS).
+                    </small>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm text-white fw-bold px-4" style="background: #7c3aed;">Confirm Supplier Paid</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+const DIST_CLIENTS = {{ active_clients_json|safe }};
+const DIST_CATALOG = {{ catalog_json|safe }};
+const DIST_CLIENT_PRICES = {{ client_prices_map_json|safe }};
+const TERM_DAYS_MAP = {
+    'COD': 0,
+    '7 Days': 7,
+    '15 Days': 15,
+    '30 Days': 30,
+    '45 Days': 45,
+    '60 Days': 60
+};
+
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getCatalogItemById(id) {
+    return DIST_CATALOG.find(item => String(item.id) === String(id)) || null;
+}
+
+function rebuildCatalogPicker() {
+    const sel = document.getElementById('catalogQuickPicker');
+    if (!sel) return;
+    const includePrepped = document.getElementById('pickerIncludePrepped')?.checked || false;
+    let html = '<option value="">-- Choose Inventory Item --</option>';
+
+    DIST_CATALOG.forEach(it => {
+        if (!includePrepped && it.type === 'PREPPED') return;
+        const typeTag = it.type === 'PREPPED' ? ' [PREPPED]' : '';
+        let priceParts = [];
+        if (it.single_selling_price > 0) {
+            priceParts.push(`Single: PHP ${Number(it.single_selling_price).toFixed(2)}`);
+        }
+        if (it.has_case_option && it.bulk_selling_price > 0) {
+            const eaText = it.bulk_per_unit_price > 0 ? ` (${Number(it.bulk_per_unit_price).toFixed(2)}/ea)` : '';
+            priceParts.push(`Case: PHP ${Number(it.bulk_selling_price).toFixed(2)}${eaText}`);
+        }
+        const priceTag = priceParts.length ? ` | ${priceParts.join(' | ')}` : '';
+        html += `<option value="${escapeHtml(it.id)}">${escapeHtml(it.name)}${typeTag} — Stock: ${it.current_stock} ${escapeHtml(it.base_unit)}${priceTag}</option>`;
+    });
+    sel.innerHTML = html;
+}
+
+function initNewOrderModal() {
+    rebuildCatalogPicker();
+    syncOrderTermsDays();
+    recalcOrderBuilderTotals();
+}
+
+function startOrderForClient(clientId) {
+    initNewOrderModal();
+    const sel = document.getElementById('ordClientSelect');
+    if (sel) {
+        sel.value = clientId;
+        onOrderClientSelected();
+    }
+    const modalEl = document.getElementById('createOrderModal');
+    if (modalEl) {
+        new bootstrap.Modal(modalEl).show();
+    }
+}
+
+function onOrderClientSelected() {
+    const cid = document.getElementById('ordClientSelect')?.value || '';
+    const client = DIST_CLIENTS.find(c => String(c.Client_ID) === String(cid));
+    if (client) {
+        document.getElementById('ordClientNameInput').value = client.Client_Name || '';
+        document.getElementById('ordContactInput').value = client.Contact_Person || '';
+        document.getElementById('ordPhoneInput').value = client.Phone || '';
+        document.getElementById('ordAddressInput').value = client.Address || '';
+        document.getElementById('ordTermsSelect').value = client.Payment_Terms || 'COD';
+        document.getElementById('ordTermsDaysInput').value = client.Terms_Days ?? (TERM_DAYS_MAP[client.Payment_Terms] || 0);
+    }
+    const clientPriceDict = DIST_CLIENT_PRICES[cid] || {};
+    document.querySelectorAll('#orderBuilderTbody tr.builder-line-row').forEach(tr => {
+        const iid = tr.getAttribute('data-ing-id') || '';
+        if (!iid) return;
+        const override = clientPriceDict[iid];
+        const contractBtn = tr.querySelector('.tier-btn-contract');
+        if (contractBtn) {
+            contractBtn.style.display = override ? '' : 'none';
+        }
+        if (override) {
+            applyTierToRow(tr, 'contract');
+        }
+    });
+    recalcOrderBuilderTotals();
+}
+
+function syncOrderTermsDays() {
+    const term = document.getElementById('ordTermsSelect')?.value || 'COD';
+    const daysInp = document.getElementById('ordTermsDaysInput');
+    if (daysInp && term in TERM_DAYS_MAP) {
+        daysInp.value = TERM_DAYS_MAP[term];
+    }
+}
+
+function addSelectedCatalogItem(asDropship) {
+    const sel = document.getElementById('catalogQuickPicker');
+    const iid = sel ? sel.value : '';
+    if (!iid) return;
+    const item = getCatalogItemById(iid);
+    if (!item) return;
+
+    const cid = document.getElementById('ordClientSelect')?.value || '';
+    const contract = (DIST_CLIENT_PRICES[cid] || {})[iid] || null;
+
+    let initialTier = 'single';
+    let sellUnit = item.single_sell_unit || item.default_sell_unit;
+    let deductQty = item.single_deduct_qty || item.default_deduct_qty;
+    let unitPrice = item.single_selling_price > 0 ? item.single_selling_price : item.single_cogs;
+
+    if (contract) {
+        initialTier = 'contract';
+        sellUnit = contract.sell_unit || sellUnit;
+        deductQty = contract.deduct_qty > 0 ? contract.deduct_qty : deductQty;
+        unitPrice = contract.custom_price > 0 ? contract.custom_price : unitPrice;
+    }
+
+    appendOrderBuilderRow({
+        ingId: item.id,
+        name: item.name,
+        brand: item.brand || '',
+        type: item.type,
+        baseUnit: item.base_unit,
+        sellUnit: sellUnit,
+        qty: 1,
+        deductPerUnit: deductQty,
+        unitPrice: unitPrice,
+        wacPerBase: item.wac_per_base,
+        availStock: item.current_stock,
+        hasCaseOption: Boolean(item.has_case_option),
+        singleDeductBase: item.single_deduct_qty || 1,
+        hasContract: Boolean(contract),
+        activeTier: initialTier,
+        fulfillmentType: asDropship ? 'DROPSHIP' : 'WAREHOUSE'
+    });
+
+    sel.value = '';
+}
+
+function addCustomOrderLine() {
+    appendOrderBuilderRow({
+        ingId: '',
+        name: '',
+        brand: '',
+        type: 'CUSTOM',
+        baseUnit: '',
+        sellUnit: 'pcs',
+        qty: 1,
+        deductPerUnit: 0,
+        unitPrice: 0,
+        wacPerBase: 0,
+        availStock: 0,
+        hasCaseOption: false,
+        singleDeductBase: 1,
+        hasContract: false,
+        activeTier: 'custom',
+        fulfillmentType: 'WAREHOUSE'
+    });
+}
+
+function appendOrderBuilderRow(cfg) {
+    const tbody = document.getElementById('orderBuilderTbody');
+    const emptyRow = document.getElementById('orderBuilderEmptyRow');
+    if (emptyRow) emptyRow.style.display = 'none';
+
+    const tr = document.createElement('tr');
+    tr.className = 'builder-line-row';
+    tr.setAttribute('data-ing-id', cfg.ingId || '');
+    tr.setAttribute('data-wac-base', String(cfg.wacPerBase || 0));
+    tr.setAttribute('data-avail-stock', String(cfg.availStock || 0));
+    tr.setAttribute('data-base-unit', cfg.baseUnit || '');
+    tr.setAttribute('data-single-deduct', String(cfg.singleDeductBase || 1));
+
+    const isCustom = !cfg.ingId;
+    const isDropship = (cfg.fulfillmentType === 'DROPSHIP');
+    const contractBadge = cfg.hasContract ? '<span class="badge bg-warning text-dark ms-1 line-contract-badge" style="font-size: 9.5px;">Contract</span>' : '';
+    const defaultSupUnitCost = (!isCustom && (cfg.wacPerBase || 0) > 0)
+        ? ((cfg.deductPerUnit || 1) * (cfg.wacPerBase || 0)).toFixed(2)
+        : '0.00';
+
+    let tierSwitcherHtml = '';
+    if (!isCustom && (cfg.hasCaseOption || cfg.hasContract)) {
+        const singleCls = cfg.activeTier === 'single' ? ' active-single' : '';
+        const caseCls = cfg.activeTier === 'case' ? ' active-case' : '';
+        const contractCls = cfg.activeTier === 'contract' ? ' active-contract' : '';
+        const caseBtnHtml = cfg.hasCaseOption
+            ? `<button type="button" class="tier-btn tier-btn-case${caseCls}" onclick="applyTierToRow(this.closest('tr'), 'case')">Case</button>`
+            : '';
+        const contractBtnStyle = cfg.hasContract ? '' : 'display: none;';
+        tierSwitcherHtml = `
+            <div class="tier-switch-group">
+                <button type="button" class="tier-btn tier-btn-single${singleCls}" onclick="applyTierToRow(this.closest('tr'), 'single')">Piece</button>
+                ${caseBtnHtml}
+                <button type="button" class="tier-btn tier-btn-contract${contractCls}" style="${contractBtnStyle}" onclick="applyTierToRow(this.closest('tr'), 'contract')">Client</button>
+            </div>
+        `;
+    }
+
+    tr.innerHTML = `
+        <td>
+            <input type="hidden" name="item_ingredient_id[]" value="${escapeHtml(cfg.ingId)}">
+            <input type="hidden" name="item_type[]" value="${escapeHtml(cfg.type)}">
+            <input type="hidden" name="item_fulfillment_type[]" class="line-fulfill-hidden" value="${isDropship ? 'DROPSHIP' : 'WAREHOUSE'}">
+            ${isCustom
+                ? `<input type="text" name="item_name[]" required class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Custom item or fee...">`
+                : `<input type="hidden" name="item_name[]" value="${escapeHtml(cfg.name)}"><div class="fw-bold text-white">${escapeHtml(cfg.name)}${contractBadge}</div><div class="small high-contrast-muted line-stock-note">Stock: ${Number(cfg.availStock).toLocaleString()} ${escapeHtml(cfg.baseUnit)}</div>`
+            }
+            <div class="fulfill-switch-group">
+                <button type="button" class="fulfill-btn fulfill-btn-wh${!isDropship ? ' active-warehouse' : ''}" onclick="setRowFulfillment(this.closest('tr'), 'WAREHOUSE')">Warehouse</button>
+                <button type="button" class="fulfill-btn fulfill-btn-ds${isDropship ? ' active-dropship' : ''}" onclick="setRowFulfillment(this.closest('tr'), 'DROPSHIP')">Dropship</button>
+            </div>
+            <div class="dropship-fields-box" style="display: ${isDropship ? 'block' : 'none'};">
+                <input type="text" name="item_supplier_name[]" list="supplierNamesDatalist" class="form-control form-control-sm bg-dark text-white border-secondary mb-1 line-sup-name-input" style="font-size: 11px;" value="${escapeHtml(cfg.brand || '')}" placeholder="Supplier (e.g. Shott, QC Roaster)">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-secondary border-secondary text-white" style="font-size: 10px;">Sup. Cost</span>
+                    <input type="number" step="0.01" min="0" name="item_supplier_cost[]" class="form-control bg-dark text-warning border-secondary font-monospace text-end fw-bold line-sup-cost-input" style="font-size: 11px;" value="${isDropship ? defaultSupUnitCost : ''}" placeholder="Net cost / unit" oninput="onSupplierCostManualEdit(this)">
+                </div>
+            </div>
+            <input type="text" name="item_notes[]" class="form-control form-control-sm bg-dark text-white border-secondary mt-1" style="font-size: 11px;" placeholder="Optional line note...">
+        </td>
+        <td>
+            ${tierSwitcherHtml}
+            <input type="text" name="item_sell_unit[]" class="form-control form-control-sm bg-dark text-white border-secondary line-unit-input" value="${escapeHtml(cfg.sellUnit)}" required>
+        </td>
+        <td>
+            <input type="number" step="any" min="0.001" name="item_qty[]" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace text-center line-qty-input" value="${cfg.qty}" required oninput="recalcOrderBuilderTotals()">
+        </td>
+        <td>
+            ${isCustom
+                ? `<input type="hidden" name="item_deduct_per_unit[]" value="0"><span class="small high-contrast-muted d-block text-center line-deduct-ds-badge">${isDropship ? '<span class="badge-dropship">0 Stock</span>' : 'No Stock'}</span>`
+                : `<div class="input-group input-group-sm line-deduct-group" style="display: ${isDropship ? 'none' : 'flex'};"><input type="number" step="any" min="0.0001" name="item_deduct_per_unit[]" class="form-control bg-dark text-white border-secondary font-monospace text-center line-deduct-input" value="${cfg.deductPerUnit}" oninput="recalcOrderBuilderTotals()"><span class="input-group-text bg-secondary border-secondary text-white">${escapeHtml(cfg.baseUnit)}</span></div><div class="text-center line-deduct-ds-badge" style="display: ${isDropship ? 'block' : 'none'};"><span class="badge-dropship">Dropship</span><div class="small high-contrast-muted" style="font-size: 10px;">0 stock deducted</div></div>`
+            }
+        </td>
+        <td>
+            <input type="number" step="0.01" min="0" name="item_unit_price[]" class="form-control form-control-sm bg-dark text-white border-success font-monospace text-end fw-bold line-price-input" value="${Number(cfg.unitPrice || 0).toFixed(2)}" required oninput="recalcOrderBuilderTotals()">
+            <div class="line-per-unit-note"></div>
+        </td>
+        <td class="text-end font-monospace fw-bold line-total-cell">PHP 0.00</td>
+        <td class="text-end font-monospace small line-margin-cell">0.0%</td>
+        <td class="text-end">
+            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removeOrderBuilderRow(this)">X</button>
+        </td>
+    `;
+    tbody.appendChild(tr);
+    recalcOrderBuilderTotals();
+}
+
+function onSupplierCostManualEdit(inp) {
+    if (inp) {
+        inp.dataset.manualSupCost = inp.value.trim() !== '' ? 'true' : 'false';
+    }
+    recalcOrderBuilderTotals();
+}
+
+function setRowFulfillment(tr, mode) {
+    if (!tr) return;
+    const isDropship = (mode === 'DROPSHIP');
+    const hiddenInp = tr.querySelector('.line-fulfill-hidden');
+    if (hiddenInp) hiddenInp.value = isDropship ? 'DROPSHIP' : 'WAREHOUSE';
+
+    const whBtn = tr.querySelector('.fulfill-btn-wh');
+    const dsBtn = tr.querySelector('.fulfill-btn-ds');
+    if (whBtn) whBtn.classList.toggle('active-warehouse', !isDropship);
+    if (dsBtn) dsBtn.classList.toggle('active-dropship', isDropship);
+
+    const dsBox = tr.querySelector('.dropship-fields-box');
+    if (dsBox) dsBox.style.display = isDropship ? 'block' : 'none';
+
+    const deductGrp = tr.querySelector('.line-deduct-group');
+    const dsBadge = tr.querySelector('.line-deduct-ds-badge');
+    if (deductGrp) deductGrp.style.display = isDropship ? 'none' : 'flex';
+    if (dsBadge) {
+        if (deductGrp) {
+            dsBadge.style.display = isDropship ? 'block' : 'none';
+        } else {
+            dsBadge.innerHTML = isDropship ? '<span class="badge-dropship">0 Stock</span>' : 'No Stock';
+        }
+    }
+
+    if (isDropship) {
+        const supCostInp = tr.querySelector('.line-sup-cost-input');
+        if (supCostInp && supCostInp.dataset.manualSupCost !== 'true' && supCostInp.value.trim() === '') {
+            const deduct = parseFloat(tr.querySelector('.line-deduct-input')?.value || '1') || 1;
+            const wacBase = parseFloat(tr.getAttribute('data-wac-base') || '0') || 0;
+            supCostInp.value = (deduct * wacBase).toFixed(2);
+        }
+    }
+
+    recalcOrderBuilderTotals();
+}
+
+function applyTierToRow(tr, tier) {
+    if (!tr) return;
+    const iid = tr.getAttribute('data-ing-id') || '';
+    const item = getCatalogItemById(iid);
+    if (!item) return;
+
+    const cid = document.getElementById('ordClientSelect')?.value || '';
+    const contract = (DIST_CLIENT_PRICES[cid] || {})[iid] || null;
+
+    const unitInp = tr.querySelector('.line-unit-input');
+    const deductInp = tr.querySelector('.line-deduct-input');
+    const priceInp = tr.querySelector('.line-price-input');
+
+    if (tier === 'case' && item.has_case_option) {
+        if (unitInp) unitInp.value = item.bulk_sell_unit || item.purchase_unit || 'Case';
+        if (deductInp) deductInp.value = item.bulk_deduct_qty || item.pack_size || 12;
+        const casePrice = item.bulk_selling_price > 0 ? item.bulk_selling_price : item.bulk_cogs;
+        if (priceInp) priceInp.value = Number(casePrice || 0).toFixed(2);
+    } else if (tier === 'contract' && contract) {
+        if (unitInp && contract.sell_unit) unitInp.value = contract.sell_unit;
+        if (deductInp && contract.deduct_qty > 0) deductInp.value = contract.deduct_qty;
+        if (priceInp && contract.custom_price > 0) priceInp.value = Number(contract.custom_price).toFixed(2);
+    } else {
+        tier = 'single';
+        if (unitInp) unitInp.value = item.single_sell_unit || item.default_sell_unit;
+        if (deductInp) deductInp.value = item.single_deduct_qty || item.default_deduct_qty || 1;
+        const singlePrice = item.single_selling_price > 0 ? item.single_selling_price : item.single_cogs;
+        if (priceInp) priceInp.value = Number(singlePrice || 0).toFixed(2);
+    }
+
+    // Keep default supplier cost synced on Dropship lines until manually edited
+    const supCostInp = tr.querySelector('.line-sup-cost-input');
+    const isDropship = (tr.querySelector('.line-fulfill-hidden')?.value === 'DROPSHIP');
+    if (isDropship && supCostInp && supCostInp.dataset.manualSupCost !== 'true') {
+        const newDeduct = parseFloat(deductInp?.value || '1') || 1;
+        const wacBase = parseFloat(tr.getAttribute('data-wac-base') || '0') || 0;
+        supCostInp.value = (newDeduct * wacBase).toFixed(2);
+    }
+
+    const sBtn = tr.querySelector('.tier-btn-single');
+    const cBtn = tr.querySelector('.tier-btn-case');
+    const kBtn = tr.querySelector('.tier-btn-contract');
+    if (sBtn) sBtn.classList.toggle('active-single', tier === 'single');
+    if (cBtn) cBtn.classList.toggle('active-case', tier === 'case');
+    if (kBtn) kBtn.classList.toggle('active-contract', tier === 'contract');
+
+    recalcOrderBuilderTotals();
+}
+
+function removeOrderBuilderRow(btn) {
+    const tr = btn.closest('tr');
+    if (tr) tr.remove();
+    const tbody = document.getElementById('orderBuilderTbody');
+    const remaining = tbody ? tbody.querySelectorAll('tr.builder-line-row').length : 0;
+    const emptyRow = document.getElementById('orderBuilderEmptyRow');
+    if (emptyRow && remaining === 0) emptyRow.style.display = '';
+    recalcOrderBuilderTotals();
+}
+
+function recalcOrderBuilderTotals() {
+    let subtotal = 0.0;
+    let totalCogs = 0.0;
+    let dropshipCogs = 0.0;
+
+    document.querySelectorAll('#orderBuilderTbody tr.builder-line-row').forEach(tr => {
+        const qty = parseFloat(tr.querySelector('.line-qty-input')?.value || '0') || 0;
+        const price = parseFloat(tr.querySelector('.line-price-input')?.value || '0') || 0;
+        const deduct = parseFloat(tr.querySelector('.line-deduct-input')?.value || '0') || 0;
+        const singleBase = parseFloat(tr.getAttribute('data-single-deduct') || '1') || 1;
+        const wacBase = parseFloat(tr.getAttribute('data-wac-base') || '0') || 0;
+        const avail = parseFloat(tr.getAttribute('data-avail-stock') || '0') || 0;
+        const baseUnit = tr.getAttribute('data-base-unit') || '';
+        const ingId = tr.getAttribute('data-ing-id') || '';
+        const isDropship = (tr.querySelector('.line-fulfill-hidden')?.value === 'DROPSHIP');
+
+        const lineTotal = qty * price;
+        let lineCogs = 0.0;
+
+        if (isDropship) {
+            const supCostRaw = tr.querySelector('.line-sup-cost-input')?.value?.trim() ?? '';
+            const supUnitCost = supCostRaw !== '' ? (parseFloat(supCostRaw) || 0) : (deduct * wacBase);
+            lineCogs = qty * supUnitCost;
+            dropshipCogs += lineCogs;
+        } else {
+            lineCogs = qty * deduct * wacBase;
+        }
+
+        const lineProfit = lineTotal - lineCogs;
+        const marginPct = lineTotal > 0 ? (lineProfit / lineTotal * 100) : 0;
+
+        subtotal += lineTotal;
+        totalCogs += lineCogs;
+
+        const totalCell = tr.querySelector('.line-total-cell');
+        if (totalCell) totalCell.textContent = 'PHP ' + lineTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        const perUnitEl = tr.querySelector('.line-per-unit-note');
+        if (perUnitEl) {
+            const unitsInside = singleBase > 0 ? (deduct / singleBase) : 0;
+            if (ingId && unitsInside > 1.001 && price > 0) {
+                perUnitEl.textContent = `PHP ${(price / unitsInside).toFixed(2)} / ea`;
+            } else {
+                perUnitEl.textContent = '';
+            }
+        }
+
+        const marginCell = tr.querySelector('.line-margin-cell');
+        if (marginCell) {
+            const cls = marginPct < 10 ? 'text-danger fw-bold' : (marginPct < 20 ? 'text-warning fw-bold' : 'text-success fw-bold');
+            marginCell.innerHTML = `<span class="${cls}">${marginPct.toFixed(1)}%</span>`;
+        }
+
+        if (ingId) {
+            const stockNote = tr.querySelector('.line-stock-note');
+            if (stockNote) {
+                if (isDropship) {
+                    stockNote.innerHTML = `<span style="color: #c4b5fd;">Dropship: Local stock untouched</span>`;
+                } else {
+                    const totalNeed = qty * deduct;
+                    if (totalNeed > avail + 1e-6) {
+                        stockNote.innerHTML = `<span class="text-danger fw-bold">Shortage: Need ${totalNeed.toLocaleString()} ${escapeHtml(baseUnit)} (Have ${avail.toLocaleString()})</span>`;
+                    } else {
+                        stockNote.innerHTML = `Stock: ${avail.toLocaleString()} ${escapeHtml(baseUnit)} (Deducts ${totalNeed.toLocaleString()})`;
+                    }
+                }
+            }
+        }
+    });
+
+    const discount = Math.max(0, parseFloat(document.getElementById('ordDiscountInput')?.value || '0') || 0);
+    const fee = Math.max(0, parseFloat(document.getElementById('ordDeliveryFeeInput')?.value || '0') || 0);
+    const grand = Math.max(0, subtotal - discount + fee);
+    const netSales = Math.max(0, subtotal - discount);
+    const grossProfit = netSales - totalCogs;
+    const overallMargin = netSales > 0 ? (grossProfit / netSales * 100) : 0;
+
+    const fmt = n => 'PHP ' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const subEl = document.getElementById('ordSubtotalDisplay');
+    const discEl = document.getElementById('ordDiscountDisplay');
+    const feeEl = document.getElementById('ordFeeDisplay');
+    const grandEl = document.getElementById('ordGrandTotalDisplay');
+    const cogsEl = document.getElementById('ordCogsDisplay');
+    const dsRow = document.getElementById('ordDropshipCogsRow');
+    const dsEl = document.getElementById('ordDropshipCogsDisplay');
+    const profEl = document.getElementById('ordProfitDisplay');
+
+    if (subEl) subEl.textContent = fmt(subtotal);
+    if (discEl) discEl.textContent = '-' + fmt(discount);
+    if (feeEl) feeEl.textContent = fmt(fee);
+    if (grandEl) grandEl.textContent = fmt(grand);
+    if (cogsEl) cogsEl.textContent = fmt(totalCogs);
+    if (dsRow && dsEl) {
+        if (dropshipCogs > 0.001) {
+            dsRow.style.setProperty('display', 'flex', 'important');
+            dsEl.textContent = fmt(dropshipCogs);
+        } else {
+            dsRow.style.setProperty('display', 'none', 'important');
+        }
+    }
+    if (profEl) {
+        profEl.textContent = `${fmt(grossProfit)} (${overallMargin.toFixed(1)}%)`;
+        profEl.className = grossProfit >= 0 ? 'text-success' : 'text-danger';
+    }
+}
+
+// ==========================================
+// RECORD CLIENT PAYMENT MODAL
+// ==========================================
+function openRecordPaymentModal(orderId, clientName, balanceDue, returnTab) {
+    document.getElementById('payModalOrderId').value = orderId;
+    document.getElementById('payModalReturnTab').value = returnTab || 'orders';
+    document.getElementById('payModalSubtitle').textContent = `${orderId} — ${clientName} (Open Balance: PHP ${balanceDue})`;
+    document.getElementById('payModalAmountInput').value = balanceDue;
+    new bootstrap.Modal(document.getElementById('recordPaymentModal')).show();
+}
+
+// ==========================================
+// RECORD DROPSHIP SUPPLIER PAYMENT MODAL
+// ==========================================
+function openSupplierPaymentModal(btn) {
+    if (!btn) return;
+    document.getElementById('supPayItemRowId').value = btn.dataset.itemRowId || '';
+    document.getElementById('supPayOrderId').value = btn.dataset.orderId || '';
+    document.getElementById('supPayReturnTab').value = btn.dataset.returnTab || 'dropship';
+    document.getElementById('supPaySubtitle').textContent = btn.dataset.title || '';
+    const amt = parseFloat(btn.dataset.amount || '0') || 0;
+    document.getElementById('supPayAmountDisplay').textContent = 'PHP ' + amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const refInp = document.getElementById('supPayRefInput');
+    if (refInp) refInp.value = '';
+    new bootstrap.Modal(document.getElementById('supplierPaymentModal')).show();
+}
+
+// ==========================================
+// CONTRACT PRICE MODAL MARGIN PREVIEW & TIER PRESETS
+// ==========================================
+function onContractPriceItemChange() {
+    const iid = document.getElementById('cpItemSelect')?.value || '';
+    const item = getCatalogItemById(iid);
+    const presetBar = document.getElementById('cpTierPresetBar');
+    if (!item) return;
+
+    if (presetBar) {
+        presetBar.style.setProperty('display', item.has_case_option ? 'flex' : 'none', 'important');
+    }
+    applyContractTierPreset(item.has_case_option && item.bulk_selling_price > 0 ? 'case' : 'single');
+}
+
+function applyContractTierPreset(tier) {
+    const iid = document.getElementById('cpItemSelect')?.value || '';
+    const item = getCatalogItemById(iid);
+    if (!item) return;
+
+    if (tier === 'case' && item.has_case_option) {
+        document.getElementById('cpSellUnitInput').value = item.bulk_sell_unit || item.purchase_unit || 'Case';
+        document.getElementById('cpDeductInput').value = item.bulk_deduct_qty || item.pack_size || 12;
+        if (item.bulk_selling_price > 0) {
+            document.getElementById('cpPriceInput').value = Number(item.bulk_selling_price).toFixed(2);
+        }
+    } else {
+        document.getElementById('cpSellUnitInput').value = item.single_sell_unit || item.default_sell_unit || 'Piece';
+        document.getElementById('cpDeductInput').value = item.single_deduct_qty || item.default_deduct_qty || 1;
+        if (item.single_selling_price > 0) {
+            document.getElementById('cpPriceInput').value = Number(item.single_selling_price).toFixed(2);
+        }
+    }
+    updateContractMarginHint();
+}
+
+function updateContractMarginHint() {
+    const iid = document.getElementById('cpItemSelect')?.value || '';
+    const hint = document.getElementById('cpMarginHint');
+    const item = getCatalogItemById(iid);
+    if (!item || !hint) return;
+    const price = parseFloat(document.getElementById('cpPriceInput')?.value || '0') || 0;
+    const deduct = parseFloat(document.getElementById('cpDeductInput')?.value || '1') || 1;
+    const cogs = item.wac_per_base * deduct;
+    const profit = price - cogs;
+    const margin = price > 0 ? (profit / price * 100) : 0;
+    const cls = margin < 15 ? 'text-danger' : 'text-success';
+    const singleBase = item.single_deduct_qty || 1;
+    const unitsInside = singleBase > 0 ? (deduct / singleBase) : 1;
+    const eaStr = unitsInside > 1.001 && price > 0 ? ` (PHP ${(price / unitsInside).toFixed(2)}/ea)` : '';
+    hint.innerHTML = `Live WAC COGS: PHP ${cogs.toFixed(2)} | Est. Profit: <span class="${cls}">PHP ${profit.toFixed(2)} (${margin.toFixed(1)}%)</span>${eaStr}`;
+}
+
+// ==========================================
+// TABLE FILTERS
+// ==========================================
+function filterOrdersTable() {
+    const q = (document.getElementById('ordersSearchInput')?.value || '').toLowerCase().trim();
+    const st = document.getElementById('ordersStatusFilter')?.value || 'All';
+    const py = document.getElementById('ordersPayFilter')?.value || 'All';
+
+    document.querySelectorAll('.order-row-item').forEach(tr => {
+        const hay = tr.getAttribute('data-search') || '';
+        const rowSt = tr.getAttribute('data-status') || '';
+        const rowPy = tr.getAttribute('data-pay') || '';
+        const isOverdue = tr.getAttribute('data-overdue') === 'yes';
+        const hasDropship = tr.getAttribute('data-dropship') === 'yes';
+
+        let show = true;
+        if (q && !hay.includes(q)) show = false;
+        if (st !== 'All' && rowSt !== st) show = false;
+        if (py === 'Overdue' && !isOverdue) show = false;
+        else if (py === 'Dropship' && !hasDropship) show = false;
+        else if (py !== 'All' && py !== 'Overdue' && py !== 'Dropship' && rowPy !== py) show = false;
+
+        tr.style.display = show ? '' : 'none';
+    });
+}
+
+function resetOrdersFilter() {
+    const s = document.getElementById('ordersSearchInput');
+    const st = document.getElementById('ordersStatusFilter');
+    const py = document.getElementById('ordersPayFilter');
+    if (s) s.value = '';
+    if (st) st.value = 'All';
+    if (py) py.value = 'All';
+    filterOrdersTable();
+}
+
+function filterClientsTable() {
+    const q = (document.getElementById('clientsSearchInput')?.value || '').toLowerCase().trim();
+    document.querySelectorAll('.client-row-item').forEach(tr => {
+        const hay = tr.getAttribute('data-search') || '';
+        tr.style.display = (!q || hay.includes(q)) ? '' : 'none';
+    });
+}
+
+function filterDropshipTable() {
+    const q = (document.getElementById('dropshipSearchInput')?.value || '').toLowerCase().trim();
+    const st = document.getElementById('dropshipPayFilter')?.value || 'All';
+    document.querySelectorAll('.dropship-row-item').forEach(tr => {
+        const hay = tr.getAttribute('data-search') || '';
+        const rowPaid = tr.getAttribute('data-sup-paid') || 'Unpaid';
+        let show = true;
+        if (q && !hay.includes(q)) show = false;
+        if (st !== 'All' && rowPaid !== st) show = false;
+        tr.style.display = show ? '' : 'none';
+    });
+}
+
+function resetDropshipFilter() {
+    const s = document.getElementById('dropshipSearchInput');
+    const st = document.getElementById('dropshipPayFilter');
+    if (s) s.value = '';
+    if (st) st.value = 'All';
+    filterDropshipTable();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    rebuildCatalogPicker();
+    syncOrderTermsDays();
+});
+</script>
+
+{% endblock %}

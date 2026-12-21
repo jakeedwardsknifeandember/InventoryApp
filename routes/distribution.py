@@ -1,0 +1,1720 @@
+# routes/distribution.py - Modular Hybrid Distribution & Wholesale Controller
+# Features: Client Directory, Wholesale Orders, Brand & Dual-Tier (Piece + Case) Catalog,
+# Per-Line Warehouse vs. Dropship Fulfillment, Supplier Payment Tracker,
+# Atomic Stock Deduction/Reversal, Accounts Receivable & Payments, Client Contract Prices,
+# Price History, Printable DR / Invoice
+from flask import Blueprint, request, redirect, session, render_template, flash
+from modules.database import InventoryDB, _clean_brand, format_ingredient_display_name
+from routes.settings import get_store_settings
+from urllib.parse import quote
+from datetime import datetime, timedelta
+import sqlite3
+import json
+import math
+import re
+
+distribution_bp = Blueprint('distribution', __name__)
+
+PAYMENT_TERM_DAYS = {
+    'COD': 0,
+    '7 Days': 7,
+    '15 Days': 15,
+    '30 Days': 30,
+    '45 Days': 45,
+    '60 Days': 60,
+}
+
+ALLOWED_ORDER_STATUSES = {'Draft', 'Confirmed', 'Delivered', 'Cancelled'}
+ALLOWED_PAYMENT_METHODS = {'Cash', 'Bank Transfer', 'GCash', 'Maya', 'Check', 'Other'}
+ALLOWED_FULFILLMENT_TYPES = {'WAREHOUSE', 'DROPSHIP'}
+
+
+# ==============================================================================
+# JINJA-SAFE ORDER DICT WRAPPER (PREVENTS dict.items BUILTIN METHOD COLLISION)
+# ==============================================================================
+class _CallableItemsList(list):
+    """Acts as a normal list when iterated in Jinja (o.items), and as dict.items() when called by json.dumps."""
+    def __init__(self, parent_dict, items_list):
+        super().__init__(items_list)
+        self._parent_dict = parent_dict
+
+    def __call__(self):
+        return dict.items(self._parent_dict)
+
+
+class _OrderDict(dict):
+    """Dictionary wrapper where attribute access .items returns the order's line items instead of built-in dict.items."""
+    @property
+    def items(self):
+        return _CallableItemsList(self, self.get('items', []))
+
+
+# ==============================================================================
+# DEFENSIVE HELPERS
+# ==============================================================================
+def _clean_text(val, default=''):
+    """Normalizes whitespace, smart quotes, and stringified nulls ('nan', 'None')."""
+    if val is None:
+        return default
+    text = str(val).strip()
+    if text.lower() in ('nan', 'none', 'null'):
+        return default
+    text = (
+        text.replace('\u2018', "'")
+            .replace('\u2019', "'")
+            .replace('\u201c', '"')
+            .replace('\u201d', '"')
+    )
+    return text
+
+
+def _safe_float(val, default=0.0):
+    """Safely converts strings with commas/currency prefixes, None, NaN, or Inf to float."""
+    if val is None:
+        return default
+    if isinstance(val, (int, float)):
+        num = float(val)
+        return default if (math.isnan(num) or math.isinf(num)) else num
+    text = _clean_text(val, '')
+    if not text:
+        return default
+    cleaned = re.sub(r'[^0-9.\-]', '', text.replace(',', ''))
+    if not cleaned or cleaned in ('-', '.', '-.'):
+        return default
+    try:
+        num = float(cleaned)
+        return default if (math.isnan(num) or math.isinf(num)) else num
+    except (ValueError, TypeError):
+        return default
+
+
+def _safe_int(val, default=0):
+    return int(round(_safe_float(val, float(default))))
+
+
+def _safe_date_str(val, fallback=None):
+    if fallback is None:
+        fallback = datetime.now().strftime('%Y-%m-%d')
+    text = _clean_text(val, '')
+    if not text:
+        return fallback
+    for fmt in ('%Y-%m-%d', '%m/%d/%Y', '%Y/%m/%d'):
+        try:
+            return datetime.strptime(text[:10], fmt).strftime('%Y-%m-%d')
+        except ValueError:
+            continue
+    return fallback
+
+
+def _compute_due_date(order_date_str, terms_days):
+    try:
+        base_dt = datetime.strptime(_safe_date_str(order_date_str), '%Y-%m-%d')
+        return (base_dt + timedelta(days=max(0, int(terms_days or 0)))).strftime('%Y-%m-%d')
+    except Exception:
+        return _safe_date_str(order_date_str)
+
+
+def _fetch_store_settings_safe(db_path, username):
+    try:
+        return get_store_settings(db_path, username) or {}
+    except TypeError:
+        try:
+            return get_store_settings(db_path) or {}
+        except Exception:
+            return {}
+    except Exception:
+        return {}
+
+
+def _redir(username, tab='orders', msg=None, error=None, alert_type='success'):
+    params = [f"tab={quote(tab)}"]
+    if msg:
+        params.append(f"msg={quote(str(msg))}")
+        params.append(f"alert_type={quote(str(alert_type))}")
+    if error:
+        params.append(f"error={quote(str(error))}")
+    return redirect(f"/portal/{username}/distribution?{'&'.join(params)}")
+
+
+def _table_columns(cursor, table_name):
+    cursor.execute(f"PRAGMA table_info({table_name})")
+    return {row[1] for row in cursor.fetchall()}
+
+
+def _next_seq_id(cursor, table_name, id_col, prefix, pad=3):
+    """Generates sequential IDs safely from MAX numeric suffix instead of row count."""
+    cursor.execute(
+        f"SELECT {id_col} FROM {table_name} WHERE {id_col} LIKE ?",
+        (f"{prefix}%",)
+    )
+    max_num = 0
+    prefix_len = len(prefix)
+    for (existing_id,) in cursor.fetchall():
+        if not existing_id:
+            continue
+        suffix = str(existing_id)[prefix_len:]
+        if suffix.isdigit():
+            val = int(suffix)
+            if val > max_num:
+                max_num = val
+    return f"{prefix}{max_num + 1:0{pad}d}"
+
+
+def _log_audit_sql(cursor, username, action_type, module, details):
+    """Writes directly to Audit_Logs via parameterized SQL if table exists."""
+    cols = _table_columns(cursor, 'Audit_Logs')
+    if not cols:
+        return
+    log_id = _next_seq_id(cursor, 'Audit_Logs', 'Log_ID', 'AUD', pad=6)
+    ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    cursor.execute(
+        "INSERT INTO Audit_Logs (Log_ID, Timestamp, Username, Action_Type, Module, Details) VALUES (?, ?, ?, ?, ?, ?)",
+        (log_id, ts, _clean_text(username, 'System'), action_type, module, _clean_text(details, ''))
+    )
+
+
+def _log_inventory_movement_sql(cursor, ing_id, ing_name, change_type, delta_qty, old_stock, new_stock, audit_prefix, notes):
+    """Logs stock changes to both Inventory_Log and Inventory_Audit_Log with defensive column checks."""
+    date_str = datetime.now().strftime('%Y-%m-%d')
+
+    inv_log_cols = _table_columns(cursor, 'Inventory_Log')
+    if inv_log_cols and {'Log_ID', 'Ingredient_ID', 'Change_Type', 'Quantity', 'Date', 'Notes'}.issubset(inv_log_cols):
+        log_id = _next_seq_id(cursor, 'Inventory_Log', 'Log_ID', 'LOG', pad=6)
+        cursor.execute(
+            "INSERT INTO Inventory_Log (Log_ID, Ingredient_ID, Change_Type, Quantity, Date, Notes) VALUES (?, ?, ?, ?, ?, ?)",
+            (log_id, str(ing_id), change_type, round(delta_qty, 4), date_str, _clean_text(notes, ''))
+        )
+
+    audit_cols = _table_columns(cursor, 'Inventory_Audit_Log')
+    if audit_cols and {'Audit_ID', 'Date', 'Ingredient_Name', 'Theoretical', 'Physical', 'Variance', 'Notes'}.issubset(audit_cols):
+        date_compact = datetime.now().strftime('%y%m%d')
+        audit_id = _next_seq_id(cursor, 'Inventory_Audit_Log', 'Audit_ID', f"{audit_prefix}{date_compact}", pad=3)
+        cursor.execute(
+            "INSERT INTO Inventory_Audit_Log (Audit_ID, Date, Ingredient_Name, Theoretical, Physical, Variance, Notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (audit_id, date_str, _clean_text(ing_name, str(ing_id)), round(old_stock, 4), round(new_stock, 4), round(delta_qty, 4), _clean_text(notes, ''))
+        )
+
+
+def _get_station_map(cursor):
+    cols = _table_columns(cursor, 'Store_Settings')
+    if not cols:
+        return {}
+    cursor.execute("SELECT Setting_Value FROM Store_Settings WHERE Setting_Key = 'inventory_stations_json'")
+    row = cursor.fetchone()
+    if row and row[0]:
+        try:
+            parsed = json.loads(row[0])
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+    return {}
+
+
+# ==============================================================================
+# DISTRIBUTION SCHEMA (AUTO-CREATED & MIGRATED SAFELY ON ACCESS)
+# ==============================================================================
+def ensure_distribution_tables(db_path):
+    """Creates all Distribution module tables, indexes, and dropship columns without touching existing app tables."""
+    db = InventoryDB(db_path)
+    conn = db.get_connection()
+    conn.row_factory = sqlite3.Row
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Dist_Clients (
+                Client_ID TEXT PRIMARY KEY,
+                Client_Name TEXT NOT NULL,
+                Contact_Person TEXT DEFAULT '',
+                Phone TEXT DEFAULT '',
+                Email TEXT DEFAULT '',
+                Address TEXT DEFAULT '',
+                Payment_Terms TEXT DEFAULT 'COD',
+                Terms_Days INTEGER DEFAULT 0,
+                Notes TEXT DEFAULT '',
+                Active TEXT DEFAULT 'Yes',
+                Created_At TEXT DEFAULT '',
+                Updated_At TEXT DEFAULT ''
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Dist_Orders (
+                Order_ID TEXT PRIMARY KEY,
+                Client_ID TEXT DEFAULT '',
+                Client_Name TEXT NOT NULL,
+                Contact_Person TEXT DEFAULT '',
+                Phone TEXT DEFAULT '',
+                Delivery_Address TEXT DEFAULT '',
+                Order_Date TEXT NOT NULL,
+                Due_Date TEXT DEFAULT '',
+                Payment_Terms TEXT DEFAULT 'COD',
+                Terms_Days INTEGER DEFAULT 0,
+                Status TEXT DEFAULT 'Confirmed',
+                Stock_Deducted INTEGER DEFAULT 0,
+                Subtotal REAL DEFAULT 0.0,
+                Discount_Amount REAL DEFAULT 0.0,
+                Delivery_Fee REAL DEFAULT 0.0,
+                Grand_Total REAL DEFAULT 0.0,
+                Total_COGS REAL DEFAULT 0.0,
+                Gross_Profit REAL DEFAULT 0.0,
+                Amount_Paid REAL DEFAULT 0.0,
+                Balance_Due REAL DEFAULT 0.0,
+                Payment_Status TEXT DEFAULT 'Unpaid',
+                Deduct_Reason TEXT DEFAULT '',
+                PO_Ref TEXT DEFAULT '',
+                Notes TEXT DEFAULT '',
+                Created_By TEXT DEFAULT '',
+                Created_At TEXT DEFAULT '',
+                Updated_At TEXT DEFAULT ''
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Dist_Order_Items (
+                Item_Row_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                Order_ID TEXT NOT NULL,
+                Ingredient_ID TEXT DEFAULT '',
+                Item_Name TEXT NOT NULL,
+                Item_Type TEXT DEFAULT 'RAW',
+                Sell_Unit TEXT DEFAULT 'pack',
+                Base_Unit TEXT DEFAULT '',
+                Qty REAL NOT NULL DEFAULT 0.0,
+                Base_Deduct_Per_Unit REAL DEFAULT 1.0,
+                Total_Base_Deducted REAL DEFAULT 0.0,
+                Unit_Price REAL NOT NULL DEFAULT 0.0,
+                Unit_Cost_Snapshot REAL NOT NULL DEFAULT 0.0,
+                Line_Total REAL NOT NULL DEFAULT 0.0,
+                Line_COGS REAL NOT NULL DEFAULT 0.0,
+                Line_Profit REAL NOT NULL DEFAULT 0.0,
+                Fulfillment_Type TEXT DEFAULT 'WAREHOUSE',
+                Supplier_Name TEXT DEFAULT '',
+                Supplier_Paid INTEGER DEFAULT 0,
+                Supplier_Payment_Date TEXT DEFAULT '',
+                Supplier_Payment_Method TEXT DEFAULT '',
+                Supplier_Payment_Ref TEXT DEFAULT '',
+                Notes TEXT DEFAULT ''
+            )
+        """)
+        existing_item_cols = _table_columns(cursor, 'Dist_Order_Items')
+        needed_item_cols = {
+            'Fulfillment_Type': "TEXT DEFAULT 'WAREHOUSE'",
+            'Supplier_Name': "TEXT DEFAULT ''",
+            'Supplier_Paid': "INTEGER DEFAULT 0",
+            'Supplier_Payment_Date': "TEXT DEFAULT ''",
+            'Supplier_Payment_Method': "TEXT DEFAULT ''",
+            'Supplier_Payment_Ref': "TEXT DEFAULT ''",
+        }
+        for col_name, col_spec in needed_item_cols.items():
+            if col_name not in existing_item_cols:
+                cursor.execute(f"ALTER TABLE Dist_Order_Items ADD COLUMN {col_name} {col_spec}")
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Dist_Payments (
+                Payment_ID TEXT PRIMARY KEY,
+                Order_ID TEXT NOT NULL,
+                Client_ID TEXT DEFAULT '',
+                Payment_Date TEXT NOT NULL,
+                Amount REAL NOT NULL DEFAULT 0.0,
+                Method TEXT DEFAULT 'Cash',
+                Reference_No TEXT DEFAULT '',
+                Notes TEXT DEFAULT '',
+                Recorded_By TEXT DEFAULT '',
+                Created_At TEXT DEFAULT ''
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Dist_Client_Prices (
+                Client_ID TEXT NOT NULL,
+                Ingredient_ID TEXT NOT NULL,
+                Custom_Price REAL NOT NULL DEFAULT 0.0,
+                Sell_Unit TEXT DEFAULT '',
+                Base_Deduct_Per_Unit REAL DEFAULT 0.0,
+                Updated_At TEXT DEFAULT '',
+                PRIMARY KEY (Client_ID, Ingredient_ID)
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Dist_Price_History (
+                History_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                Ingredient_ID TEXT NOT NULL,
+                Item_Name TEXT DEFAULT '',
+                Client_ID TEXT DEFAULT '',
+                Event_Type TEXT DEFAULT 'CLIENT_PRICE_UPDATE',
+                Old_Value REAL DEFAULT 0.0,
+                New_Value REAL DEFAULT 0.0,
+                Unit_Label TEXT DEFAULT '',
+                Notes TEXT DEFAULT '',
+                Changed_By TEXT DEFAULT '',
+                Changed_At TEXT DEFAULT ''
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_dist_orders_client ON Dist_Orders(Client_ID)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_dist_orders_date ON Dist_Orders(Order_Date)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_dist_items_order ON Dist_Order_Items(Order_ID)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_dist_payments_order ON Dist_Payments(Order_ID)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ==============================================================================
+# AUTH / RBAC RESOLUTION
+# ==============================================================================
+def _resolve_access(username):
+    username = _clean_text(username, '').lower()
+    if not session.get('logged_in_user') or session.get('logged_in_user') != username:
+        if not session.get('is_admin'):
+            return None, None, False
+    active_role = session.get('staff_role')
+    if not active_role and session.get('logged_in_user') == username:
+        active_role = 'Platform Owner Admin'
+        session['staff_role'] = active_role
+    elif not active_role and session.get('is_admin'):
+        active_role = 'Platform Owner Admin'
+    elif not active_role:
+        active_role = 'Barista / Kitchen Crew'
+
+    is_manager = active_role in ('Store Manager', 'Platform Owner Admin')
+    actor = _clean_text(session.get('staff_username'), username)
+    return active_role, actor, is_manager
+
+
+# ==============================================================================
+# DATA LOADERS (DEFENSIVE, DIRECT SQL)
+# ==============================================================================
+def _load_catalog_items(cursor):
+    """
+    Loads active Ingredients enriched with optional Brand display name,
+    Single/Piece (DIST_) and Bulk/Case (DIST_CASE_) selling presets,
+    pack info, WAC cost, and station tags.
+    """
+    ing_cols = _table_columns(cursor, 'Ingredients')
+    if not ing_cols:
+        return [], []
+
+    has_brand = 'Brand' in ing_cols
+    station_map = _get_station_map(cursor)
+
+    # 1. Lookup recipe stock deductions for all DIST_ / DIST_CASE_ products
+    recipe_deduct_map = {}
+    rec_cols = _table_columns(cursor, 'Recipes')
+    if rec_cols and {'Product_ID', 'Quantity_Required'}.issubset(rec_cols):
+        cursor.execute("SELECT Product_ID, Quantity_Required FROM Recipes WHERE Product_ID LIKE 'DIST_%'")
+        for rrow in cursor.fetchall():
+            pid = str(rrow['Product_ID'])
+            recipe_deduct_map[pid] = _safe_float(rrow['Quantity_Required'], 0.0)
+
+    # 2. Strictly separate Tier 1 (DIST_<id>) and Tier 2 (DIST_CASE_<id>) links in Products
+    dist_map = {}
+    bulk_map = {}
+    prod_cols = _table_columns(cursor, 'Products')
+    if prod_cols and 'Product_ID' in prod_cols:
+        cursor.execute("SELECT Product_ID, Variant_Name, Selling_Price, Active FROM Products WHERE Product_ID LIKE 'DIST_%'")
+        for prow in cursor.fetchall():
+            pid = str(prow['Product_ID'])
+            if _clean_text(prow['Active'], 'Yes').upper() != 'YES':
+                continue
+            payload = {
+                'selling_price': _safe_float(prow['Selling_Price'], 0.0),
+                'variant_name': _clean_text(prow['Variant_Name'], ''),
+                'deduct_qty': recipe_deduct_map.get(pid, 0.0),
+            }
+            if pid.startswith('DIST_CASE_'):
+                bulk_map[pid[10:]] = payload
+            elif pid.startswith('DIST_'):
+                dist_map[pid[5:]] = payload
+
+    order_clause = "ORDER BY Category ASC, Ingredient_Name ASC, Brand ASC" if has_brand else "ORDER BY Category ASC, Ingredient_Name ASC"
+    cursor.execute(f"SELECT * FROM Ingredients {order_clause}")
+    catalog = []
+    categories = set()
+
+    for row in cursor.fetchall():
+        row_dict = dict(row)
+        active_val = _clean_text(row_dict.get('Active', 'Yes'), 'Yes').upper()
+        if active_val == 'NO':
+            continue
+
+        iid = _clean_text(row_dict.get('Ingredient_ID'), '')
+        if not iid:
+            continue
+        raw_name = _clean_text(row_dict.get('Ingredient_Name'), iid)
+        brand = _clean_brand(row_dict.get('Brand', '')) if has_brand else ''
+        name = format_ingredient_display_name(raw_name, brand)
+        cat = _clean_text(row_dict.get('Category'), 'General') or 'General'
+        categories.add(cat)
+
+        ing_type = _clean_text(row_dict.get('Ingredient_Type'), 'RAW').upper()
+        is_prepped = (ing_type == 'PREPPED')
+        base_unit = _clean_text(row_dict.get('Unit'), 'pcs') or 'pcs'
+        is_count_unit = base_unit.lower() in ('pcs', 'portion', 'serving')
+        purchase_unit = _clean_text(row_dict.get('Purchase_Unit'), '') or base_unit
+        if is_prepped:
+            purchase_unit = base_unit
+
+        pack_size = _safe_float(row_dict.get('Pack_Size'), 1.0)
+        if pack_size <= 0 or is_prepped:
+            pack_size = 1.0
+
+        current_stock = _safe_float(row_dict.get('Current_Stock'), 0.0)
+        wac_cost_per_base = _safe_float(row_dict.get('Cost_Per_Unit'), 0.0)
+        latest_pack_cost = _safe_float(row_dict.get('Purchase_Cost'), 0.0)
+        if latest_pack_cost <= 0:
+            latest_pack_cost = round(wac_cost_per_base * pack_size, 2)
+
+        # Tier 1: Single / Piece Preset
+        dist_info = dist_map.get(iid)
+        if dist_info:
+            fallback_single_deduct = 1.0 if (is_count_unit or is_prepped) else pack_size
+            single_deduct = dist_info['deduct_qty'] if dist_info['deduct_qty'] > 0 else fallback_single_deduct
+            single_sell_unit = dist_info['variant_name'] or (
+                'Piece' if is_count_unit else (
+                    f"{purchase_unit} ({pack_size:g} {base_unit})" if (not is_prepped and pack_size > 1) else purchase_unit
+                )
+            )
+            single_price = dist_info['selling_price']
+            pos_linked = True
+        else:
+            if is_count_unit and not is_prepped and pack_size > 1:
+                single_sell_unit = 'Piece'
+                single_deduct = 1.0
+            else:
+                single_sell_unit = f"{purchase_unit} ({pack_size:g} {base_unit})" if (not is_prepped and pack_size > 1) else purchase_unit
+                single_deduct = pack_size
+            single_price = 0.0
+            pos_linked = False
+
+        single_cogs = round(wac_cost_per_base * single_deduct, 4)
+
+        # Tier 2: Bulk / Case Preset
+        bulk_info = bulk_map.get(iid)
+        if bulk_info:
+            bulk_pos_linked = True
+            has_case_option = True
+            bulk_deduct = bulk_info['deduct_qty'] if bulk_info['deduct_qty'] > 0 else (pack_size if (not is_prepped and pack_size > 1) else 12.0)
+            bulk_sell_unit = bulk_info['variant_name'] or f"{purchase_unit} ({bulk_deduct:g} {base_unit})"
+            bulk_price = bulk_info['selling_price']
+        elif not is_prepped and pack_size > 1 and abs(pack_size - single_deduct) > 1e-6:
+            bulk_pos_linked = False
+            has_case_option = True
+            bulk_deduct = pack_size
+            bulk_sell_unit = f"{purchase_unit} ({pack_size:g} {base_unit})"
+            bulk_price = round(single_price * (pack_size / single_deduct), 2) if (single_price > 0 and single_deduct > 0) else 0.0
+        else:
+            bulk_pos_linked = False
+            has_case_option = False
+            bulk_deduct = 0.0
+            bulk_sell_unit = ''
+            bulk_price = 0.0
+
+        units_per_case = (bulk_deduct / single_deduct) if (single_deduct > 0 and bulk_deduct > 0) else bulk_deduct
+        bulk_per_unit_price = round(bulk_price / units_per_case, 2) if (units_per_case > 0 and bulk_price > 0) else 0.0
+        bulk_cogs = round(wac_cost_per_base * bulk_deduct, 2) if bulk_deduct > 0 else 0.0
+
+        stations = station_map.get(iid, [])
+        if not isinstance(stations, list):
+            stations = []
+
+        catalog.append({
+            'id': iid,
+            'name': name,
+            'raw_name': raw_name,
+            'brand': brand,
+            'category': cat,
+            'type': 'PREPPED' if is_prepped else 'RAW',
+            'base_unit': base_unit,
+            'purchase_unit': purchase_unit,
+            'pack_size': pack_size,
+            'current_stock': round(current_stock, 2),
+            'wac_per_base': round(wac_cost_per_base, 6),
+            'latest_pack_cost': round(latest_pack_cost, 2),
+            'default_sell_unit': single_sell_unit,
+            'default_deduct_qty': round(single_deduct, 4),
+            'default_selling_price': round(single_price, 2),
+            'default_cogs': round(single_cogs, 2),
+            'single_sell_unit': single_sell_unit,
+            'single_deduct_qty': round(single_deduct, 4),
+            'single_selling_price': round(single_price, 2),
+            'single_cogs': round(single_cogs, 2),
+            'has_case_option': has_case_option,
+            'bulk_pos_linked': bulk_pos_linked,
+            'bulk_sell_unit': bulk_sell_unit,
+            'bulk_deduct_qty': round(bulk_deduct, 4),
+            'bulk_selling_price': round(bulk_price, 2),
+            'bulk_per_unit_price': round(bulk_per_unit_price, 2),
+            'bulk_cogs': round(bulk_cogs, 2),
+            'pos_linked': pos_linked,
+            'stations': stations,
+            'stations_csv': ','.join(stations),
+        })
+
+    return catalog, sorted(categories)
+
+
+def _recalc_order_payment_status(cursor, order_id):
+    """Recomputes Amount_Paid, Balance_Due, and Payment_Status straight from Dist_Payments."""
+    cursor.execute("SELECT Grand_Total, Status FROM Dist_Orders WHERE Order_ID = ?", (order_id,))
+    ord_row = cursor.fetchone()
+    if not ord_row:
+        return
+    grand_total = _safe_float(ord_row['Grand_Total'], 0.0)
+    status = _clean_text(ord_row['Status'], 'Confirmed')
+
+    cursor.execute("SELECT COALESCE(SUM(Amount), 0.0) AS total_paid FROM Dist_Payments WHERE Order_ID = ?", (order_id,))
+    paid_row = cursor.fetchone()
+    total_paid = round(_safe_float(paid_row['total_paid'], 0.0), 2)
+
+    if status == 'Cancelled':
+        pay_status = 'Void'
+        balance_due = 0.0
+    else:
+        balance_due = round(max(0.0, grand_total - total_paid), 2)
+        if grand_total <= 0.009 and total_paid <= 0.009:
+            pay_status = 'Paid'
+        elif balance_due <= 0.01:
+            pay_status = 'Paid'
+            balance_due = 0.0
+        elif total_paid > 0:
+            pay_status = 'Partial'
+        else:
+            pay_status = 'Unpaid'
+
+    cursor.execute(
+        "UPDATE Dist_Orders SET Amount_Paid = ?, Balance_Due = ?, Payment_Status = ?, Updated_At = ? WHERE Order_ID = ?",
+        (total_paid, balance_due, pay_status, datetime.now().strftime('%Y-%m-%d %H:%M:%S'), order_id)
+    )
+
+
+def _deduct_order_stock(cursor, order_id, client_name, allow_negative=False):
+    """
+    Atomically deducts Ingredients.Current_Stock for WAREHOUSE inventory-linked items in an order.
+    DROPSHIP lines are skipped completely so local warehouse stock is untouched.
+    Returns (ok, error_message).
+    """
+    cursor.execute("SELECT * FROM Dist_Order_Items WHERE Order_ID = ?", (order_id,))
+    items = [dict(r) for r in cursor.fetchall()]
+
+    planned = []
+    shortages = []
+    ing_cols = _table_columns(cursor, 'Ingredients')
+    has_last_updated = 'Last_Updated' in ing_cols
+    has_brand = 'Brand' in ing_cols
+    brand_select = "Brand" if has_brand else "'' AS Brand"
+
+    for it in items:
+        f_type = _clean_text(it.get('Fulfillment_Type'), 'WAREHOUSE').upper()
+        if f_type == 'DROPSHIP':
+            continue
+
+        ing_id = _clean_text(it.get('Ingredient_ID'), '')
+        total_deduct = _safe_float(it.get('Total_Base_Deducted'), 0.0)
+        if not ing_id or total_deduct <= 0:
+            continue
+
+        cursor.execute(
+            f"SELECT Ingredient_ID, Ingredient_Name, {brand_select}, Unit, Current_Stock, Cost_Per_Unit FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+            (ing_id,)
+        )
+        ing_row = cursor.fetchone()
+        if not ing_row:
+            shortages.append(f"{it.get('Item_Name', ing_id)} (ingredient missing from master list)")
+            continue
+
+        avail = _safe_float(ing_row['Current_Stock'], 0.0)
+        unit = _clean_text(ing_row['Unit'], '')
+        wac = _safe_float(ing_row['Cost_Per_Unit'], 0.0)
+        display_name = format_ingredient_display_name(ing_row['Ingredient_Name'], ing_row['Brand'])
+
+        if not allow_negative and avail + 1e-6 < total_deduct:
+            shortages.append(f"{display_name} (Need: {total_deduct:g} {unit}, Have: {avail:g} {unit})")
+        else:
+            planned.append((it, dict(ing_row), display_name, avail, total_deduct, wac))
+
+    if shortages:
+        return False, "Insufficient warehouse stock: " + "; ".join(shortages)
+
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    for it, ing_row, display_name, avail, total_deduct, wac in planned:
+        new_stock = round(avail - total_deduct, 4)
+        if has_last_updated:
+            cursor.execute(
+                "UPDATE Ingredients SET Current_Stock = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                (new_stock, now_str, str(ing_row['Ingredient_ID']))
+            )
+        else:
+            cursor.execute(
+                "UPDATE Ingredients SET Current_Stock = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                (new_stock, str(ing_row['Ingredient_ID']))
+            )
+
+        note_suffix = " [Negative Stock Override]" if new_stock < 0 else ""
+        _log_inventory_movement_sql(
+            cursor=cursor,
+            ing_id=ing_row['Ingredient_ID'],
+            ing_name=display_name,
+            change_type='WHOLESALE_SALE',
+            delta_qty=-total_deduct,
+            old_stock=avail,
+            new_stock=new_stock,
+            audit_prefix='DST',
+            notes=f"Wholesale DR {order_id} | Client: {client_name} | Sold {it['Qty']:g}x {it['Sell_Unit']}{note_suffix}"
+        )
+
+    return True, ''
+
+
+def _restore_order_stock(cursor, order_id, client_name):
+    """Restores Ingredients.Current_Stock for WAREHOUSE items only when a deducted order is cancelled."""
+    cursor.execute("SELECT * FROM Dist_Order_Items WHERE Order_ID = ?", (order_id,))
+    items = [dict(r) for r in cursor.fetchall()]
+    ing_cols = _table_columns(cursor, 'Ingredients')
+    has_last_updated = 'Last_Updated' in ing_cols
+    has_brand = 'Brand' in ing_cols
+    brand_select = "Brand" if has_brand else "'' AS Brand"
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+    for it in items:
+        f_type = _clean_text(it.get('Fulfillment_Type'), 'WAREHOUSE').upper()
+        if f_type == 'DROPSHIP':
+            continue
+
+        ing_id = _clean_text(it.get('Ingredient_ID'), '')
+        total_deduct = _safe_float(it.get('Total_Base_Deducted'), 0.0)
+        if not ing_id or total_deduct <= 0:
+            continue
+
+        cursor.execute(
+            f"SELECT Ingredient_ID, Ingredient_Name, {brand_select}, Current_Stock FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+            (ing_id,)
+        )
+        ing_row = cursor.fetchone()
+        if not ing_row:
+            continue
+
+        avail = _safe_float(ing_row['Current_Stock'], 0.0)
+        new_stock = round(avail + total_deduct, 4)
+        display_name = format_ingredient_display_name(ing_row['Ingredient_Name'], ing_row['Brand'])
+
+        if has_last_updated:
+            cursor.execute(
+                "UPDATE Ingredients SET Current_Stock = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                (new_stock, now_str, str(ing_row['Ingredient_ID']))
+            )
+        else:
+            cursor.execute(
+                "UPDATE Ingredients SET Current_Stock = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                (new_stock, str(ing_row['Ingredient_ID']))
+            )
+
+        _log_inventory_movement_sql(
+            cursor=cursor,
+            ing_id=ing_row['Ingredient_ID'],
+            ing_name=display_name,
+            change_type='WHOLESALE_CANCEL_RESTORE',
+            delta_qty=total_deduct,
+            old_stock=avail,
+            new_stock=new_stock,
+            audit_prefix='DSR',
+            notes=f"Cancelled DR {order_id} | Restored stock for client: {client_name}"
+        )
+
+
+# ==============================================================================
+# MAIN DISTRIBUTION HUB ROUTE
+# ==============================================================================
+@distribution_bp.route('/portal/<username>/distribution', methods=['GET', 'POST'])
+def web_distribution_tab(username):
+    username = _clean_text(username, '').lower()
+    active_role, actor, is_manager = _resolve_access(username)
+    if active_role is None:
+        return redirect('/login')
+    if not is_manager:
+        flash('Access restricted: Distribution & Wholesale management is reserved for Store Managers and Platform Owner Admins.', 'danger')
+        return redirect(f"/portal/{username}")
+
+    client_db_path = f"data/client_{username}.db"
+    ensure_distribution_tables(client_db_path)
+    db = InventoryDB(client_db_path)
+    store_settings = _fetch_store_settings_safe(client_db_path, username)
+    active_tab = _clean_text(request.values.get('tab', 'orders'), 'orders').lower()
+    if active_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
+        active_tab = 'orders'
+
+    # ==========================================================================
+    # POST ACTIONS (ALL ATOMIC, PARAMETERIZED SQL)
+    # ==========================================================================
+    if request.method == 'POST':
+        action = _clean_text(request.form.get('action_type'), '')
+        now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        today_str = datetime.now().strftime('%Y-%m-%d')
+
+        conn = db.get_connection()
+        conn.row_factory = sqlite3.Row
+        conn.isolation_level = None
+
+        try:
+            cursor = conn.cursor()
+            cursor.execute("BEGIN IMMEDIATE")
+
+            ing_cols = _table_columns(cursor, 'Ingredients')
+            brand_select = "Brand" if 'Brand' in ing_cols else "'' AS Brand"
+
+            # 1. ADD CLIENT
+            if action == 'add_client':
+                c_name = _clean_text(request.form.get('client_name'), '')
+                if not c_name:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'clients', error='Client / business name is required.')
+
+                payment_terms = _clean_text(request.form.get('payment_terms'), 'COD') or 'COD'
+                terms_days = _safe_int(request.form.get('terms_days'), PAYMENT_TERM_DAYS.get(payment_terms, 0))
+                if payment_terms in PAYMENT_TERM_DAYS and request.form.get('terms_days', '').strip() == '':
+                    terms_days = PAYMENT_TERM_DAYS[payment_terms]
+                terms_days = max(0, terms_days)
+
+                client_id = _next_seq_id(cursor, 'Dist_Clients', 'Client_ID', 'CLN-', pad=4)
+                cursor.execute("""
+                    INSERT INTO Dist_Clients (
+                        Client_ID, Client_Name, Contact_Person, Phone, Email, Address,
+                        Payment_Terms, Terms_Days, Notes, Active, Created_At, Updated_At
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    client_id,
+                    c_name,
+                    _clean_text(request.form.get('contact_person'), ''),
+                    _clean_text(request.form.get('phone'), ''),
+                    _clean_text(request.form.get('email'), ''),
+                    _clean_text(request.form.get('address'), ''),
+                    payment_terms,
+                    terms_days,
+                    _clean_text(request.form.get('notes'), ''),
+                    'Yes',
+                    now_str,
+                    now_str
+                ))
+                _log_audit_sql(cursor, actor, 'ADD_DIST_CLIENT', 'Distribution', f"Added client {c_name} ({client_id}) [{payment_terms}]")
+                conn.execute("COMMIT")
+                return _redir(username, 'clients', msg=f"Client '{c_name}' added ({client_id}).")
+
+            # 2. EDIT CLIENT
+            elif action == 'edit_client':
+                client_id = _clean_text(request.form.get('client_id'), '')
+                c_name = _clean_text(request.form.get('client_name'), '')
+                if not client_id or not c_name:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'clients', error='Client ID and Name are required.')
+
+                payment_terms = _clean_text(request.form.get('payment_terms'), 'COD') or 'COD'
+                terms_days_raw = _clean_text(request.form.get('terms_days'), '')
+                terms_days = _safe_int(terms_days_raw, PAYMENT_TERM_DAYS.get(payment_terms, 0)) if terms_days_raw != '' else PAYMENT_TERM_DAYS.get(payment_terms, 0)
+                terms_days = max(0, terms_days)
+
+                cursor.execute("""
+                    UPDATE Dist_Clients
+                    SET Client_Name = ?, Contact_Person = ?, Phone = ?, Email = ?, Address = ?,
+                        Payment_Terms = ?, Terms_Days = ?, Notes = ?, Active = ?, Updated_At = ?
+                    WHERE Client_ID = ?
+                """, (
+                    c_name,
+                    _clean_text(request.form.get('contact_person'), ''),
+                    _clean_text(request.form.get('phone'), ''),
+                    _clean_text(request.form.get('email'), ''),
+                    _clean_text(request.form.get('address'), ''),
+                    payment_terms,
+                    terms_days,
+                    _clean_text(request.form.get('notes'), ''),
+                    'No' if _clean_text(request.form.get('active'), 'Yes').upper() == 'NO' else 'Yes',
+                    now_str,
+                    client_id
+                ))
+                _log_audit_sql(cursor, actor, 'EDIT_DIST_CLIENT', 'Distribution', f"Updated client {c_name} ({client_id})")
+                conn.execute("COMMIT")
+                return _redir(username, 'clients', msg=f"Updated client '{c_name}'.")
+
+            # 3. CREATE WHOLESALE ORDER / DR (SUPPORTS MIXED WAREHOUSE + DROPSHIP LINES)
+            elif action == 'create_order':
+                client_id = _clean_text(request.form.get('client_id'), '')
+                client_name = _clean_text(request.form.get('client_name'), '')
+                contact_person = _clean_text(request.form.get('contact_person'), '')
+                phone = _clean_text(request.form.get('phone'), '')
+                delivery_address = _clean_text(request.form.get('delivery_address'), '')
+                po_ref = _clean_text(request.form.get('po_ref'), '')
+                notes = _clean_text(request.form.get('notes'), '')
+                order_date = _safe_date_str(request.form.get('order_date'), today_str)
+                status = _clean_text(request.form.get('order_status'), 'Confirmed')
+                if status not in ('Draft', 'Confirmed', 'Delivered'):
+                    status = 'Confirmed'
+
+                allow_negative = (request.form.get('allow_negative') == 'yes')
+                save_contract_prices = (request.form.get('save_contract_prices') == 'yes')
+                payment_terms = _clean_text(request.form.get('payment_terms'), 'COD') or 'COD'
+                terms_raw = _clean_text(request.form.get('terms_days'), '')
+                terms_days = _safe_int(terms_raw, PAYMENT_TERM_DAYS.get(payment_terms, 0)) if terms_raw != '' else PAYMENT_TERM_DAYS.get(payment_terms, 0)
+                terms_days = max(0, terms_days)
+
+                # Fill missing client metadata from Dist_Clients when a saved client is picked
+                if client_id:
+                    cursor.execute("SELECT * FROM Dist_Clients WHERE Client_ID = ?", (client_id,))
+                    c_row = cursor.fetchone()
+                    if c_row:
+                        if not client_name:
+                            client_name = _clean_text(c_row['Client_Name'], '')
+                        if not contact_person:
+                            contact_person = _clean_text(c_row['Contact_Person'], '')
+                        if not phone:
+                            phone = _clean_text(c_row['Phone'], '')
+                        if not delivery_address:
+                            delivery_address = _clean_text(c_row['Address'], '')
+                        if not _clean_text(request.form.get('payment_terms'), ''):
+                            payment_terms = _clean_text(c_row['Payment_Terms'], 'COD')
+                            terms_days = _safe_int(c_row['Terms_Days'], 0)
+
+                if not client_name:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'orders', error='Please select a saved client or type a buyer/client name.')
+
+                due_date = _compute_due_date(order_date, terms_days)
+                discount_amount = max(0.0, _safe_float(request.form.get('discount_amount'), 0.0))
+                delivery_fee = max(0.0, _safe_float(request.form.get('delivery_fee'), 0.0))
+
+                ing_ids = request.form.getlist('item_ingredient_id[]')
+                item_names = request.form.getlist('item_name[]')
+                item_types = request.form.getlist('item_type[]')
+                sell_units = request.form.getlist('item_sell_unit[]')
+                qtys = request.form.getlist('item_qty[]')
+                deduct_per_units = request.form.getlist('item_deduct_per_unit[]')
+                unit_prices = request.form.getlist('item_unit_price[]')
+                item_notes = request.form.getlist('item_notes[]')
+                fulfillment_types = request.form.getlist('item_fulfillment_type[]')
+                supplier_names = request.form.getlist('item_supplier_name[]')
+                supplier_costs = request.form.getlist('item_supplier_cost[]')
+
+                line_count = max(len(item_names), len(ing_ids), len(qtys))
+                parsed_lines = []
+                subtotal = 0.0
+                total_cogs = 0.0
+
+                for idx in range(line_count):
+                    qty = _safe_float(qtys[idx] if idx < len(qtys) else 0.0, 0.0)
+                    if qty <= 0:
+                        continue
+
+                    ing_id = _clean_text(ing_ids[idx] if idx < len(ing_ids) else '', '')
+                    i_name = _clean_text(item_names[idx] if idx < len(item_names) else '', '')
+                    i_type = _clean_text(item_types[idx] if idx < len(item_types) else 'RAW', 'RAW').upper()
+                    s_unit = _clean_text(sell_units[idx] if idx < len(sell_units) else 'pack', 'pack') or 'pack'
+                    deduct_per = max(0.0, _safe_float(deduct_per_units[idx] if idx < len(deduct_per_units) else 1.0, 1.0))
+                    u_price = max(0.0, _safe_float(unit_prices[idx] if idx < len(unit_prices) else 0.0, 0.0))
+                    l_note = _clean_text(item_notes[idx] if idx < len(item_notes) else '', '')
+
+                    raw_f_type = _clean_text(fulfillment_types[idx] if idx < len(fulfillment_types) else 'WAREHOUSE', 'WAREHOUSE').upper()
+                    f_type = 'DROPSHIP' if raw_f_type == 'DROPSHIP' else 'WAREHOUSE'
+                    sup_name = _clean_text(supplier_names[idx] if idx < len(supplier_names) else '', '') if f_type == 'DROPSHIP' else ''
+                    raw_sup_cost = _clean_text(supplier_costs[idx] if idx < len(supplier_costs) else '', '')
+                    has_explicit_sup_cost = (f_type == 'DROPSHIP' and raw_sup_cost != '')
+                    explicit_sup_cost = max(0.0, _safe_float(raw_sup_cost, 0.0)) if has_explicit_sup_cost else 0.0
+
+                    base_unit = ''
+                    unit_cost_snapshot = 0.0
+                    total_base_deducted = 0.0
+
+                    if ing_id:
+                        cursor.execute(
+                            f"SELECT Ingredient_Name, {brand_select}, Unit, Ingredient_Type, Cost_Per_Unit FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                            (ing_id,)
+                        )
+                        ing_row = cursor.fetchone()
+                        if ing_row:
+                            if not i_name:
+                                i_name = format_ingredient_display_name(ing_row['Ingredient_Name'], ing_row['Brand'])
+                            base_unit = _clean_text(ing_row['Unit'], '')
+                            i_type = _clean_text(ing_row['Ingredient_Type'], i_type).upper()
+                            wac_per_base = _safe_float(ing_row['Cost_Per_Unit'], 0.0)
+                            if deduct_per <= 0:
+                                deduct_per = 1.0
+                            if f_type == 'DROPSHIP':
+                                total_base_deducted = 0.0
+                                unit_cost_snapshot = round(explicit_sup_cost, 4) if has_explicit_sup_cost else round(wac_per_base * deduct_per, 4)
+                            else:
+                                total_base_deducted = round(qty * deduct_per, 4)
+                                unit_cost_snapshot = round(wac_per_base * deduct_per, 4)
+                        else:
+                            ing_id = ''
+                            i_type = 'CUSTOM'
+                            deduct_per = 0.0
+                            if has_explicit_sup_cost:
+                                unit_cost_snapshot = round(explicit_sup_cost, 4)
+                    else:
+                        i_type = 'CUSTOM'
+                        deduct_per = 0.0
+                        if has_explicit_sup_cost:
+                            unit_cost_snapshot = round(explicit_sup_cost, 4)
+
+                    if not i_name:
+                        continue
+
+                    line_total = round(qty * u_price, 2)
+                    line_cogs = round(qty * unit_cost_snapshot, 2)
+                    line_profit = round(line_total - line_cogs, 2)
+
+                    subtotal += line_total
+                    total_cogs += line_cogs
+
+                    parsed_lines.append({
+                        'Ingredient_ID': ing_id,
+                        'Item_Name': i_name,
+                        'Item_Type': i_type,
+                        'Sell_Unit': s_unit,
+                        'Base_Unit': base_unit,
+                        'Qty': round(qty, 4),
+                        'Base_Deduct_Per_Unit': round(deduct_per, 4),
+                        'Total_Base_Deducted': total_base_deducted,
+                        'Unit_Price': round(u_price, 4),
+                        'Unit_Cost_Snapshot': round(unit_cost_snapshot, 4),
+                        'Line_Total': line_total,
+                        'Line_COGS': line_cogs,
+                        'Line_Profit': line_profit,
+                        'Fulfillment_Type': f_type,
+                        'Supplier_Name': sup_name,
+                        'Supplier_Paid': 0,
+                        'Supplier_Payment_Date': '',
+                        'Supplier_Payment_Method': '',
+                        'Supplier_Payment_Ref': '',
+                        'Notes': l_note,
+                    })
+
+                if not parsed_lines:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'orders', error='Add at least one item with quantity greater than 0.')
+
+                subtotal = round(subtotal, 2)
+                total_cogs = round(total_cogs, 2)
+                grand_total = round(max(0.0, subtotal - discount_amount + delivery_fee), 2)
+                gross_profit = round((subtotal - discount_amount) - total_cogs, 2)
+
+                date_compact = order_date.replace('-', '')
+                order_id = _next_seq_id(cursor, 'Dist_Orders', 'Order_ID', f"DR-{date_compact}-", pad=3)
+
+                cursor.execute("""
+                    INSERT INTO Dist_Orders (
+                        Order_ID, Client_ID, Client_Name, Contact_Person, Phone, Delivery_Address,
+                        Order_Date, Due_Date, Payment_Terms, Terms_Days, Status, Stock_Deducted,
+                        Subtotal, Discount_Amount, Delivery_Fee, Grand_Total, Total_COGS, Gross_Profit,
+                        Amount_Paid, Balance_Due, Payment_Status, Deduct_Reason, PO_Ref, Notes,
+                        Created_By, Created_At, Updated_At
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    order_id, client_id, client_name, contact_person, phone, delivery_address,
+                    order_date, due_date, payment_terms, terms_days, status, 0,
+                    subtotal, discount_amount, delivery_fee, grand_total, total_cogs, gross_profit,
+                    0.0, grand_total, 'Unpaid', '', po_ref, notes,
+                    actor, now_str, now_str
+                ))
+
+                for ln in parsed_lines:
+                    cursor.execute("""
+                        INSERT INTO Dist_Order_Items (
+                            Order_ID, Ingredient_ID, Item_Name, Item_Type, Sell_Unit, Base_Unit,
+                            Qty, Base_Deduct_Per_Unit, Total_Base_Deducted, Unit_Price,
+                            Unit_Cost_Snapshot, Line_Total, Line_COGS, Line_Profit,
+                            Fulfillment_Type, Supplier_Name, Supplier_Paid, Supplier_Payment_Date,
+                            Supplier_Payment_Method, Supplier_Payment_Ref, Notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        order_id, ln['Ingredient_ID'], ln['Item_Name'], ln['Item_Type'],
+                        ln['Sell_Unit'], ln['Base_Unit'], ln['Qty'], ln['Base_Deduct_Per_Unit'],
+                        ln['Total_Base_Deducted'], ln['Unit_Price'], ln['Unit_Cost_Snapshot'],
+                        ln['Line_Total'], ln['Line_COGS'], ln['Line_Profit'],
+                        ln['Fulfillment_Type'], ln['Supplier_Name'], ln['Supplier_Paid'],
+                        ln['Supplier_Payment_Date'], ln['Supplier_Payment_Method'],
+                        ln['Supplier_Payment_Ref'], ln['Notes']
+                    ))
+
+                    # Optional: persist overridden unit price as this client's contract price
+                    if save_contract_prices and client_id and ln['Ingredient_ID'] and ln['Unit_Price'] > 0:
+                        cursor.execute(
+                            "SELECT Custom_Price FROM Dist_Client_Prices WHERE Client_ID = ? AND Ingredient_ID = ?",
+                            (client_id, ln['Ingredient_ID'])
+                        )
+                        prev_p = cursor.fetchone()
+                        old_price = _safe_float(prev_p['Custom_Price'], 0.0) if prev_p else 0.0
+                        cursor.execute("""
+                            INSERT OR REPLACE INTO Dist_Client_Prices (
+                                Client_ID, Ingredient_ID, Custom_Price, Sell_Unit, Base_Deduct_Per_Unit, Updated_At
+                            ) VALUES (?, ?, ?, ?, ?, ?)
+                        """, (client_id, ln['Ingredient_ID'], ln['Unit_Price'], ln['Sell_Unit'], ln['Base_Deduct_Per_Unit'], now_str))
+                        if abs(old_price - ln['Unit_Price']) > 0.005:
+                            cursor.execute("""
+                                INSERT INTO Dist_Price_History (
+                                    Ingredient_ID, Item_Name, Client_ID, Event_Type, Old_Value, New_Value,
+                                    Unit_Label, Notes, Changed_By, Changed_At
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """, (
+                                ln['Ingredient_ID'], ln['Item_Name'], client_id, 'CLIENT_PRICE_UPDATE',
+                                old_price, ln['Unit_Price'], ln['Sell_Unit'],
+                                f"Saved from DR {order_id}", actor, now_str
+                            ))
+
+                has_wh_stock_lines = any(
+                    ln['Fulfillment_Type'] != 'DROPSHIP' and ln['Ingredient_ID'] and ln['Total_Base_Deducted'] > 0
+                    for ln in parsed_lines
+                )
+                dropship_count = sum(1 for ln in parsed_lines if ln['Fulfillment_Type'] == 'DROPSHIP')
+
+                # Deduct warehouse stock immediately if Confirmed/Delivered and there are warehouse-stocked lines
+                stock_note = 'Draft saved (stock not deducted yet).'
+                if status in ('Confirmed', 'Delivered'):
+                    if has_wh_stock_lines:
+                        ok, err_msg = _deduct_order_stock(cursor, order_id, client_name, allow_negative=allow_negative)
+                        if not ok:
+                            conn.execute("ROLLBACK")
+                            return _redir(username, 'orders', error=err_msg)
+                        cursor.execute("UPDATE Dist_Orders SET Stock_Deducted = 1 WHERE Order_ID = ?", (order_id,))
+                        if dropship_count > 0:
+                            stock_note = f'Warehouse stock deducted ({dropship_count} dropship line(s) skipped).'
+                        else:
+                            stock_note = 'Warehouse stock deducted.'
+                    elif dropship_count > 0:
+                        stock_note = 'Dropship order logged (local warehouse stock untouched).'
+                    else:
+                        stock_note = 'Custom order logged (no inventory stock deducted).'
+
+                # Optional initial payment at order creation (e.g. COD collected right away)
+                init_paid = max(0.0, _safe_float(request.form.get('initial_payment'), 0.0))
+                if init_paid > 0:
+                    init_method = _clean_text(request.form.get('initial_payment_method'), 'Cash')
+                    if init_method not in ALLOWED_PAYMENT_METHODS:
+                        init_method = 'Cash'
+                    pay_id = _next_seq_id(cursor, 'Dist_Payments', 'Payment_ID', f"PAY-{date_compact}-", pad=3)
+                    cursor.execute("""
+                        INSERT INTO Dist_Payments (
+                            Payment_ID, Order_ID, Client_ID, Payment_Date, Amount, Method,
+                            Reference_No, Notes, Recorded_By, Created_At
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        pay_id, order_id, client_id, order_date, round(init_paid, 2),
+                        init_method, _clean_text(request.form.get('initial_payment_ref'), ''),
+                        f"Initial payment on order creation ({order_id})", actor, now_str
+                    ))
+                    _recalc_order_payment_status(cursor, order_id)
+
+                _log_audit_sql(
+                    cursor, actor, 'CREATE_DIST_ORDER', 'Distribution',
+                    f"Created {order_id} for {client_name} | Status: {status} | Total: PHP {grand_total:,.2f} | Items: {len(parsed_lines)} (Dropship: {dropship_count})"
+                )
+                conn.execute("COMMIT")
+                return _redir(username, 'orders', msg=f"Created {order_id} for {client_name} (PHP {grand_total:,.2f}). {stock_note}")
+
+            # 4. UPDATE ORDER STATUS (CONFIRM / DELIVER / CANCEL + AUTO STOCK SYNC FOR WAREHOUSE LINES ONLY)
+            elif action == 'update_order_status':
+                order_id = _clean_text(request.form.get('order_id'), '')
+                new_status = _clean_text(request.form.get('new_status'), '')
+                allow_negative = (request.form.get('allow_negative') == 'yes')
+                return_tab = _clean_text(request.form.get('return_tab'), 'orders')
+                if new_status not in ALLOWED_ORDER_STATUSES:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error='Invalid order status.')
+
+                cursor.execute("SELECT * FROM Dist_Orders WHERE Order_ID = ?", (order_id,))
+                ord_row = cursor.fetchone()
+                if not ord_row:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error=f"Order {order_id} not found.")
+
+                old_status = _clean_text(ord_row['Status'], 'Confirmed')
+                stock_deducted = _safe_int(ord_row['Stock_Deducted'], 0)
+                client_name = _clean_text(ord_row['Client_Name'], '')
+
+                if old_status == 'Cancelled' and new_status != 'Cancelled':
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error=f"{order_id} is cancelled/void. Create a new DR instead to keep audit history clean.")
+
+                if new_status == 'Cancelled':
+                    if stock_deducted == 1:
+                        _restore_order_stock(cursor, order_id, client_name)
+                    cursor.execute(
+                        "UPDATE Dist_Orders SET Status = 'Cancelled', Stock_Deducted = 0, Updated_At = ? WHERE Order_ID = ?",
+                        (now_str, order_id)
+                    )
+                    _recalc_order_payment_status(cursor, order_id)
+                    msg_text = f"Cancelled {order_id}." + (" Deducted warehouse stock has been restored (dropship lines untouched)." if stock_deducted == 1 else "")
+                    a_type = 'warning'
+                elif new_status in ('Confirmed', 'Delivered'):
+                    cursor.execute("SELECT * FROM Dist_Order_Items WHERE Order_ID = ?", (order_id,))
+                    ord_items = [dict(r) for r in cursor.fetchall()]
+                    has_wh_items = any(
+                        _clean_text(it.get('Fulfillment_Type'), 'WAREHOUSE').upper() != 'DROPSHIP'
+                        and _clean_text(it.get('Ingredient_ID'), '') != ''
+                        and _safe_float(it.get('Total_Base_Deducted'), 0.0) > 0
+                        for it in ord_items
+                    )
+
+                    if stock_deducted == 0 and (old_status == 'Draft' or has_wh_items):
+                        # Refresh unit COGS snapshot ONLY for Warehouse items; preserve Supplier Net Cost on Dropship lines
+                        total_cogs_new = 0.0
+                        for item_d in ord_items:
+                            f_type = _clean_text(item_d.get('Fulfillment_Type'), 'WAREHOUSE').upper()
+                            iid = _clean_text(item_d.get('Ingredient_ID'), '')
+                            qty_v = _safe_float(item_d.get('Qty'), 0.0)
+                            line_total_v = _safe_float(item_d.get('Line_Total'), 0.0)
+
+                            if f_type == 'DROPSHIP':
+                                u_cost = _safe_float(item_d.get('Unit_Cost_Snapshot'), 0.0)
+                                l_cogs = round(u_cost * qty_v, 2)
+                                l_prof = round(line_total_v - l_cogs, 2)
+                                cursor.execute(
+                                    "UPDATE Dist_Order_Items SET Line_COGS = ?, Line_Profit = ? WHERE Item_Row_ID = ?",
+                                    (l_cogs, l_prof, item_d['Item_Row_ID'])
+                                )
+                                total_cogs_new += l_cogs
+                            elif iid:
+                                cursor.execute(
+                                    "SELECT Cost_Per_Unit FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                    (iid,)
+                                )
+                                ing_c = cursor.fetchone()
+                                wac_now = _safe_float(ing_c['Cost_Per_Unit'], 0.0) if ing_c else 0.0
+                                u_cost = round(wac_now * _safe_float(item_d.get('Base_Deduct_Per_Unit'), 1.0), 4)
+                                l_cogs = round(u_cost * qty_v, 2)
+                                l_prof = round(line_total_v - l_cogs, 2)
+                                cursor.execute(
+                                    "UPDATE Dist_Order_Items SET Unit_Cost_Snapshot = ?, Line_COGS = ?, Line_Profit = ? WHERE Item_Row_ID = ?",
+                                    (u_cost, l_cogs, l_prof, item_d['Item_Row_ID'])
+                                )
+                                total_cogs_new += l_cogs
+                            else:
+                                total_cogs_new += _safe_float(item_d.get('Line_COGS'), 0.0)
+
+                        net_sales = _safe_float(ord_row['Subtotal'], 0.0) - _safe_float(ord_row['Discount_Amount'], 0.0)
+                        cursor.execute(
+                            "UPDATE Dist_Orders SET Total_COGS = ?, Gross_Profit = ? WHERE Order_ID = ?",
+                            (round(total_cogs_new, 2), round(net_sales - total_cogs_new, 2), order_id)
+                        )
+
+                        if has_wh_items:
+                            ok, err_msg = _deduct_order_stock(cursor, order_id, client_name, allow_negative=allow_negative)
+                            if not ok:
+                                conn.execute("ROLLBACK")
+                                return _redir(username, return_tab, error=err_msg)
+                            cursor.execute(
+                                "UPDATE Dist_Orders SET Status = ?, Stock_Deducted = 1, Updated_At = ? WHERE Order_ID = ?",
+                                (new_status, now_str, order_id)
+                            )
+                            msg_text = f"{order_id} updated to {new_status} and warehouse stock deducted."
+                        else:
+                            cursor.execute(
+                                "UPDATE Dist_Orders SET Status = ?, Stock_Deducted = 0, Updated_At = ? WHERE Order_ID = ?",
+                                (new_status, now_str, order_id)
+                            )
+                            msg_text = f"{order_id} updated to {new_status} (dropship only — local warehouse stock untouched)."
+                    else:
+                        cursor.execute(
+                            "UPDATE Dist_Orders SET Status = ?, Updated_At = ? WHERE Order_ID = ?",
+                            (new_status, now_str, order_id)
+                        )
+                        msg_text = f"{order_id} marked as {new_status}."
+                    a_type = 'success'
+                else:
+                    cursor.execute(
+                        "UPDATE Dist_Orders SET Status = ?, Updated_At = ? WHERE Order_ID = ?",
+                        (new_status, now_str, order_id)
+                    )
+                    msg_text = f"{order_id} status updated to {new_status}."
+                    a_type = 'success'
+
+                _log_audit_sql(cursor, actor, 'UPDATE_DIST_ORDER_STATUS', 'Distribution', f"{order_id}: {old_status} -> {new_status}")
+                conn.execute("COMMIT")
+                return _redir(username, return_tab, msg=msg_text, alert_type=a_type)
+
+            # 5. RECORD CLIENT PAYMENT (PARTIAL OR FULL)
+            elif action == 'record_payment':
+                order_id = _clean_text(request.form.get('order_id'), '')
+                return_tab = _clean_text(request.form.get('return_tab'), 'receivables')
+                pay_amount = round(_safe_float(request.form.get('amount'), 0.0), 2)
+                pay_date = _safe_date_str(request.form.get('payment_date'), today_str)
+                method = _clean_text(request.form.get('method'), 'Cash')
+                if method not in ALLOWED_PAYMENT_METHODS:
+                    method = 'Cash'
+                ref_no = _clean_text(request.form.get('reference_no'), '')
+                p_notes = _clean_text(request.form.get('notes'), '')
+
+                if not order_id or pay_amount <= 0:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error='Enter a valid payment amount greater than 0.')
+
+                cursor.execute("SELECT * FROM Dist_Orders WHERE Order_ID = ?", (order_id,))
+                ord_row = cursor.fetchone()
+                if not ord_row:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error=f"Order {order_id} not found.")
+                if _clean_text(ord_row['Status'], '') == 'Cancelled':
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error=f"Cannot record payment on cancelled order {order_id}.")
+
+                date_compact = pay_date.replace('-', '')
+                pay_id = _next_seq_id(cursor, 'Dist_Payments', 'Payment_ID', f"PAY-{date_compact}-", pad=3)
+                cursor.execute("""
+                    INSERT INTO Dist_Payments (
+                        Payment_ID, Order_ID, Client_ID, Payment_Date, Amount, Method,
+                        Reference_No, Notes, Recorded_By, Created_At
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    pay_id, order_id, _clean_text(ord_row['Client_ID'], ''), pay_date,
+                    pay_amount, method, ref_no, p_notes, actor, now_str
+                ))
+                _recalc_order_payment_status(cursor, order_id)
+                _log_audit_sql(
+                    cursor, actor, 'RECORD_DIST_PAYMENT', 'Distribution',
+                    f"{pay_id} for {order_id}: PHP {pay_amount:,.2f} via {method} (Ref: {ref_no or 'N/A'})"
+                )
+                conn.execute("COMMIT")
+                return _redir(username, return_tab, msg=f"Recorded PHP {pay_amount:,.2f} payment ({pay_id}) for {order_id}.")
+
+            # 6. DELETE CLIENT PAYMENT (CORRECTION)
+            elif action == 'delete_payment':
+                payment_id = _clean_text(request.form.get('payment_id'), '')
+                return_tab = _clean_text(request.form.get('return_tab'), 'receivables')
+                cursor.execute("SELECT Order_ID, Amount FROM Dist_Payments WHERE Payment_ID = ?", (payment_id,))
+                p_row = cursor.fetchone()
+                if not p_row:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error=f"Payment {payment_id} not found.")
+
+                order_id = str(p_row['Order_ID'])
+                amt = _safe_float(p_row['Amount'], 0.0)
+                cursor.execute("DELETE FROM Dist_Payments WHERE Payment_ID = ?", (payment_id,))
+                _recalc_order_payment_status(cursor, order_id)
+                _log_audit_sql(cursor, actor, 'DELETE_DIST_PAYMENT', 'Distribution', f"Removed {payment_id} (PHP {amt:,.2f}) from {order_id}")
+                conn.execute("COMMIT")
+                return _redir(username, return_tab, msg=f"Removed payment {payment_id} (PHP {amt:,.2f}) from {order_id}.", alert_type='warning')
+
+            # 7. SAVE / UPDATE CLIENT CONTRACT PRICE
+            elif action == 'save_client_price':
+                client_id = _clean_text(request.form.get('client_id'), '')
+                ing_id = _clean_text(request.form.get('ingredient_id'), '')
+                custom_price = round(max(0.0, _safe_float(request.form.get('custom_price'), 0.0)), 2)
+                sell_unit = _clean_text(request.form.get('sell_unit'), '')
+                deduct_qty = max(0.0, _safe_float(request.form.get('deduct_per_unit'), 0.0))
+                p_notes = _clean_text(request.form.get('notes'), 'Contract price update')
+
+                if not client_id or not ing_id or custom_price <= 0:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'prices', error='Select a client, item, and enter a contract price greater than 0.')
+
+                cursor.execute(
+                    f"SELECT Ingredient_Name, {brand_select}, Unit, Purchase_Unit, Pack_Size FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                    (ing_id,)
+                )
+                ing_row = cursor.fetchone()
+                item_name = format_ingredient_display_name(ing_row['Ingredient_Name'], ing_row['Brand']) if ing_row else ing_id
+                if not sell_unit and ing_row:
+                    sell_unit = _clean_text(ing_row['Purchase_Unit'], _clean_text(ing_row['Unit'], 'pack'))
+                if deduct_qty <= 0 and ing_row:
+                    deduct_qty = max(1.0, _safe_float(ing_row['Pack_Size'], 1.0))
+
+                cursor.execute(
+                    "SELECT Custom_Price FROM Dist_Client_Prices WHERE Client_ID = ? AND Ingredient_ID = ?",
+                    (client_id, ing_id)
+                )
+                prev_row = cursor.fetchone()
+                old_val = _safe_float(prev_row['Custom_Price'], 0.0) if prev_row else 0.0
+
+                cursor.execute("""
+                    INSERT OR REPLACE INTO Dist_Client_Prices (
+                        Client_ID, Ingredient_ID, Custom_Price, Sell_Unit, Base_Deduct_Per_Unit, Updated_At
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                """, (client_id, ing_id, custom_price, sell_unit, deduct_qty, now_str))
+
+                cursor.execute("""
+                    INSERT INTO Dist_Price_History (
+                        Ingredient_ID, Item_Name, Client_ID, Event_Type, Old_Value, New_Value,
+                        Unit_Label, Notes, Changed_By, Changed_At
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    ing_id, item_name, client_id, 'CLIENT_PRICE_UPDATE',
+                    old_val, custom_price, sell_unit, p_notes, actor, now_str
+                ))
+                _log_audit_sql(
+                    cursor, actor, 'UPDATE_CLIENT_PRICE', 'Distribution',
+                    f"Contract price for {client_id} / {item_name}: PHP {old_val:,.2f} -> PHP {custom_price:,.2f} ({sell_unit})"
+                )
+                conn.execute("COMMIT")
+                return _redir(username, 'prices', msg=f"Saved contract price for {item_name}: PHP {custom_price:,.2f} / {sell_unit}.")
+
+            # 8. DELETE CLIENT CONTRACT PRICE
+            elif action == 'delete_client_price':
+                client_id = _clean_text(request.form.get('client_id'), '')
+                ing_id = _clean_text(request.form.get('ingredient_id'), '')
+                cursor.execute("DELETE FROM Dist_Client_Prices WHERE Client_ID = ? AND Ingredient_ID = ?", (client_id, ing_id))
+                _log_audit_sql(cursor, actor, 'DELETE_CLIENT_PRICE', 'Distribution', f"Removed contract price override for {client_id} / {ing_id}")
+                conn.execute("COMMIT")
+                return _redir(username, 'prices', msg='Contract price override removed.', alert_type='warning')
+
+            # 9. UPDATE DROPSHIP SUPPLIER PAYMENT STATUS (DOES NOT TOUCH EXPENSES — ZERO DOUBLE-COUNTING WITH COGS)
+            elif action == 'update_supplier_payment':
+                order_id = _clean_text(request.form.get('order_id'), '')
+                item_row_id_raw = _clean_text(request.form.get('item_row_id'), '')
+                supplier_filter = _clean_text(request.form.get('supplier_name'), '')
+                return_tab = _clean_text(request.form.get('return_tab'), 'orders')
+                if return_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
+                    return_tab = 'orders'
+
+                raw_paid = _clean_text(request.form.get('supplier_paid'), '1').lower()
+                is_paid = 1 if raw_paid in ('1', 'yes', 'true', 'paid') else 0
+                pay_date = _safe_date_str(request.form.get('supplier_payment_date'), today_str) if is_paid else ''
+                pay_method = _clean_text(request.form.get('supplier_payment_method'), 'GCash') if is_paid else ''
+                if is_paid and pay_method not in ALLOWED_PAYMENT_METHODS:
+                    pay_method = 'Other'
+                pay_ref = _clean_text(request.form.get('supplier_payment_ref'), '') if is_paid else ''
+
+                if item_row_id_raw:
+                    item_row_id = _safe_int(item_row_id_raw, 0)
+                    cursor.execute(
+                        "SELECT Item_Row_ID, Order_ID, Item_Name, Supplier_Name, Fulfillment_Type FROM Dist_Order_Items WHERE Item_Row_ID = ?",
+                        (item_row_id,)
+                    )
+                    it_row = cursor.fetchone()
+                    if not it_row or _clean_text(it_row['Fulfillment_Type'], 'WAREHOUSE').upper() != 'DROPSHIP':
+                        conn.execute("ROLLBACK")
+                        return _redir(username, return_tab, error='Dropship line item not found.')
+
+                    cursor.execute("""
+                        UPDATE Dist_Order_Items
+                        SET Supplier_Paid = ?, Supplier_Payment_Date = ?, Supplier_Payment_Method = ?, Supplier_Payment_Ref = ?
+                        WHERE Item_Row_ID = ?
+                    """, (is_paid, pay_date, pay_method, pay_ref, item_row_id))
+                    lbl = f"{it_row['Item_Name']} ({it_row['Order_ID']})"
+                    status_lbl = 'Paid' if is_paid else 'Unpaid'
+                    _log_audit_sql(
+                        cursor, actor, 'UPDATE_DROPSHIP_SUPPLIER_PAY', 'Distribution',
+                        f"Supplier payment {status_lbl} for {lbl} | Supplier: {it_row['Supplier_Name'] or 'N/A'} | Method: {pay_method or 'N/A'} | Ref: {pay_ref or 'N/A'}"
+                    )
+                    conn.execute("COMMIT")
+                    return _redir(username, return_tab, msg=f"Marked supplier payment as {status_lbl} for {lbl}.")
+
+                elif order_id:
+                    if supplier_filter:
+                        cursor.execute("""
+                            UPDATE Dist_Order_Items
+                            SET Supplier_Paid = ?, Supplier_Payment_Date = ?, Supplier_Payment_Method = ?, Supplier_Payment_Ref = ?
+                            WHERE Order_ID = ? AND UPPER(COALESCE(Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                              AND LOWER(TRIM(COALESCE(Supplier_Name, ''))) = LOWER(TRIM(?))
+                        """, (is_paid, pay_date, pay_method, pay_ref, order_id, supplier_filter))
+                        scope_lbl = f"{supplier_filter} dropship item(s) on {order_id}"
+                    else:
+                        cursor.execute("""
+                            UPDATE Dist_Order_Items
+                            SET Supplier_Paid = ?, Supplier_Payment_Date = ?, Supplier_Payment_Method = ?, Supplier_Payment_Ref = ?
+                            WHERE Order_ID = ? AND UPPER(COALESCE(Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                        """, (is_paid, pay_date, pay_method, pay_ref, order_id))
+                        scope_lbl = f"all dropship items on {order_id}"
+
+                    if cursor.rowcount <= 0:
+                        conn.execute("ROLLBACK")
+                        return _redir(username, return_tab, error='No matching dropship items found to update.')
+
+                    status_lbl = 'Paid' if is_paid else 'Unpaid'
+                    _log_audit_sql(
+                        cursor, actor, 'UPDATE_DROPSHIP_SUPPLIER_PAY', 'Distribution',
+                        f"Marked {scope_lbl} as {status_lbl} | Method: {pay_method or 'N/A'} | Ref: {pay_ref or 'N/A'}"
+                    )
+                    conn.execute("COMMIT")
+                    return _redir(username, return_tab, msg=f"Marked {scope_lbl} as {status_lbl}.")
+
+                else:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error='Order ID or dropship line item ID is required.')
+
+            else:
+                conn.execute("ROLLBACK")
+                return _redir(username, active_tab, error=f"Unsupported action: {action}")
+
+        except Exception as exc:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:
+                pass
+            return _redir(username, active_tab, error=f"Database error: {str(exc)}")
+        finally:
+            conn.close()
+
+    # ==========================================================================
+    # GET DATA LOAD (CLIENTS, ORDERS, ITEMS, PAYMENTS, DROPSHIP, PRICES, KPIS)
+    # ==========================================================================
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    month_prefix = datetime.now().strftime('%Y-%m')
+
+    conn = db.get_connection()
+    conn.row_factory = sqlite3.Row
+    try:
+        cursor = conn.cursor()
+
+        # Clients + per-client open balance
+        cursor.execute("SELECT * FROM Dist_Clients ORDER BY Active DESC, Client_Name ASC")
+        clients = [dict(r) for r in cursor.fetchall()]
+
+        cursor.execute("""
+            SELECT Client_ID,
+                   COUNT(*) AS total_orders,
+                   COALESCE(SUM(CASE WHEN Status != 'Cancelled' THEN Grand_Total ELSE 0 END), 0) AS lifetime_sales,
+                   COALESCE(SUM(CASE WHEN Status != 'Cancelled' THEN Balance_Due ELSE 0 END), 0) AS open_balance
+            FROM Dist_Orders
+            GROUP BY Client_ID
+        """)
+        client_stats = {str(r['Client_ID']): dict(r) for r in cursor.fetchall()}
+        for cl in clients:
+            st = client_stats.get(str(cl['Client_ID']), {})
+            cl['total_orders'] = int(st.get('total_orders', 0) or 0)
+            cl['lifetime_sales'] = round(_safe_float(st.get('lifetime_sales', 0.0)), 2)
+            cl['open_balance'] = round(_safe_float(st.get('open_balance', 0.0)), 2)
+
+        active_clients = [c for c in clients if _clean_text(c.get('Active', 'Yes'), 'Yes').upper() != 'NO']
+
+        # Orders + line items + payments (wrapped in _OrderDict so o.items works safely in Jinja)
+        cursor.execute("SELECT * FROM Dist_Orders ORDER BY Order_Date DESC, Order_ID DESC")
+        orders = [_OrderDict(r) for r in cursor.fetchall()]
+
+        cursor.execute("SELECT * FROM Dist_Order_Items ORDER BY Item_Row_ID ASC")
+        items_by_order = {}
+        supplier_names_set = set()
+        for r in cursor.fetchall():
+            d = dict(r)
+            f_type = _clean_text(d.get('Fulfillment_Type'), 'WAREHOUSE').upper()
+            d['Fulfillment_Type'] = 'DROPSHIP' if f_type == 'DROPSHIP' else 'WAREHOUSE'
+            d['Supplier_Name'] = _clean_text(d.get('Supplier_Name'), '')
+            d['Supplier_Paid'] = 1 if _safe_int(d.get('Supplier_Paid'), 0) == 1 else 0
+            d['Supplier_Payment_Date'] = _clean_text(d.get('Supplier_Payment_Date'), '')
+            d['Supplier_Payment_Method'] = _clean_text(d.get('Supplier_Payment_Method'), '')
+            d['Supplier_Payment_Ref'] = _clean_text(d.get('Supplier_Payment_Ref'), '')
+            if d['Supplier_Name']:
+                supplier_names_set.add(d['Supplier_Name'])
+            items_by_order.setdefault(str(d['Order_ID']), []).append(d)
+
+        ing_cols = _table_columns(cursor, 'Ingredients')
+        if 'Supplier' in ing_cols:
+            cursor.execute("SELECT DISTINCT Supplier FROM Ingredients WHERE Supplier IS NOT NULL AND TRIM(Supplier) != ''")
+            for (s_val,) in cursor.fetchall():
+                cleaned_s = _clean_text(s_val, '')
+                if cleaned_s:
+                    supplier_names_set.add(cleaned_s)
+
+        cursor.execute("SELECT * FROM Dist_Payments ORDER BY Payment_Date DESC, Payment_ID DESC")
+        payments_all = [dict(r) for r in cursor.fetchall()]
+        payments_by_order = {}
+        for p in payments_all:
+            payments_by_order.setdefault(str(p['Order_ID']), []).append(p)
+
+        total_receivables = 0.0
+        overdue_total = 0.0
+        overdue_count = 0
+        month_sales = 0.0
+        month_profit = 0.0
+        dropship_unpaid_total = 0.0
+        dropship_unpaid_count = 0
+        dropship_month_sales = 0.0
+        dropship_lines = []
+
+        for o in orders:
+            oid = str(o['Order_ID'])
+            o['items'] = items_by_order.get(oid, [])
+            o['payments'] = payments_by_order.get(oid, [])
+            o['item_count'] = len(o['items'])
+            due = _clean_text(o.get('Due_Date'), '')
+            bal = _safe_float(o.get('Balance_Due'), 0.0)
+            status = _clean_text(o.get('Status'), 'Confirmed')
+            ord_date = _clean_text(o.get('Order_Date'), '')
+
+            wh_items = [it for it in o['items'] if it.get('Fulfillment_Type') != 'DROPSHIP']
+            ds_items = [it for it in o['items'] if it.get('Fulfillment_Type') == 'DROPSHIP']
+            o['warehouse_item_count'] = len(wh_items)
+            o['dropship_item_count'] = len(ds_items)
+            o['has_dropship'] = len(ds_items) > 0
+            o['all_dropship'] = (len(o['items']) > 0 and len(ds_items) == len(o['items']))
+            o['dropship_cogs_total'] = round(sum(_safe_float(it.get('Line_COGS'), 0.0) for it in ds_items), 2)
+            o['supplier_unpaid_total'] = round(
+                sum(_safe_float(it.get('Line_COGS'), 0.0) for it in ds_items if not it.get('Supplier_Paid')),
+                2
+            ) if status != 'Cancelled' else 0.0
+            o['supplier_paid_total'] = round(
+                sum(_safe_float(it.get('Line_COGS'), 0.0) for it in ds_items if it.get('Supplier_Paid')),
+                2
+            ) if status != 'Cancelled' else 0.0
+            o['dropship_suppliers'] = sorted({it['Supplier_Name'] for it in ds_items if it.get('Supplier_Name')})
+
+            if status != 'Cancelled':
+                for it in ds_items:
+                    line_cogs = _safe_float(it.get('Line_COGS'), 0.0)
+                    if not it.get('Supplier_Paid'):
+                        dropship_unpaid_total += line_cogs
+                        dropship_unpaid_count += 1
+                    if ord_date.startswith(month_prefix):
+                        dropship_month_sales += _safe_float(it.get('Line_Total'), 0.0)
+                    ds_entry = dict(it)
+                    ds_entry['Order_Date'] = ord_date
+                    ds_entry['Client_Name'] = _clean_text(o.get('Client_Name'), '')
+                    ds_entry['Order_Status'] = status
+                    ds_entry['Payment_Status'] = _clean_text(o.get('Payment_Status'), 'Unpaid')
+                    dropship_lines.append(ds_entry)
+
+            is_overdue = (status != 'Cancelled' and bal > 0.01 and bool(due) and due < today_str)
+            o['is_overdue'] = is_overdue
+            if is_overdue:
+                overdue_total += bal
+                overdue_count += 1
+            if status != 'Cancelled':
+                total_receivables += bal
+                if ord_date.startswith(month_prefix):
+                    month_sales += _safe_float(o.get('Grand_Total'), 0.0)
+                    month_profit += _safe_float(o.get('Gross_Profit'), 0.0)
+
+        receivables_orders = [
+            o for o in orders
+            if _clean_text(o.get('Status'), '') != 'Cancelled' and _safe_float(o.get('Balance_Due'), 0.0) > 0.01
+        ]
+
+        # Catalog + Client Contract Prices + Price History
+        catalog, catalog_categories = _load_catalog_items(cursor)
+        catalog_by_id = {c['id']: c for c in catalog}
+
+        cursor.execute("""
+            SELECT cp.*, cl.Client_Name
+            FROM Dist_Client_Prices cp
+            LEFT JOIN Dist_Clients cl ON cl.Client_ID = cp.Client_ID
+            ORDER BY cl.Client_Name ASC, cp.Ingredient_ID ASC
+        """)
+        client_prices = []
+        client_prices_map = {}
+        for r in cursor.fetchall():
+            d = dict(r)
+            cid = str(d['Client_ID'])
+            iid = str(d['Ingredient_ID'])
+            cat_it = catalog_by_id.get(iid)
+            d['Item_Name'] = cat_it['name'] if cat_it else iid
+            d['Base_Unit'] = cat_it['base_unit'] if cat_it else ''
+            deduct_qty = _safe_float(d.get('Base_Deduct_Per_Unit'), 0.0)
+            if deduct_qty <= 0 and cat_it:
+                deduct_qty = cat_it['default_deduct_qty']
+            d['Base_Deduct_Per_Unit'] = deduct_qty
+            d['Live_COGS'] = round((cat_it['wac_per_base'] * deduct_qty), 2) if cat_it else 0.0
+            cp_val = _safe_float(d.get('Custom_Price'), 0.0)
+            d['Live_Profit'] = round(cp_val - d['Live_COGS'], 2)
+            d['Live_Margin_Pct'] = round(((cp_val - d['Live_COGS']) / cp_val * 100.0), 1) if cp_val > 0 else 0.0
+            d['Default_Price'] = cat_it['default_selling_price'] if cat_it else 0.0
+            client_prices.append(d)
+            client_prices_map.setdefault(cid, {})[iid] = {
+                'custom_price': round(cp_val, 2),
+                'sell_unit': _clean_text(d.get('Sell_Unit'), ''),
+                'deduct_qty': round(deduct_qty, 4),
+            }
+
+        cursor.execute("""
+            SELECT ph.*, cl.Client_Name
+            FROM Dist_Price_History ph
+            LEFT JOIN Dist_Clients cl ON cl.Client_ID = ph.Client_ID
+            ORDER BY ph.History_ID DESC
+            LIMIT 100
+        """)
+        price_history = [dict(r) for r in cursor.fetchall()]
+
+    finally:
+        conn.close()
+
+    kpis = {
+        'total_receivables': round(total_receivables, 2),
+        'overdue_total': round(overdue_total, 2),
+        'overdue_count': overdue_count,
+        'month_sales': round(month_sales, 2),
+        'month_profit': round(month_profit, 2),
+        'active_clients': len(active_clients),
+        'total_orders': len(orders),
+        'dropship_unpaid_total': round(dropship_unpaid_total, 2),
+        'dropship_unpaid_count': dropship_unpaid_count,
+        'dropship_month_sales': round(dropship_month_sales, 2),
+    }
+
+    return render_template(
+        'distribution.html',
+        username=username,
+        active_role=active_role,
+        active_tab=active_tab,
+        today_str=today_str,
+        kpis=kpis,
+        clients=clients,
+        active_clients=active_clients,
+        active_clients_json=json.dumps(active_clients),
+        orders=orders,
+        receivables_orders=receivables_orders,
+        payments_all=payments_all[:100],
+        dropship_lines=dropship_lines,
+        supplier_names_list=sorted(supplier_names_set),
+        catalog=catalog,
+        catalog_json=json.dumps(catalog),
+        catalog_categories=catalog_categories,
+        client_prices=client_prices,
+        client_prices_map_json=json.dumps(client_prices_map),
+        price_history=price_history,
+        payment_terms_list=list(PAYMENT_TERM_DAYS.keys()),
+        payment_methods=sorted(list(ALLOWED_PAYMENT_METHODS)),
+        store_settings=store_settings,
+        msg=request.args.get('msg', ''),
+        alert_type=request.args.get('alert_type', 'success'),
+        error_msg=request.args.get('error', '')
+    )
+
+
+# ==============================================================================
+# PRINTABLE DELIVERY RECEIPT (DR) / WHOLESALE BILLING INVOICE
+# ==============================================================================
+@distribution_bp.route('/portal/<username>/distribution/order/<order_id>/print', methods=['GET'])
+def print_distribution_dr(username, order_id):
+    username = _clean_text(username, '').lower()
+    active_role, actor, is_manager = _resolve_access(username)
+    if active_role is None:
+        return redirect('/login')
+    if not is_manager:
+        flash('Access restricted: Delivery Receipts are reserved for Store Managers and Admins.', 'danger')
+        return redirect(f"/portal/{username}")
+
+    client_db_path = f"data/client_{username}.db"
+    ensure_distribution_tables(client_db_path)
+    db = InventoryDB(client_db_path)
+    store_settings = _fetch_store_settings_safe(client_db_path, username)
+    brand_name = _clean_text(store_settings.get('receipt_header_name', username.upper()), username.upper()).upper()
+    store_address = _clean_text(store_settings.get('store_address', store_settings.get('receipt_address', '')), '')
+    store_contact = _clean_text(store_settings.get('store_phone', store_settings.get('receipt_contact', '')), '')
+
+    view_mode = _clean_text(request.args.get('view', 'invoice'), 'invoice').lower()
+    if view_mode not in ('invoice', 'dr'):
+        view_mode = 'invoice'
+    blank_date = (_clean_text(request.args.get('blank_date', 'no'), 'no').lower() == 'yes')
+
+    conn = db.get_connection()
+    conn.row_factory = sqlite3.Row
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM Dist_Orders WHERE Order_ID = ?", (order_id,))
+        order_row = cursor.fetchone()
+        if not order_row:
+            return _redir(username, 'orders', error=f"Delivery Receipt {order_id} not found.")
+        order = _OrderDict(order_row)
+
+        cursor.execute("SELECT * FROM Dist_Order_Items WHERE Order_ID = ? ORDER BY Item_Row_ID ASC", (order_id,))
+        items = [dict(r) for r in cursor.fetchall()]
+
+        cursor.execute("SELECT * FROM Dist_Payments WHERE Order_ID = ? ORDER BY Payment_Date ASC, Payment_ID ASC", (order_id,))
+        payments = [dict(r) for r in cursor.fetchall()]
+    finally:
+        conn.close()
+
+    return render_template(
+        'distribution_dr_print.html',
+        username=username,
+        brand_name=brand_name,
+        store_address=store_address,
+        store_contact=store_contact,
+        order=order,
+        items=items,
+        payments=payments,
+        view_mode=view_mode,
+        blank_date=blank_date,
+        today_str=datetime.now().strftime('%B %d, %Y')
+    )

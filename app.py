@@ -1,5 +1,5 @@
-# app.py - COMPLETE MAIN CORE SAAS ENGINE WITH INTEGRATED ANALYTICS, LOGBOOK & MENU ENGINEERING
-from flask import Flask, redirect, session, render_template, request, flash
+# app.py - COMPLETE MAIN CORE SAAS ENGINE WITH INTEGRATED ANALYTICS, WHOLESALE ROLLUP, LOGBOOK, MENU ENGINEERING & BUSINESS MODE GOVERNANCE
+from flask import Flask, redirect, session, render_template, request, flash, g
 from modules.database import InventoryDB
 import sqlite3
 import os
@@ -20,9 +20,10 @@ from routes.inventory import inventory_bp
 from routes.expenses import expenses_bp
 from routes.reports import reports_bp
 from routes.settings import settings_bp
-from routes.admin import admin_bp
+from routes.admin import admin_bp, get_users_db_connection, get_tenant_business_mode, normalize_business_mode
 from routes.corrections import corrections_bp
 from routes.pos import pos_bp
+from routes.distribution import distribution_bp
 
 app = Flask(__name__)
 app.secret_key = 'knife-and-ember-secret-saas-key'
@@ -43,23 +44,79 @@ app.register_blueprint(settings_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(corrections_bp)
 app.register_blueprint(pos_bp)
+app.register_blueprint(distribution_bp)
 
 USER_DB_PATH = "data/users.db"
 
 def initialize_user_database():
-    os.makedirs("data", exist_ok=True)
-    conn = sqlite3.connect(USER_DB_PATH)
+    conn = get_users_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            username TEXT PRIMARY KEY, password TEXT NOT NULL, database_file TEXT NOT NULL, subscription_status TEXT NOT NULL
-        )
+        INSERT OR IGNORE INTO users (username, password, database_file, subscription_status, business_mode)
+        VALUES ('bakery', 'bakery123', 'data/client_bakery.db', 'Active', 'hybrid')
     """)
-    cursor.execute("INSERT OR REPLACE INTO users VALUES ('bakery', 'bakery123', 'data/client_bakery.db', 'Active')")
     conn.commit()
     conn.close()
 
 initialize_user_database()
+
+
+@app.before_request
+def enforce_tenant_business_mode():
+    """Syncs live tenant business_mode from users.db and blocks routes outside the tenant's licensed edition."""
+    path = request.path or ''
+    if not path.startswith('/portal/'):
+        return None
+
+    parts = [p for p in path.split('/') if p]
+    if len(parts) < 2 or parts[0] != 'portal':
+        return None
+
+    portal_user = parts[1].strip().lower()
+    mode = get_tenant_business_mode(portal_user)
+    g.business_mode = mode
+
+    if session.get('logged_in_user') == portal_user:
+        session['business_mode'] = mode
+
+    # Let individual routes handle unauthenticated redirects cleanly to /login
+    if not (session.get('logged_in_user') == portal_user or session.get('is_admin')):
+        return None
+
+    section = parts[2].lower() if len(parts) >= 3 else ''
+
+    # Guard 1: Cafe-only tenants cannot access the Distribution Hub
+    if mode == 'cafe' and section == 'distribution':
+        flash('The Distribution module is not enabled for your Café Edition account.', 'warning')
+        return redirect(f"/portal/{portal_user}")
+
+    # Guard 2: Distribution-only tenants cannot access Café Menu/Recipe builders or Prepped tabs
+    if mode == 'distribution':
+        if section in ('products', 'categories', 'modifiers', 'discounts', 'recipes'):
+            flash('Menu & Recipe modules are not enabled for your Distribution Edition account.', 'warning')
+            return redirect(f"/portal/{portal_user}")
+        if section in ('ingredients', 'inventory') and request.method == 'GET':
+            if request.args.get('type', '').strip().upper() == 'PREPPED':
+                return redirect(f"/portal/{portal_user}/{section}?type=RAW")
+
+    return None
+
+
+@app.context_processor
+def inject_business_mode_context():
+    mode = getattr(g, 'business_mode', None)
+    if not mode:
+        logged_user = session.get('logged_in_user')
+        if logged_user:
+            mode = get_tenant_business_mode(logged_user)
+        else:
+            mode = normalize_business_mode(session.get('business_mode'), 'hybrid')
+    return {
+        'business_mode': mode,
+        'has_cafe_features': mode in ('cafe', 'hybrid'),
+        'has_distribution_features': mode in ('distribution', 'hybrid'),
+    }
+
 
 @app.route('/')
 def home_redirect():
@@ -120,13 +177,14 @@ def client_portal(username):
     formatted_start_str = start_bound.strftime("%Y-%m-%d")
     formatted_end_str = end_bound.strftime("%Y-%m-%d")
 
-    # 3. Process Sales Streams & Formulate Timeline Graph
+    # 3. Process POS Sales + Wholesale Distribution Streams & Formulate Unified Timeline Graph
     sales_df = client_db.read_tab('Sales')
     total_revenue = 0.0
     chart_labels = []
     chart_data = []
     sales_count = 0
     theoretical_cogs = 0.0
+    timeline_buckets = defaultdict(float)
 
     if not sales_df.empty and 'Total_Amount' in sales_df.columns:
         sales_df['Total_Amount'] = pd.to_numeric(sales_df['Total_Amount'], errors='coerce').fillna(0.0)
@@ -143,21 +201,19 @@ def client_portal(username):
         else:
             filtered_sales = sales_df.copy()
 
-        total_revenue = float(filtered_sales['Total_Amount'].sum())
-        sales_count = len(filtered_sales)
+        total_revenue += float(filtered_sales['Total_Amount'].sum())
+        sales_count += len(filtered_sales)
         
         if not filtered_sales.empty and sales_df['Parsed_Date'].notna().any():
             filtered_sales = filtered_sales.sort_values('Parsed_Date')
             if selected_period == 'today':
                 filtered_sales['Hour_Num'] = filtered_sales['Parsed_Date'].dt.hour
-                hourly_group = filtered_sales.groupby('Hour_Num')['Total_Amount'].sum()
-                chart_labels = [datetime.time(h, 0).strftime('%I:%M %p') for h in hourly_group.index]
-                chart_data = [float(v) for v in hourly_group.values]
+                for h_key, h_val in filtered_sales.groupby('Hour_Num')['Total_Amount'].sum().items():
+                    timeline_buckets[int(h_key)] += float(h_val)
             else:
                 filtered_sales['Date_Only'] = filtered_sales['Parsed_Date'].dt.date
-                daily_group = filtered_sales.groupby('Date_Only')['Total_Amount'].sum()
-                chart_labels = [d.strftime('%b %d') for d in daily_group.index]
-                chart_data = [float(v) for v in daily_group.values]
+                for d_key, d_val in filtered_sales.groupby('Date_Only')['Total_Amount'].sum().items():
+                    timeline_buckets[d_key] += float(d_val)
 
         if not filtered_sales.empty:
             conn = sqlite3.connect(client_db_path, timeout=20.0)
@@ -212,7 +268,52 @@ def client_portal(username):
                 elif item_id in prod_cost_map and prod_cost_map[item_id] > 0:
                     theoretical_cogs += qty_sold * prod_cost_map[item_id]
 
-            theoretical_cogs = round(float(theoretical_cogs), 2)
+    # 3B. Merge Wholesale Distribution Orders (Confirmed / Delivered) into Revenue, COGS, Orders & Chart
+    try:
+        d_conn = sqlite3.connect(client_db_path, timeout=20.0)
+        d_cur = d_conn.cursor()
+        d_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Orders'")
+        if d_cur.fetchone():
+            d_cur.execute("""
+                SELECT Order_Date, Created_At, Grand_Total, Total_COGS, Status
+                FROM Dist_Orders
+                WHERE Status IN ('Confirmed', 'Delivered')
+            """)
+            dist_rows = d_cur.fetchall()
+            for o_date, c_at, g_total, t_cogs, _status in dist_rows:
+                parsed_dt = pd.to_datetime(o_date, errors='coerce')
+                if pd.isna(parsed_dt):
+                    parsed_dt = pd.to_datetime(c_at, errors='coerce')
+                if pd.isna(parsed_dt):
+                    continue
+                if start_bound <= parsed_dt <= end_bound:
+                    rev_val = float(g_total or 0.0)
+                    cogs_val = float(t_cogs or 0.0)
+                    total_revenue += rev_val
+                    theoretical_cogs += cogs_val
+                    sales_count += 1
+                    if selected_period == 'today':
+                        parsed_ts = pd.to_datetime(c_at, errors='coerce')
+                        hour_key = int(parsed_ts.hour) if pd.notna(parsed_ts) else 12
+                        timeline_buckets[hour_key] += rev_val
+                    else:
+                        timeline_buckets[parsed_dt.date()] += rev_val
+        d_conn.close()
+    except Exception:
+        pass
+
+    total_revenue = round(float(total_revenue), 2)
+    theoretical_cogs = round(float(theoretical_cogs), 2)
+
+    if timeline_buckets:
+        if selected_period == 'today':
+            for h_key in sorted(timeline_buckets.keys()):
+                chart_labels.append(datetime.time(h_key, 0).strftime('%I:%M %p'))
+                chart_data.append(round(float(timeline_buckets[h_key]), 2))
+        else:
+            for d_key in sorted(timeline_buckets.keys()):
+                chart_labels.append(d_key.strftime('%b %d'))
+                chart_data.append(round(float(timeline_buckets[d_key]), 2))
 
     if not chart_labels:
         chart_labels = ['08:00 AM', '12:00 PM', '04:00 PM', '08:00 PM'] if selected_period == 'today' else ['Period Start', 'Period End']
@@ -369,6 +470,14 @@ def client_portal(username):
                     'POS' in notes_str or 
                     ('Product ' in notes_str and 'Product Waste' not in notes_str)
                 )
+                is_dist_sale = (
+                    audit_id.startswith('DST') or
+                    'Wholesale DR ' in notes_str
+                )
+                is_dist_restore = (
+                    audit_id.startswith('DSR') or
+                    'Cancelled DR ' in notes_str
+                )
                 is_manual_waste = (
                     audit_id.startswith('WST') or 
                     'Product Waste:' in notes_str or 
@@ -389,9 +498,12 @@ def client_portal(username):
                 is_audit_deficit = audit_id.startswith('AUD') and qty_acted < 0
                 is_audit_surplus = audit_id.startswith('AUD') and qty_acted >= 0
 
-                if is_void:
+                if is_void or is_dist_restore:
                     badge_color = "warning"
-                    log_type = "VOID RESTORE"
+                    log_type = "DR CANCEL RESTORE" if is_dist_restore else "VOID RESTORE"
+                elif is_dist_sale:
+                    badge_color = "info"
+                    log_type = "WHOLESALE DR"
                 elif is_pos_sale:
                     badge_color = "primary"
                     log_type = "POS SALE"
@@ -423,6 +535,12 @@ def client_portal(username):
                     event_title = parts[0].strip()
                     if len(parts) > 1:
                         commentary = "|".join(parts[1:]).strip()
+                elif is_dist_sale:
+                    event_title = f"Wholesale Stock Out for {item_ref}"
+                    commentary = notes_str
+                elif is_dist_restore:
+                    event_title = f"Wholesale Stock Restored for {item_ref}"
+                    commentary = notes_str
                 elif is_pos_sale:
                     event_title = f"POS Depletion for Order {audit_id}"
                     commentary = notes_str

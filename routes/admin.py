@@ -13,6 +13,25 @@ USER_DB_PATH = "data/users.db"
 ADMIN_USERNAME = "admin"
 ADMIN_PASSWORD = "KnifeAndEmberAdmin2026!"
 
+VALID_BUSINESS_MODES = ('cafe', 'distribution', 'hybrid')
+
+
+def normalize_business_mode(val, default='hybrid'):
+    """Defensively normalizes tenant business_mode into 'cafe', 'distribution', or 'hybrid'."""
+    if val is None:
+        return default
+    cleaned = (
+        str(val).strip().lower()
+        .replace('\u2018', "'")
+        .replace('\u2019', "'")
+        .replace('\u201c', '"')
+        .replace('\u201d', '"')
+    )
+    if cleaned in VALID_BUSINESS_MODES:
+        return cleaned
+    return default
+
+
 def get_users_db_connection():
     os.makedirs("data", exist_ok=True)
     conn = sqlite3.connect(USER_DB_PATH, timeout=20.0)
@@ -22,14 +41,39 @@ def get_users_db_connection():
             username TEXT PRIMARY KEY,
             password TEXT NOT NULL,
             database_file TEXT NOT NULL,
-            subscription_status TEXT NOT NULL
+            subscription_status TEXT NOT NULL,
+            business_mode TEXT NOT NULL DEFAULT 'hybrid'
         )
     """)
+    cursor.execute("PRAGMA table_info(users)")
+    cols = {row[1] for row in cursor.fetchall()}
+    if 'business_mode' not in cols:
+        cursor.execute("ALTER TABLE users ADD COLUMN business_mode TEXT NOT NULL DEFAULT 'hybrid'")
     conn.commit()
     return conn
 
-def seed_client_database(db_path, username):
+
+def get_tenant_business_mode(username):
+    """Fetches a tenant's live business_mode from data/users.db with graceful failover to 'hybrid'."""
+    clean_user = str(username or '').strip().lower()
+    if not clean_user:
+        return 'hybrid'
+    try:
+        conn = get_users_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT business_mode FROM users WHERE LOWER(username) = ?", (clean_user,))
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            return normalize_business_mode(row[0], 'hybrid')
+    except Exception:
+        pass
+    return 'hybrid'
+
+
+def seed_client_database(db_path, username, business_mode='hybrid'):
     """Provisions and seeds all required operational tables for a newly registered tenant."""
+    business_mode = normalize_business_mode(business_mode, 'hybrid')
     os.makedirs("data", exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=30.0)
     cursor = conn.cursor()
@@ -52,9 +96,11 @@ def seed_client_database(db_path, username):
         CREATE TABLE IF NOT EXISTS Ingredients (
             Ingredient_ID TEXT PRIMARY KEY,
             Ingredient_Name TEXT,
+            Brand TEXT DEFAULT '',
             Unit TEXT,
             Category TEXT,
             Ingredient_Type TEXT DEFAULT 'RAW',
+            Purchase_Unit TEXT DEFAULT 'pack',
             Current_Stock REAL DEFAULT 0.0,
             Min_Stock REAL DEFAULT 0.0,
             Purchase_Cost REAL DEFAULT 0.0,
@@ -203,7 +249,10 @@ def seed_client_database(db_path, username):
     cursor.execute("INSERT OR IGNORE INTO Store_Settings VALUES ('variance_alert_pct', '2.0')")
     cursor.execute("INSERT OR IGNORE INTO Store_Settings VALUES ('variance_alert_value', '100.0')")
 
-    starter_cats = ['Espresso Based', 'Non Coffee Based', 'Appetizer', 'Rice Meal', 'Pasta', 'Pizza']
+    if business_mode == 'distribution':
+        starter_cats = ['Distribution / Supplies', 'Dairy', 'Syrups & Sauces', 'Coffee & Tea', 'Packaging', 'General']
+    else:
+        starter_cats = ['Espresso Based', 'Non Coffee Based', 'Appetizer', 'Rice Meal', 'Pasta', 'Pizza']
     for idx, c in enumerate(starter_cats, start=1):
         cursor.execute("INSERT OR IGNORE INTO Categories (Category_ID, Category_Name, Active) VALUES (?, ?, 'Yes')", (f"CAT{idx:03d}", c))
 
@@ -239,7 +288,7 @@ def admin_dashboard():
 
     conn = get_users_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT username, password, database_file, subscription_status FROM users ORDER BY username ASC")
+    cursor.execute("SELECT username, password, database_file, subscription_status, business_mode FROM users ORDER BY username ASC")
     records = cursor.fetchall()
     conn.close()
 
@@ -273,6 +322,7 @@ def admin_dashboard():
             'password': row[1],
             'database': db_file,
             'status': row[3],
+            'business_mode': normalize_business_mode(row[4], 'hybrid'),
             'size_kb': file_size_kb,
             'product_count': product_count,
             'ingredient_count': ingredient_count
@@ -296,7 +346,8 @@ def create_client():
 
     raw_username = request.form.get('username', '').lower().strip()
     password = request.form.get('password', '').strip()
-    status = request.form.get('status', 'Active')
+    status = request.form.get('status', 'Active').strip() or 'Active'
+    business_mode = normalize_business_mode(request.form.get('business_mode', 'hybrid'), 'hybrid')
 
     clean_username = "".join(c for c in raw_username if c.isalnum() or c in ['_', '-'])
 
@@ -306,14 +357,14 @@ def create_client():
         conn = get_users_db_connection()
         cursor = conn.cursor()
         cursor.execute(
-            "INSERT OR REPLACE INTO users (username, password, database_file, subscription_status) VALUES (?, ?, ?, ?)",
-            (clean_username, password, client_db_path, status)
+            "INSERT OR REPLACE INTO users (username, password, database_file, subscription_status, business_mode) VALUES (?, ?, ?, ?, ?)",
+            (clean_username, password, client_db_path, status, business_mode)
         )
         conn.commit()
         conn.close()
 
-        seed_client_database(client_db_path, clean_username)
-        flash(f"Tenant client '{clean_username}' successfully provisioned.", 'success')
+        seed_client_database(client_db_path, clean_username, business_mode=business_mode)
+        flash(f"Tenant client '{clean_username}' successfully provisioned ({business_mode.upper()} mode).", 'success')
 
     return redirect('/admin/dashboard')
 
@@ -326,7 +377,7 @@ def impersonate_client(username):
     username = username.lower().strip()
     conn = get_users_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT username FROM users WHERE LOWER(username) = ?", (username,))
+    cursor.execute("SELECT username, business_mode FROM users WHERE LOWER(username) = ?", (username,))
     row = cursor.fetchone()
     conn.close()
 
@@ -334,6 +385,7 @@ def impersonate_client(username):
         session['logged_in_user'] = username
         session['staff_role'] = 'Platform Owner Admin'
         session['staff_username'] = f"Admin ({username.title()})"
+        session['business_mode'] = normalize_business_mode(row[1], 'hybrid')
         return redirect(f"/portal/{username}")
     
     flash("Tenant not found.", "danger")
@@ -361,20 +413,34 @@ def update_client():
     username = request.form.get('username', '').lower().strip()
     new_password = request.form.get('new_password', '').strip()
     new_status = request.form.get('new_status', '').strip()
+    new_mode_raw = request.form.get('new_business_mode', '').strip()
 
-    conn = get_users_db_connection()
-    cursor = conn.cursor()
+    updates = []
+    params = []
 
-    if new_password and new_status:
-        cursor.execute("UPDATE users SET password = ?, subscription_status = ? WHERE username = ?", (new_password, new_status, username))
-    elif new_password:
-        cursor.execute("UPDATE users SET password = ? WHERE username = ?", (new_password, username))
-    elif new_status:
-        cursor.execute("UPDATE users SET subscription_status = ? WHERE username = ?", (new_status, username))
+    if new_password:
+        updates.append("password = ?")
+        params.append(new_password)
+    if new_status:
+        updates.append("subscription_status = ?")
+        params.append(new_status)
+    if new_mode_raw:
+        updates.append("business_mode = ?")
+        params.append(normalize_business_mode(new_mode_raw, 'hybrid'))
 
-    conn.commit()
-    conn.close()
-    flash(f"Updated parameters for tenant '{username}'.", "info")
+    if updates and username:
+        conn = get_users_db_connection()
+        cursor = conn.cursor()
+        params.append(username)
+        cursor.execute(f"UPDATE users SET {', '.join(updates)} WHERE username = ?", tuple(params))
+        conn.commit()
+        conn.close()
+
+        if session.get('logged_in_user') == username and new_mode_raw:
+            session['business_mode'] = normalize_business_mode(new_mode_raw, 'hybrid')
+
+        flash(f"Updated parameters for tenant '{username}'.", "info")
+
     return redirect('/admin/dashboard')
 
 @admin_bp.route('/admin/delete_client', methods=['POST'])

@@ -1,4 +1,4 @@
-# routes/reports.py - Enterprise Operational Command Center, Financial Ledger & Market List Planner
+# routes/reports.py - Enterprise Operational Command Center, Financial Ledger, Wholesale Rollup & Market List Planner
 from flask import Blueprint, request, redirect, session, render_template, url_for
 from modules.database import InventoryDB
 from datetime import datetime, timedelta
@@ -60,6 +60,59 @@ def ensure_operational_tables_exist(db_path):
     """)
     conn.commit()
     conn.close()
+
+def load_distribution_frames(db_path):
+    """Safely loads Dist_Orders, Dist_Order_Items, and Dist_Payments if the Distribution tables exist."""
+    dist_orders_df = pd.DataFrame()
+    dist_items_df = pd.DataFrame()
+    dist_payments_df = pd.DataFrame()
+    try:
+        conn = sqlite3.connect(db_path, timeout=20.0)
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Orders'")
+        if cursor.fetchone():
+            dist_orders_df = pd.read_sql_query("SELECT * FROM Dist_Orders", conn)
+
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Order_Items'")
+        if cursor.fetchone():
+            dist_items_df = pd.read_sql_query("SELECT * FROM Dist_Order_Items", conn)
+
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Payments'")
+        if cursor.fetchone():
+            dist_payments_df = pd.read_sql_query("SELECT * FROM Dist_Payments", conn)
+
+        conn.close()
+    except Exception:
+        pass
+
+    if not dist_orders_df.empty:
+        for num_col in ['Subtotal', 'Discount_Amount', 'Delivery_Fee', 'Grand_Total', 'Total_COGS', 'Gross_Profit', 'Amount_Paid', 'Balance_Due']:
+            if num_col in dist_orders_df.columns:
+                dist_orders_df[num_col] = pd.to_numeric(dist_orders_df[num_col], errors='coerce').fillna(0.0)
+            else:
+                dist_orders_df[num_col] = 0.0
+        dist_orders_df['Status'] = dist_orders_df['Status'].astype(str).str.strip() if 'Status' in dist_orders_df.columns else 'Confirmed'
+        parsed_od = pd.to_datetime(dist_orders_df['Order_Date'], errors='coerce') if 'Order_Date' in dist_orders_df.columns else pd.Series(pd.NaT, index=dist_orders_df.index)
+        if 'Created_At' in dist_orders_df.columns:
+            parsed_od = parsed_od.fillna(pd.to_datetime(dist_orders_df['Created_At'], errors='coerce'))
+        dist_orders_df['Parsed_Date'] = parsed_od
+
+    if not dist_items_df.empty:
+        for num_col in ['Qty', 'Base_Deduct_Per_Unit', 'Total_Base_Deducted', 'Unit_Price', 'Unit_Cost_Snapshot', 'Line_Total', 'Line_COGS', 'Line_Profit']:
+            if num_col in dist_items_df.columns:
+                dist_items_df[num_col] = pd.to_numeric(dist_items_df[num_col], errors='coerce').fillna(0.0)
+            else:
+                dist_items_df[num_col] = 0.0
+
+    if not dist_payments_df.empty:
+        dist_payments_df['Amount'] = pd.to_numeric(dist_payments_df['Amount'], errors='coerce').fillna(0.0) if 'Amount' in dist_payments_df.columns else 0.0
+        parsed_pd = pd.to_datetime(dist_payments_df['Payment_Date'], errors='coerce') if 'Payment_Date' in dist_payments_df.columns else pd.Series(pd.NaT, index=dist_payments_df.index)
+        if 'Created_At' in dist_payments_df.columns:
+            parsed_pd = parsed_pd.fillna(pd.to_datetime(dist_payments_df['Created_At'], errors='coerce'))
+        dist_payments_df['Parsed_Date'] = parsed_pd
+
+    return dist_orders_df, dist_items_df, dist_payments_df
 
 def calculate_sales_cogs(sales_slice_df, db_path):
     if sales_slice_df is None or sales_slice_df.empty:
@@ -339,6 +392,7 @@ def web_reports_tab(username):
     products_df = db.read_tab('Products')
     audit_df = db.read_tab('Inventory_Audit_Log')  
     ingredients_df = db.read_tab('Ingredients')
+    dist_orders_df, dist_items_df, dist_payments_df = load_distribution_frames(db_path)
     
     drawer_logs_df = pd.DataFrame()
     try:
@@ -393,10 +447,24 @@ def web_reports_tab(username):
                 drawer_logs_df[num_col] = pd.to_numeric(drawer_logs_df[num_col], errors='coerce').fillna(0.0)
         drawer_logs_df['Parsed_Date'] = pd.to_datetime(drawer_logs_df['Date'], errors='coerce')
 
-    # --- ALL-TIME ROI CALCULATIONS BEFORE DATE FILTER ---
-    all_time_revenue = float(sales_df['Total_Amount'].sum()) if not sales_df.empty else 0.0
+    # Keep only Confirmed/Delivered wholesale orders for financial recognition
+    active_dist_orders_all = pd.DataFrame()
+    cancelled_dist_order_ids = set()
+    if not dist_orders_df.empty:
+        cancelled_dist_order_ids = set(
+            dist_orders_df[dist_orders_df['Status'].str.lower() == 'cancelled']['Order_ID'].astype(str)
+        )
+        active_dist_orders_all = dist_orders_df[dist_orders_df['Status'].isin(['Confirmed', 'Delivered'])].copy()
+
+    # --- ALL-TIME ROI CALCULATIONS BEFORE DATE FILTER (POS + WHOLESALE) ---
+    all_time_pos_revenue = float(sales_df['Total_Amount'].sum()) if not sales_df.empty else 0.0
+    all_time_dist_revenue = float(active_dist_orders_all['Grand_Total'].sum()) if not active_dist_orders_all.empty else 0.0
+    all_time_revenue = all_time_pos_revenue + all_time_dist_revenue
+
     all_time_expenses = float(expenses_df['Amount'].sum()) if not expenses_df.empty else 0.0
-    all_time_cogs = calculate_sales_cogs(sales_df, db_path)
+    all_time_pos_cogs = calculate_sales_cogs(sales_df, db_path)
+    all_time_dist_cogs = float(active_dist_orders_all['Total_COGS'].sum()) if not active_dist_orders_all.empty else 0.0
+    all_time_cogs = all_time_pos_cogs + all_time_dist_cogs
 
     all_time_net_profit = all_time_revenue - all_time_cogs - all_time_expenses
     
@@ -463,6 +531,13 @@ def web_reports_tab(username):
     formatted_start_str = start_bound.strftime("%Y-%m-%d") if start_bound is not None else ""
     formatted_end_str = end_bound.strftime("%Y-%m-%d") if end_bound is not None else ""
 
+    filtered_dist_orders = active_dist_orders_all.copy()
+    filtered_dist_payments = dist_payments_df.copy()
+    if not filtered_dist_payments.empty and cancelled_dist_order_ids:
+        filtered_dist_payments = filtered_dist_payments[
+            ~filtered_dist_payments['Order_ID'].astype(str).isin(cancelled_dist_order_ids)
+        ]
+
     if start_bound is not None and end_bound is not None:
         if not sales_df.empty and 'Parsed_Date' in sales_df.columns:
             sales_df = sales_df[(sales_df['Parsed_Date'] >= start_bound) & (sales_df['Parsed_Date'] <= end_bound)]
@@ -472,9 +547,18 @@ def web_reports_tab(username):
             audit_df = audit_df[(audit_df['Parsed_Date'] >= start_bound) & (audit_df['Parsed_Date'] <= end_bound)]
         if not drawer_logs_df.empty and 'Parsed_Date' in drawer_logs_df.columns:
             drawer_logs_df = drawer_logs_df[(drawer_logs_df['Parsed_Date'] >= start_bound) & (drawer_logs_df['Parsed_Date'] <= end_bound)]
+        if not filtered_dist_orders.empty and 'Parsed_Date' in filtered_dist_orders.columns:
+            filtered_dist_orders = filtered_dist_orders[(filtered_dist_orders['Parsed_Date'] >= start_bound) & (filtered_dist_orders['Parsed_Date'] <= end_bound)]
+        if not filtered_dist_payments.empty and 'Parsed_Date' in filtered_dist_payments.columns:
+            filtered_dist_payments = filtered_dist_payments[(filtered_dist_payments['Parsed_Date'] >= start_bound) & (filtered_dist_payments['Parsed_Date'] <= end_bound)]
+
+    filtered_dist_items = pd.DataFrame()
+    if not filtered_dist_orders.empty and not dist_items_df.empty:
+        valid_oids = set(filtered_dist_orders['Order_ID'].astype(str))
+        filtered_dist_items = dist_items_df[dist_items_df['Order_ID'].astype(str).isin(valid_oids)].copy()
 
     # =================================================================
-    # GROSS-TO-NET REVENUE BRIDGE (HANDLES BOTH NORMAL & VOIDED ENTRIES)
+    # GROSS-TO-NET REVENUE BRIDGE (POS + WHOLESALE DISTRIBUTION)
     # =================================================================
     gross_sales = 0.0
     total_discounts = 0.0
@@ -487,7 +571,7 @@ def web_reports_tab(username):
         
         discount_rows = sales_df[is_discount_row]
         net_discount_val = float(discount_rows['Total_Amount'].sum()) if not discount_rows.empty else 0.0
-        total_discounts = abs(net_discount_val) if net_discount_val < -0.001 else 0.0
+        total_discounts += abs(net_discount_val) if net_discount_val < -0.001 else 0.0
         
         product_rows = sales_df[~is_discount_row]
         
@@ -496,18 +580,34 @@ def web_reports_tab(username):
 
         positive_products = product_rows[product_rows['Quantity'] > 0]
         sum_products = float(positive_products['Total_Amount'].sum()) if not positive_products.empty else 0.0
-        gross_sales = max(0.0, sum_products)
+        gross_sales += max(0.0, sum_products)
         
         sum_net = float(sales_df['Total_Amount'].sum())
-        net_sales = 0.0 if abs(sum_net) < 0.001 else sum_net
-        total_sales_count = len(positive_products)
+        net_sales += 0.0 if abs(sum_net) < 0.001 else sum_net
+        total_sales_count += len(positive_products)
 
-    total_cogs = calculate_sales_cogs(sales_df, db_path)
-    total_cogs = 0.0 if abs(total_cogs) < 0.001 else total_cogs
+    dist_cogs_period = 0.0
+    if not filtered_dist_orders.empty:
+        dist_gross = float((filtered_dist_orders['Subtotal'] + filtered_dist_orders['Delivery_Fee']).sum())
+        dist_disc = float(filtered_dist_orders['Discount_Amount'].sum())
+        dist_net = float(filtered_dist_orders['Grand_Total'].sum())
+        dist_cogs_period = float(filtered_dist_orders['Total_COGS'].sum())
+
+        gross_sales += max(0.0, dist_gross)
+        total_discounts += max(0.0, dist_disc)
+        net_sales += dist_net
+        total_sales_count += len(filtered_dist_orders)
+
+    net_sales = 0.0 if abs(net_sales) < 0.001 else round(net_sales, 2)
+    gross_sales = round(gross_sales, 2)
+    total_discounts = round(total_discounts, 2)
+
+    total_cogs = calculate_sales_cogs(sales_df, db_path) + dist_cogs_period
+    total_cogs = 0.0 if abs(total_cogs) < 0.001 else round(total_cogs, 2)
     total_expenses = float(expenses_df['Amount'].sum()) if not expenses_df.empty else 0.0
 
     # =================================================================
-    # LOYVERSE-INSPIRED SALES DRILL-DOWN & ANALYTICS ENGINE
+    # LOYVERSE-INSPIRED SALES DRILL-DOWN & ANALYTICS ENGINE (POS + WHOLESALE)
     # =================================================================
     sales_by_item = []
     sales_by_category = []
@@ -518,7 +618,17 @@ def web_reports_tab(username):
     sales_trend_labels = []
     sales_trend_values = []
 
-    if not sales_df.empty:
+    ing_cat_lookup = {}
+    if not ingredients_df.empty:
+        for _, ing_r in ingredients_df.iterrows():
+            iid = str(ing_r.get('Ingredient_ID', '')).strip()
+            cat_val = str(ing_r.get('Category', 'Wholesale / Distribution') or 'Wholesale / Distribution').strip()
+            if cat_val.lower() == 'nan' or not cat_val:
+                cat_val = 'Wholesale / Distribution'
+            if iid:
+                ing_cat_lookup[iid] = cat_val
+
+    if not sales_df.empty or not filtered_dist_orders.empty:
         prod_meta_map = {}
         if not products_df.empty:
             for _, p_row in products_df.iterrows():
@@ -529,32 +639,138 @@ def web_reports_tab(username):
                     'cost': float(pd.to_numeric(p_row.get('Cost_Price', 0.0), errors='coerce') or 0.0)
                 }
 
-        is_disc = sales_df['Product_Name'].astype(str).str.contains('Discount:', case=False, na=False)
-        items_sales_df = sales_df[~is_disc].copy()
-        
         item_agg = defaultdict(lambda: {'qty': 0.0, 'gross': 0.0, 'cogs': 0.0, 'category': 'General', 'name': ''})
-        
-        for _, row in items_sales_df.iterrows():
-            pid = str(row.get('Product_ID', '')).strip()
-            raw_pname = str(row.get('Product_Name', '')).strip()
-            qty = float(row.get('Quantity', 0.0) or 0.0)
-            amt = float(row.get('Total_Amount', 0.0) or 0.0)
+        emp_agg = defaultdict(lambda: {'orders': set(), 'gross': 0.0, 'discounts': 0.0, 'net': 0.0})
+        disc_summary_map = defaultdict(lambda: {'count': 0, 'total': 0.0})
+        trend_buckets = defaultdict(float)
 
-            clean_name = raw_pname.replace('[VOID]', '').strip()
-            info = prod_meta_map.get(pid, {})
-            cat = info.get('category', 'General')
-            if clean_name.lower().startswith('modifier:') or 'modifier' in str(row.get('Reason', '')).lower():
-                cat = 'Modifiers'
+        # A. POS Sales Contributions
+        if not sales_df.empty:
+            is_disc = sales_df['Product_Name'].astype(str).str.contains('Discount:', case=False, na=False)
+            items_sales_df = sales_df[~is_disc].copy()
+            
+            for _, row in items_sales_df.iterrows():
+                pid = str(row.get('Product_ID', '')).strip()
+                raw_pname = str(row.get('Product_Name', '')).strip()
+                qty = float(row.get('Quantity', 0.0) or 0.0)
+                amt = float(row.get('Total_Amount', 0.0) or 0.0)
 
-            display_name = info.get('name', clean_name) if info.get('name') else clean_name
-            unit_cost = info.get('cost', 0.0)
-            line_cogs = qty * unit_cost if qty > 0 else 0.0
+                clean_name = raw_pname.replace('[VOID]', '').strip()
+                info = prod_meta_map.get(pid, {})
+                cat = info.get('category', 'General')
+                if clean_name.lower().startswith('modifier:') or 'modifier' in str(row.get('Reason', '')).lower():
+                    cat = 'Modifiers'
 
-            item_agg[display_name]['qty'] += qty
-            item_agg[display_name]['gross'] += amt
-            item_agg[display_name]['cogs'] += line_cogs
-            item_agg[display_name]['category'] = cat
-            item_agg[display_name]['name'] = display_name
+                display_name = info.get('name', clean_name) if info.get('name') else clean_name
+                unit_cost = info.get('cost', 0.0)
+                line_cogs = qty * unit_cost if qty > 0 else 0.0
+
+                item_agg[display_name]['qty'] += qty
+                item_agg[display_name]['gross'] += amt
+                item_agg[display_name]['cogs'] += line_cogs
+                item_agg[display_name]['category'] = cat
+                item_agg[display_name]['name'] = display_name
+
+            for _, row in sales_df.iterrows():
+                emp = str(row.get('Recorded_By', 'Counter Terminal')).strip().title()
+                if not emp or emp.lower() in ['none', 'nan']:
+                    emp = 'Floor Staff'
+                raw_id = str(row.get('Sale_ID', ''))
+                txn_root = raw_id.replace('VOID-', '').split('-')[0]
+                amt = float(row.get('Total_Amount', 0.0) or 0.0)
+                p_name = str(row.get('Product_Name', ''))
+
+                emp_agg[emp]['orders'].add(txn_root)
+                emp_agg[emp]['net'] += amt
+                if 'discount:' in p_name.lower():
+                    emp_agg[emp]['discounts'] += abs(amt)
+                else:
+                    emp_agg[emp]['gross'] += max(0.0, amt)
+
+            disc_slice = sales_df[is_disc].copy()
+            if not disc_slice.empty:
+                for _, d_row in disc_slice.iterrows():
+                    raw_label = str(d_row.get('Product_Name', 'Discount')).replace('Discount:', '').replace('[VOID]', '').strip()
+                    amt_val = abs(float(d_row.get('Total_Amount', 0.0) or 0.0))
+                    cashier_tag = str(d_row.get('Recorded_By', 'Floor Staff')).strip().title()
+                    
+                    type_name = raw_label.split('(')[0].strip() if '(' in raw_label else raw_label
+                    disc_summary_map[type_name]['count'] += 1
+                    disc_summary_map[type_name]['total'] += amt_val
+
+                    discounts_audit.append({
+                        'date': str(d_row.get('Sale_Date', '')),
+                        'time': str(d_row.get('Sale_Time', '')),
+                        'type': raw_label,
+                        'amount': amt_val,
+                        'cashier': cashier_tag
+                    })
+
+            if 'Parsed_Date' in sales_df.columns and sales_df['Parsed_Date'].notna().any():
+                trend_df = sales_df.dropna(subset=['Parsed_Date']).sort_values('Parsed_Date').copy()
+                if selected_period == 'today':
+                    trend_df['Hour'] = trend_df['Parsed_Date'].dt.hour
+                    for h_key, h_val in trend_df.groupby('Hour')['Total_Amount'].sum().items():
+                        trend_buckets[int(h_key)] += float(h_val)
+                else:
+                    trend_df['Day_Key'] = trend_df['Parsed_Date'].dt.date
+                    for d_key, d_val in trend_df.groupby('Day_Key')['Total_Amount'].sum().items():
+                        trend_buckets[d_key] += float(d_val)
+
+        # B. Wholesale Distribution Contributions
+        if not filtered_dist_items.empty:
+            for _, d_it in filtered_dist_items.iterrows():
+                iid = str(d_it.get('Ingredient_ID', '')).strip()
+                item_name = str(d_it.get('Item_Name', iid or 'Wholesale Item')).strip()
+                sell_unit = str(d_it.get('Sell_Unit', '')).strip()
+                display_key = f"{item_name} ({sell_unit})" if sell_unit else item_name
+                cat_label = ing_cat_lookup.get(iid, 'Wholesale / Distribution')
+
+                qty = float(d_it.get('Qty', 0.0) or 0.0)
+                line_total = float(d_it.get('Line_Total', 0.0) or 0.0)
+                line_cogs = float(d_it.get('Line_COGS', 0.0) or 0.0)
+
+                item_agg[display_key]['qty'] += qty
+                item_agg[display_key]['gross'] += line_total
+                item_agg[display_key]['cogs'] += line_cogs
+                item_agg[display_key]['category'] = cat_label
+                item_agg[display_key]['name'] = display_key
+
+        if not filtered_dist_orders.empty:
+            for _, d_ord in filtered_dist_orders.iterrows():
+                emp = str(d_ord.get('Created_By', 'Wholesale Desk')).strip().title()
+                if not emp or emp.lower() in ['none', 'nan']:
+                    emp = 'Wholesale Desk'
+                oid = str(d_ord.get('Order_ID', ''))
+                ord_gross = float(d_ord.get('Subtotal', 0.0) or 0.0) + float(d_ord.get('Delivery_Fee', 0.0) or 0.0)
+                ord_disc = float(d_ord.get('Discount_Amount', 0.0) or 0.0)
+                ord_net = float(d_ord.get('Grand_Total', 0.0) or 0.0)
+
+                emp_agg[emp]['orders'].add(oid)
+                emp_agg[emp]['gross'] += max(0.0, ord_gross)
+                emp_agg[emp]['discounts'] += max(0.0, ord_disc)
+                emp_agg[emp]['net'] += ord_net
+
+                if ord_disc > 0.001:
+                    client_lbl = str(d_ord.get('Client_Name', '')).strip()
+                    disc_summary_map['Wholesale DR Discount']['count'] += 1
+                    disc_summary_map['Wholesale DR Discount']['total'] += ord_disc
+                    discounts_audit.append({
+                        'date': str(d_ord.get('Order_Date', '')),
+                        'time': str(d_ord.get('Created_At', ''))[11:19] if len(str(d_ord.get('Created_At', ''))) >= 19 else '',
+                        'type': f"Wholesale DR ({oid} - {client_lbl})",
+                        'amount': ord_disc,
+                        'cashier': emp
+                    })
+
+                p_dt = d_ord.get('Parsed_Date')
+                if pd.notna(p_dt):
+                    if selected_period == 'today':
+                        c_ts = pd.to_datetime(d_ord.get('Created_At', ''), errors='coerce')
+                        h_key = int(c_ts.hour) if pd.notna(c_ts) else 12
+                        trend_buckets[h_key] += ord_net
+                    else:
+                        trend_buckets[p_dt.date()] += ord_net
 
         total_catalog_gross = sum(v['gross'] for v in item_agg.values()) or 1.0
 
@@ -596,23 +812,6 @@ def web_reports_tab(username):
             })
         sales_by_category.sort(key=lambda x: x['gross_sales'], reverse=True)
 
-        emp_agg = defaultdict(lambda: {'orders': set(), 'gross': 0.0, 'discounts': 0.0, 'net': 0.0})
-        for _, row in sales_df.iterrows():
-            emp = str(row.get('Recorded_By', 'Counter Terminal')).strip().title()
-            if not emp or emp.lower() in ['none', 'nan']:
-                emp = 'Floor Staff'
-            raw_id = str(row.get('Sale_ID', ''))
-            txn_root = raw_id.replace('VOID-', '').split('-')[0]
-            amt = float(row.get('Total_Amount', 0.0) or 0.0)
-            p_name = str(row.get('Product_Name', ''))
-
-            emp_agg[emp]['orders'].add(txn_root)
-            emp_agg[emp]['net'] += amt
-            if 'discount:' in p_name.lower():
-                emp_agg[emp]['discounts'] += abs(amt)
-            else:
-                emp_agg[emp]['gross'] += max(0.0, amt)
-
         for emp_name, emp_data in emp_agg.items():
             ord_count = len(emp_data['orders'])
             avg_ticket = (emp_data['net'] / ord_count) if ord_count > 0 else 0.0
@@ -628,26 +827,6 @@ def web_reports_tab(username):
 
         sales_by_modifier = [it for it in sales_by_item if it['category'] == 'Modifiers' or it['name'].lower().startswith('modifier:')]
 
-        disc_slice = sales_df[is_disc].copy()
-        disc_summary_map = defaultdict(lambda: {'count': 0, 'total': 0.0})
-        if not disc_slice.empty:
-            for _, d_row in disc_slice.iterrows():
-                raw_label = str(d_row.get('Product_Name', 'Discount')).replace('Discount:', '').replace('[VOID]', '').strip()
-                amt_val = abs(float(d_row.get('Total_Amount', 0.0) or 0.0))
-                cashier_tag = str(d_row.get('Recorded_By', 'Floor Staff')).strip().title()
-                
-                type_name = raw_label.split('(')[0].strip() if '(' in raw_label else raw_label
-                disc_summary_map[type_name]['count'] += 1
-                disc_summary_map[type_name]['total'] += amt_val
-
-                discounts_audit.append({
-                    'date': str(d_row.get('Sale_Date', '')),
-                    'time': str(d_row.get('Sale_Time', '')),
-                    'type': raw_label,
-                    'amount': amt_val,
-                    'cashier': cashier_tag
-                })
-
         for d_type, d_info in disc_summary_map.items():
             discounts_summary.append({
                 'type': d_type,
@@ -656,19 +835,15 @@ def web_reports_tab(username):
             })
         discounts_summary.sort(key=lambda x: x['total'], reverse=True)
 
-        if 'Parsed_Date' in sales_df.columns and sales_df['Parsed_Date'].notna().any():
-            trend_df = sales_df.dropna(subset=['Parsed_Date']).sort_values('Parsed_Date').copy()
+        if trend_buckets:
             if selected_period == 'today':
-                trend_df['Hour'] = trend_df['Parsed_Date'].dt.hour
-                hourly_sum = trend_df.groupby('Hour')['Total_Amount'].sum()
                 for h in range(7, 23):
                     sales_trend_labels.append(datetime(2000, 1, 1, h, 0).strftime('%I %p'))
-                    sales_trend_values.append(round(float(hourly_sum.get(h, 0.0)), 2))
+                    sales_trend_values.append(round(float(trend_buckets.get(h, 0.0)), 2))
             else:
-                trend_df['Day_Label'] = trend_df['Parsed_Date'].dt.strftime('%b %d')
-                daily_sum = trend_df.groupby('Day_Label', sort=False)['Total_Amount'].sum()
-                sales_trend_labels = list(daily_sum.index)
-                sales_trend_values = [round(float(v), 2) for v in daily_sum.values]
+                for d_key in sorted(trend_buckets.keys()):
+                    sales_trend_labels.append(d_key.strftime('%b %d'))
+                    sales_trend_values.append(round(float(trend_buckets[d_key]), 2))
 
     if not sales_trend_labels:
         sales_trend_labels = ['Period Start', 'Period End']
@@ -719,7 +894,7 @@ def web_reports_tab(username):
                 opportunity_cost += (row_financial_cost * retail_multiplier)
 
     # =================================================================
-    # MULTI-CHANNEL TENDER RECONCILIATION & AUTO-DROP OF VOIDED BATCHES
+    # MULTI-CHANNEL TENDER RECONCILIATION (POS DRAWER + WHOLESALE PAYMENTS)
     # =================================================================
     tender_summary = {
         'cash_sales': 0.0,
@@ -758,38 +933,58 @@ def web_reports_tab(username):
             drawer_logs_df = drawer_logs_df[~drawer_logs_df['Batch_ID'].isin(voided_batches)]
 
         if not drawer_logs_df.empty:
-            tender_summary['cash_sales'] = float(drawer_logs_df['Cash_Sales'].sum())
-            tender_summary['cash_paid_outs'] = float(drawer_logs_df['Cash_Paid_Outs'].sum())
-            tender_summary['expected_cash'] = float(drawer_logs_df['Expected_Cash'].sum())
-            tender_summary['actual_cash'] = float(drawer_logs_df['Actual_Counted_Cash'].sum())
-            tender_summary['over_short'] = float(drawer_logs_df['Discrepancy_Over_Short'].sum())
-            tender_summary['gcash'] = float(drawer_logs_df['GCash_Sales'].sum()) if 'GCash_Sales' in drawer_logs_df.columns else 0.0
-            tender_summary['maya'] = float(drawer_logs_df['Maya_Sales'].sum()) if 'Maya_Sales' in drawer_logs_df.columns else 0.0
-            tender_summary['card'] = float(drawer_logs_df['Card_Sales'].sum()) if 'Card_Sales' in drawer_logs_df.columns else 0.0
-            tender_summary['grab_gross'] = float(drawer_logs_df['Grab_Gross'].sum()) if 'Grab_Gross' in drawer_logs_df.columns else 0.0
-            tender_summary['grab_comm'] = float(drawer_logs_df['Grab_Commission'].sum()) if 'Grab_Commission' in drawer_logs_df.columns else 0.0
-            tender_summary['grab_net'] = float(drawer_logs_df['Grab_Net'].sum()) if 'Grab_Net' in drawer_logs_df.columns else 0.0
-            tender_summary['panda_gross'] = float(drawer_logs_df['Foodpanda_Gross'].sum()) if 'Foodpanda_Gross' in drawer_logs_df.columns else 0.0
-            tender_summary['panda_comm'] = float(drawer_logs_df['Foodpanda_Commission'].sum()) if 'Foodpanda_Commission' in drawer_logs_df.columns else 0.0
-            tender_summary['panda_net'] = float(drawer_logs_df['Foodpanda_Net'].sum()) if 'Foodpanda_Net' in drawer_logs_df.columns else 0.0
-            tender_summary['total_commissions'] = tender_summary['grab_comm'] + tender_summary['panda_comm']
-            
-            computed_settled = (
-                tender_summary['cash_sales'] + tender_summary['gcash'] + tender_summary['maya'] + 
-                tender_summary['card'] + tender_summary['grab_net'] + tender_summary['panda_net']
-            )
-            tender_summary['total_settled_tenders'] = computed_settled
-            tender_summary['tender_variance'] = computed_settled - net_sales
-            tender_summary['has_entries'] = (computed_settled > 0 or tender_summary['actual_cash'] > 0 or tender_summary['expected_cash'] > 0)
-            tender_summary['log_count'] = len(drawer_logs_df)
+            tender_summary['cash_sales'] += float(drawer_logs_df['Cash_Sales'].sum())
+            tender_summary['cash_paid_outs'] += float(drawer_logs_df['Cash_Paid_Outs'].sum())
+            tender_summary['expected_cash'] += float(drawer_logs_df['Expected_Cash'].sum())
+            tender_summary['actual_cash'] += float(drawer_logs_df['Actual_Counted_Cash'].sum())
+            tender_summary['over_short'] += float(drawer_logs_df['Discrepancy_Over_Short'].sum())
+            tender_summary['gcash'] += float(drawer_logs_df['GCash_Sales'].sum()) if 'GCash_Sales' in drawer_logs_df.columns else 0.0
+            tender_summary['maya'] += float(drawer_logs_df['Maya_Sales'].sum()) if 'Maya_Sales' in drawer_logs_df.columns else 0.0
+            tender_summary['card'] += float(drawer_logs_df['Card_Sales'].sum()) if 'Card_Sales' in drawer_logs_df.columns else 0.0
+            tender_summary['grab_gross'] += float(drawer_logs_df['Grab_Gross'].sum()) if 'Grab_Gross' in drawer_logs_df.columns else 0.0
+            tender_summary['grab_comm'] += float(drawer_logs_df['Grab_Commission'].sum()) if 'Grab_Commission' in drawer_logs_df.columns else 0.0
+            tender_summary['grab_net'] += float(drawer_logs_df['Grab_Net'].sum()) if 'Grab_Net' in drawer_logs_df.columns else 0.0
+            tender_summary['panda_gross'] += float(drawer_logs_df['Foodpanda_Gross'].sum()) if 'Foodpanda_Gross' in drawer_logs_df.columns else 0.0
+            tender_summary['panda_comm'] += float(drawer_logs_df['Foodpanda_Commission'].sum()) if 'Foodpanda_Commission' in drawer_logs_df.columns else 0.0
+            tender_summary['panda_net'] += float(drawer_logs_df['Foodpanda_Net'].sum()) if 'Foodpanda_Net' in drawer_logs_df.columns else 0.0
+            tender_summary['log_count'] += len(drawer_logs_df)
+
+    # Roll collected Wholesale Payments into Tender Reconciliation channels
+    if not filtered_dist_payments.empty:
+        for _, p_row in filtered_dist_payments.iterrows():
+            amt = float(p_row.get('Amount', 0.0) or 0.0)
+            if amt <= 0:
+                continue
+            method = str(p_row.get('Method', 'Cash') or 'Cash').strip().lower()
+            if method == 'cash':
+                tender_summary['cash_sales'] += amt
+                tender_summary['expected_cash'] += amt
+                tender_summary['actual_cash'] += amt
+            elif method == 'gcash':
+                tender_summary['gcash'] += amt
+            elif method == 'maya':
+                tender_summary['maya'] += amt
+            else:
+                # Bank Transfer, Check, Card, Other settled into Bank / Card channel
+                tender_summary['card'] += amt
+            tender_summary['log_count'] += 1
+
+    tender_summary['total_commissions'] = tender_summary['grab_comm'] + tender_summary['panda_comm']
+    computed_settled = (
+        tender_summary['cash_sales'] + tender_summary['gcash'] + tender_summary['maya'] + 
+        tender_summary['card'] + tender_summary['grab_net'] + tender_summary['panda_net']
+    )
+    tender_summary['total_settled_tenders'] = round(computed_settled, 2)
+    tender_summary['tender_variance'] = round(computed_settled - net_sales, 2)
+    tender_summary['has_entries'] = (computed_settled > 0 or tender_summary['actual_cash'] > 0 or tender_summary['expected_cash'] > 0)
 
     cash_discrepancy_over_short = tender_summary['over_short'] if tender_summary['has_entries'] else 0.0
 
     gross_profit_margin = net_sales - total_cogs
-    gross_profit_margin = 0.0 if abs(gross_profit_margin) < 0.001 else gross_profit_margin
+    gross_profit_margin = 0.0 if abs(gross_profit_margin) < 0.001 else round(gross_profit_margin, 2)
 
     net_profit = gross_profit_margin - total_expenses - total_waste_cost + cash_discrepancy_over_short
-    net_profit = 0.0 if abs(net_profit) < 0.001 else net_profit
+    net_profit = 0.0 if abs(net_profit) < 0.001 else round(net_profit, 2)
 
     warehouse_asset_value = 0.0
     if not ingredients_df.empty:
@@ -902,7 +1097,7 @@ def web_reports_tab(username):
         rcv_df = full_audit_df[full_audit_df['Audit_ID'].astype(str).str.startswith('RCV')].copy()
         if not rcv_df.empty:
             rcv_df['Date'] = pd.to_datetime(rcv_df['Date'], errors='coerce')
-            rcv_df['Extracted_Price'] = rcv_df['Notes'].astype(str).str.extract(r'Intake Cost: PHP ([\d,\.]+)/')[0]
+            rcv_df['Extracted_Price'] = rcv_df['Notes'].astype(str).str.extract(r'Intake (?:Net )?Cost: PHP ([\d,\.]+)/')[0]
             rcv_df['Extracted_Price'] = pd.to_numeric(rcv_df['Extracted_Price'].astype(str).str.replace(',', ''), errors='coerce')
             rcv_df = rcv_df.dropna(subset=['Extracted_Price', 'Date'])
             rcv_df = rcv_df.sort_values('Date')
@@ -975,6 +1170,27 @@ def web_reports_tab(username):
                 'Quantity': float(row.get('Quantity', 0.0) or 0.0), 
                 'Total_Amount': float(row.get('Total_Amount', 0.0) or 0.0)
             })
+
+    if not filtered_dist_orders.empty:
+        item_count_map = {}
+        if not filtered_dist_items.empty:
+            item_count_map = filtered_dist_items.groupby('Order_ID')['Qty'].sum().to_dict()
+        for _, d_ord in filtered_dist_orders.iterrows():
+            oid = str(d_ord.get('Order_ID', ''))
+            c_name = str(d_ord.get('Client_Name', 'Client')).strip()
+            o_date = str(d_ord.get('Order_Date', datetime.now().strftime("%Y-%m-%d")))
+            c_at = str(d_ord.get('Created_At', ''))
+            o_time = c_at[11:19] if len(c_at) >= 19 else ''
+            recent_sales.append({
+                'Sale_Date': o_date,
+                'Sale_Time': o_time,
+                'Product_Name': f"Wholesale {oid} ({c_name})",
+                'Quantity': float(item_count_map.get(oid, 1.0) or 1.0),
+                'Total_Amount': float(d_ord.get('Grand_Total', 0.0) or 0.0)
+            })
+
+    recent_sales.sort(key=lambda x: (x['Sale_Date'], x['Sale_Time']), reverse=True)
+    recent_sales = recent_sales[:12]
 
     incidents_list = []
     try:

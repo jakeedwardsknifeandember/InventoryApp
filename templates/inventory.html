@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
+{% set _mode = business_mode|default('hybrid') %}
+{% set _show_cafe = has_cafe_features if has_cafe_features is defined else (_mode in ['cafe', 'hybrid']) %}
+{% set _show_dist = has_distribution_features if has_distribution_features is defined else (_mode in ['distribution', 'hybrid']) %}
 
 <style>
     .inventory-title-block { font-size: 24px; font-weight: 800; color: #ffffff; }
@@ -28,6 +31,14 @@
     .prep-preview-table th { font-size: 11px; text-transform: uppercase; color: #94a3b8; border-bottom: 1px solid #3f3f46; padding: 6px 8px; }
     .prep-preview-table td { font-size: 12px; color: #ffffff; border-bottom: 1px solid #252535; padding: 6px 8px; }
 
+    .delivery-totals-strip {
+        background: #14221d;
+        border: 1px solid #10b98166;
+        border-radius: 6px;
+        padding: 12px 16px;
+        margin-top: 14px;
+    }
+
     /* AUDIT REVIEW STAGE 2 STYLES */
     .audit-review-table th { font-size: 11px; text-transform: uppercase; color: #94a3b8; background: #151518; border-bottom: 1px solid #3f3f46; padding: 8px; }
     .audit-review-table td { font-size: 12.5px; color: #ffffff; border-bottom: 1px solid #282838; padding: 8px; vertical-align: middle; }
@@ -39,17 +50,21 @@
             <h1 class="inventory-title-block">Inventory Ledger Control</h1>
             {% if is_crew %}
                 <small class="text-secondary">Kitchen Line Station: Log supplies received, batch preps, and spoilage discards.</small>
+            {% elif _mode == 'distribution' %}
+                <small class="text-secondary">Warehouse stock tracking, supplier intakes, spoilage &amp; shrinkage audits.</small>
             {% else %}
-                <small class="text-secondary">Warehouse stock tracking, supplier intakes, production preps & shrinkage audits.</small>
+                <small class="text-secondary">Warehouse stock tracking, supplier intakes, production preps &amp; shrinkage audits.</small>
             {% endif %}
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <button class="btn btn-sm btn-success fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#receiveStockModal">
                 Receive Bulk Delivery
             </button>
+            {% if _show_cafe %}
             <button class="btn btn-sm btn-warning text-dark fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#logPrepModal">
                 Log Kitchen Prep
             </button>
+            {% endif %}
             {% if not is_crew %}
             <button class="btn btn-sm btn-primary fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#reconcileStockModal" onclick="resetReconciliationWizard()">
                 Audit Raw Counts
@@ -64,7 +79,7 @@
             </button>
             {% endif %}
             <button class="btn btn-sm btn-info text-dark fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#printFormsModal">
-                Print Inventory, Order & Waste Forms
+                Print Inventory, Order &amp; Waste Forms
             </button>
         </div>
     </div>
@@ -80,7 +95,8 @@
         </div>
     {% endif %}
 
-    <!-- NAVIGATION TABS: BULK WAREHOUSE OPERATIONS HIDDEN FROM CREW -->
+    <!-- NAVIGATION TABS: BULK WAREHOUSE OPERATIONS HIDDEN FROM CREW; KITCHEN PREP HIDDEN IN DISTRIBUTION-ONLY MODE -->
+    {% if _show_cafe %}
     <div class="nav-tabs-custom">
         {% if not is_crew %}
         <a href="/portal/{{ username }}/inventory?type=RAW" class="nav-link-custom {% if current_type == 'RAW' %}active{% endif %}">
@@ -91,6 +107,7 @@
             Kitchen Line Production
         </a>
     </div>
+    {% endif %}
 
     <div class="row g-4">
         <div class="col-lg-8">
@@ -192,7 +209,7 @@
                 </form>
 
                 {% if not is_crew %}
-                <div class="stream-header">Supply Receipts & Audits</div>
+                <div class="stream-header">Supply Receipts &amp; Audits</div>
                 <div class="stream-card-container">
                     {% for log in delivery_history %}
                     <div class="stream-entry" style="border-left-color: #2fa572;">
@@ -216,6 +233,7 @@
                 </div>
                 {% endif %}
 
+                {% if _show_cafe %}
                 <div class="stream-header">Kitchen Prep Batches Log</div>
                 <div class="stream-card-container">
                     {% for batch in production_history %}
@@ -241,8 +259,9 @@
                     </div>
                     {% endfor %}
                 </div>
+                {% endif %}
 
-                <div class="stream-header">Kitchen Spoilage Discards</div>
+                <div class="stream-header">{{ 'Warehouse Spoilage & Damage Discards' if _mode == 'distribution' else 'Kitchen Spoilage Discards' }}</div>
                 <div class="stream-card-container">
                     {% for log in waste_history %}
                     <div class="stream-entry" style="border-left-color: #c24b4b;">
@@ -267,7 +286,7 @@
                     </div>
                     {% else %}
                     <div class="text-center text-high-contrast-muted small py-4 border border-secondary border-dashed rounded" style="background: rgba(0,0,0,0.1);">
-                        No scrap line losses or kitchen spoilage recorded.
+                        No scrap line losses or spoilage recorded.
                     </div>
                     {% endfor %}
                 </div>
@@ -276,7 +295,7 @@
     </div>
 </div>
 
-<!-- RECEIVE STOCK MODAL (POWERED BY ALL RAW DELIVERABLE INGREDIENTS) -->
+<!-- RECEIVE STOCK MODAL (POWERED BY ALL RAW DELIVERABLE INGREDIENTS + PER-LINE SUPPLIER DISCOUNT & LIVE TOTALS) -->
 <div class="modal fade" id="receiveStockModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content modal-custom-content shadow-lg">
@@ -288,11 +307,11 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 
-                <div class="modal-body p-4">
+                <div class="modal-body p-4" style="max-height: 76vh; overflow-y: auto;">
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label class="form-label-custom">Wholesale Distributor / Supplier:</label>
-                            <input type="text" name="supplier" required placeholder="e.g. San Miguel Wholesale" class="form-control bg-dark text-white border-secondary">
+                            <input type="text" name="supplier" required placeholder="e.g. Shott, San Miguel Wholesale" class="form-control bg-dark text-white border-secondary">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label-custom">Receiving Staff Identity:</label>
@@ -312,15 +331,15 @@
 
                     <div class="mb-4">
                         <label class="form-label-custom">Delivery Metadata Notes / Tracking Ref No:</label>
-                        <input type="text" name="delivery_notes" placeholder="e.g. Invoice #INV-2026-991A, Batch Ref #A4" class="form-control bg-dark text-white border-secondary">
+                        <input type="text" name="delivery_notes" placeholder="e.g. Invoice #INV-2026-991A, Sales Order Ref" class="form-control bg-dark text-white border-secondary">
                     </div>
 
                     <div class="border-top border-secondary pt-3">
-                        <label class="form-label-custom mb-2 d-block text-info">Material Delivery Invoices (Automatic Pack Conversion & Dynamic Overrides)</label>
+                        <label class="form-label-custom mb-2 d-block text-info">Material Delivery Invoices (Automatic Pack Conversion, Per-Line Supplier Disc % &amp; Dynamic Overrides)</label>
                         <div id="modalReceiveRowsContainer">
                             <div class="row g-2 mb-3 delivery-entry-row align-items-center">
-                                <div class="col-md-4">
-                                    <label class="small text-high-contrast-muted fw-bold mb-1 d-block">Raw Material & Commercial Packaging:</label>
+                                <div class="col-md-3">
+                                    <label class="small text-high-contrast-muted fw-bold mb-1 d-block">Raw Material &amp; Packaging:</label>
                                     <select name="ingredient_id[]" required class="form-select bg-dark text-white border-secondary delivery-item-select" onchange="updateDeliveryRowMeta(this)">
                                         <option value="" disabled selected>Select ingredient...</option>
                                         {% for item in all_raw_ingredients %}
@@ -343,13 +362,20 @@
                                 </div>
                                 <div class="col-md-2">
                                     <label class="small text-high-contrast-muted fw-bold mb-1 d-block pack-qty-label">Packs In:</label>
-                                    <input type="number" name="quantity[]" step="any" min="0.001" placeholder="Packs count" required class="form-control bg-dark text-white border-secondary font-monospace delivery-pack-qty" oninput="updateDeliveryRowMeta(this)">
+                                    <input type="number" name="quantity[]" step="any" min="0.001" placeholder="Qty" required class="form-control bg-dark text-white border-secondary font-monospace delivery-pack-qty" oninput="updateDeliveryRowMeta(this)">
                                 </div>
-                                <div class="col-md-3">
-                                    <label class="small text-high-contrast-muted fw-bold mb-1 d-block">Total Line Cost:</label>
+                                <div class="col-md-2">
+                                    <label class="small text-warning fw-bold mb-1 d-block">Supplier Disc %:</label>
                                     <div class="input-group">
-                                        <span class="input-group-text bg-secondary border-secondary text-white small fw-bold">PHP</span>
-                                        <input type="number" name="purchase_price[]" step="0.01" min="0.00" placeholder="Total cost" required class="form-control bg-dark text-white border-secondary font-monospace delivery-total-cost" oninput="updateDeliveryRowMeta(this)">
+                                        <input type="number" name="discount_pct[]" step="any" min="0" max="100" value="0" placeholder="0" class="form-control bg-dark text-warning border-secondary font-monospace fw-bold delivery-disc-pct" oninput="updateDeliveryRowMeta(this)">
+                                        <span class="input-group-text bg-secondary border-secondary text-white small fw-bold">%</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="small text-success fw-bold mb-1 d-block">Net Line Cost:</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-secondary border-secondary text-white small fw-bold px-2">₱</span>
+                                        <input type="number" name="purchase_price[]" step="0.01" min="0.00" placeholder="Net cost" required class="form-control bg-dark text-white border-secondary font-monospace delivery-total-cost" oninput="updateDeliveryRowMeta(this)">
                                     </div>
                                 </div>
                                 <div class="col-md-1 text-end align-self-end">
@@ -360,22 +386,49 @@
                                 </div>
                             </div>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-info fw-bold mt-2" onclick="addNewDeliveryRowItem()">
+                        <button type="button" class="btn btn-sm btn-outline-info fw-bold mt-1" onclick="addNewDeliveryRowItem()">
                             + Add Delivery Item Row
                         </button>
+
+                        <!-- LIVE INVOICE TOTALS & ITEM COUNT VERIFICATION STRIP -->
+                        <div class="delivery-totals-strip">
+                            <div class="row g-2 align-items-center font-monospace">
+                                <div class="col-6 col-md-2">
+                                    <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Line Items</div>
+                                    <div class="text-white fw-bold fs-6" id="delivSummaryLineCount">0</div>
+                                </div>
+                                <div class="col-6 col-md-2">
+                                    <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Total Qty (All Items)</div>
+                                    <div class="text-info fw-bold fs-6" id="delivSummaryTotalQty">0</div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Gross List Total</div>
+                                    <div class="text-light fw-bold" id="delivSummaryGrossTotal">PHP 0.00</div>
+                                </div>
+                                <div class="col-6 col-md-2">
+                                    <div class="text-warning" style="font-size: 10.5px; text-transform: uppercase;">Supplier Disc.</div>
+                                    <div class="text-warning fw-bold" id="delivSummaryDiscTotal">-PHP 0.00</div>
+                                </div>
+                                <div class="col-12 col-md-3 text-md-end border-top border-md-0 pt-2 pt-md-0 border-secondary">
+                                    <div class="text-success fw-bold" style="font-size: 10.5px; text-transform: uppercase;">Invoice Net Total</div>
+                                    <div class="text-success fw-bold fs-5" id="delivSummaryNetTotal">PHP 0.00</div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 
                 <div class="modal-custom-footer text-end">
                     <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-success fw-bold px-4">Commit Shipments & Convert to Base Stock</button>
+                    <button type="submit" class="btn btn-sm btn-success fw-bold px-4">Commit Shipments &amp; Convert to Base Stock</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-<!-- DUAL-INPUT YIELD KITCHEN PREP PRODUCTION MODAL -->
+<!-- DUAL-INPUT YIELD KITCHEN PREP PRODUCTION MODAL (CAFE & HYBRID ONLY) -->
+{% if _show_cafe %}
 <div class="modal fade" id="logPrepModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content modal-custom-content shadow-lg">
@@ -458,12 +511,13 @@
                 
                 <div class="modal-custom-footer text-end">
                     <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" id="submitPrepExecutionBtn" class="btn btn-sm btn-warning text-dark fw-bold px-4">Execute Kitchen Prep & Convert Stock</button>
+                    <button type="submit" id="submitPrepExecutionBtn" class="btn btn-sm btn-warning text-dark fw-bold px-4">Execute Kitchen Prep &amp; Convert Stock</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+{% endif %}
 
 <!-- 2-STAGE PHYSICAL SHIFT AUDIT & DISCREPANCY RECONCILIATION WIZARD (MANAGERS/OWNERS ONLY) -->
 {% if not is_crew %}
@@ -501,7 +555,7 @@
                         </div>
 
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <label class="form-label-custom m-0 text-warning">Floor Shelf Tally (in Recipe Base Units):</label>
+                            <label class="form-label-custom m-0 text-warning">Floor Shelf Tally (in Base Units):</label>
                             <small class="text-info font-monospace" style="font-size: 11px;">Leave blank if item was not physically counted this shift</small>
                         </div>
 
@@ -588,7 +642,7 @@
                         </button>
                         
                         <button type="submit" class="btn btn-sm btn-success fw-bold px-4" id="auditStage2CommitBtn" style="display:none;">
-                            Authorize & Commit Shift Ledger
+                            Authorize &amp; Commit Shift Ledger
                         </button>
                     </div>
                 </div>
@@ -613,17 +667,17 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label-custom">Reporting Operator Identity:</label>
-                            <input type="text" name="wasted_by" required placeholder="e.g. Head Barista" class="form-control bg-dark text-white border-secondary">
+                            <input type="text" name="wasted_by" required placeholder="e.g. Warehouse Staff / Manager" class="form-control bg-dark text-white border-secondary">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label-custom">Primary Core Waste Factor Reason:</label>
                             <select name="waste_reason" required class="form-select bg-dark text-white border-secondary">
                                 <option value="" disabled selected>Select variance cause...</option>
                                 <option value="Expired Product Balance">Expired Storage Lifespan Date</option>
-                                <option value="Accidental Counter Drop Spill">Accidental Counter Drop Spill</option>
+                                <option value="Accidental Counter Drop Spill">Accidental Drop / Transit Damage</option>
                                 <option value="Substandard Coldchain Storage Sours">Substandard Coldchain Storage Sours</option>
                                 <option value="Customer Return Cancellation">Customer Return Cancellation</option>
-                                <option value="Operator Training Practice">Operator Training Practice</option>
+                                <option value="Operator Training Practice">Operator Training / Sampling</option>
                             </select>
                         </div>
                     </div>
@@ -633,6 +687,7 @@
                         <input type="text" name="operational_note" placeholder="Provide extra context details here..." class="form-control bg-dark text-white border-secondary">
                     </div>
 
+                    {% if _show_cafe %}
                     <div class="mb-3 p-3 rounded border border-danger-subtle" style="background: rgba(194, 75, 75, 0.03);">
                         <label class="form-label-custom d-block text-danger mb-2">Target Extraction Component Scope:</label>
                         <div class="form-check form-check-inline me-4">
@@ -644,14 +699,17 @@
                             <label class="form-check-label text-white small fw-bold" for="radioTargetProd">Finalized Prepared Menu Item Recipes</label>
                         </div>
                     </div>
+                    {% else %}
+                    <input type="hidden" name="waste_target_type" value="ingredients">
+                    {% endif %}
 
                     <div id="wasteIngredientListBlock" class="border-top border-secondary pt-2">
-                        <label class="form-label-custom text-white-50">Bulk Materials Loss Roster (in Recipe Base Units):</label>
+                        <label class="form-label-custom text-white-50">Bulk Materials Loss Roster (in Base Units):</label>
                         <div id="ingredientWasteRowsContainer">
                             <div class="row g-2 mb-2 waste-ing-row align-items-center">
                                 <div class="col-md-7">
                                     <select name="ingredient_id[]" class="form-select bg-dark text-white border-secondary">
-                                        <option value="" disabled selected>Select spoiled bulk material...</option>
+                                        <option value="" disabled selected>Select spoiled / damaged material...</option>
                                         {% for item in all_raw_ingredients %}
                                             <option value="{{ item.Ingredient_ID }}">{{ item.Ingredient_Name }} (in {{ item.Unit }})</option>
                                         {% endfor %}
@@ -670,6 +728,7 @@
                         </button>
                     </div>
 
+                    {% if _show_cafe %}
                     <div id="wasteProductListBlock" class="border-top border-secondary pt-2 d-none">
                         <label class="form-label-custom text-white-50">Menu Recipe Loss Roster:</label>
                         <div id="productWasteRowsContainer">
@@ -694,11 +753,12 @@
                             + Add Menu Loss Row
                         </button>
                     </div>
+                    {% endif %}
                 </div>
                 
                 <div class="modal-custom-footer text-end">
                     <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-danger fw-bold">Execute Scrap Deductions & Post to Logbook</button>
+                    <button type="submit" class="btn btn-sm btn-danger fw-bold">Execute Scrap Deductions &amp; Post to Logbook</button>
                 </div>
             </form>
         </div>
@@ -736,7 +796,7 @@
                         <table class="table table-dark table-hover table-sm align-middle m-0">
                             <thead style="position: sticky; top: 0; background: #151518; z-index: 2;">
                                 <tr class="small text-uppercase text-secondary">
-                                    <th>Ingredient</th>
+                                    <th>Item</th>
                                     <th>Category</th>
                                     <th class="text-center" style="width: 110px;">Bar</th>
                                     <th class="text-center" style="width: 110px;">Kitchen</th>
@@ -779,7 +839,7 @@
         <div class="modal-content modal-custom-content shadow-lg">
             <form method="post" action="/portal/{{ username }}/inventory/print-forms" target="_blank">
                 <div class="modal-custom-header d-flex justify-content-between align-items-center">
-                    <h5 class="fw-bold m-0 text-info">Print Operational Inventory & Purchasing Forms</h5>
+                    <h5 class="fw-bold m-0 text-info">Print Operational Inventory &amp; Purchasing Forms</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4">
@@ -814,11 +874,13 @@
                         <label class="form-check-label text-info small fw-bold" for="blankDateToggle">Leave Date Blank (Save &amp; Reprint as Reusable Template)</label>
                     </div>
 
-                    <!-- COMMISSARY TOGGLE FOR STOCK ORDER & RECEIVING -->
+                    <!-- COMMISSARY TOGGLE FOR STOCK ORDER & RECEIVING (CAFE & HYBRID ONLY) -->
+                    {% if _show_cafe %}
                     <div id="printCommissaryGroup" class="form-check form-switch mb-2" style="display: none;">
                         <input class="form-check-input" type="checkbox" name="include_prepped" value="yes" id="includePreppedToggle">
                         <label class="form-check-label text-warning small fw-bold" for="includePreppedToggle">Include Prepped Items (Commissary Ordering)</label>
                     </div>
+                    {% endif %}
 
                     <!-- COUNT SHEET ONLY OPTIONS -->
                     <div id="printCountSheetOptions">
@@ -891,28 +953,28 @@ function onPrepItemSelected(selectNode) {
     const submitBtn = document.getElementById('submitPrepExecutionBtn');
 
     if (!selectedPreppedItem) {
-        unitBadge.textContent = 'units';
-        note.innerHTML = '';
-        previewCard.classList.add('d-none');
+        if (unitBadge) unitBadge.textContent = 'units';
+        if (note) note.innerHTML = '';
+        if (previewCard) previewCard.classList.add('d-none');
         return;
     }
 
-    unitBadge.textContent = selectedPreppedItem.Unit;
+    if (unitBadge) unitBadge.textContent = selectedPreppedItem.Unit;
 
     if (!selectedPreppedItem.has_formula) {
-        note.innerHTML = `<span class="text-danger">Notice: No raw formula components mapped to ${selectedPreppedItem.Ingredient_Name}. Build its sub-recipe in the Recipes tab first.</span>`;
-        previewCard.classList.add('d-none');
-        submitBtn.disabled = true;
-        actualInput.value = '';
-        batchInput.value = '';
+        if (note) note.innerHTML = `<span class="text-danger">Notice: No raw formula components mapped to ${selectedPreppedItem.Ingredient_Name}. Build its sub-recipe in the Recipes tab first.</span>`;
+        if (previewCard) previewCard.classList.add('d-none');
+        if (submitBtn) submitBtn.disabled = true;
+        if (actualInput) actualInput.value = '';
+        if (batchInput) batchInput.value = '';
         return;
     }
 
-    submitBtn.disabled = false;
-    note.innerHTML = `Standard Master Recipe Yield: <b class="text-white">${selectedPreppedItem.Batch_Yield.toLocaleString()} ${selectedPreppedItem.Unit}</b> per 1.0 batch.`;
+    if (submitBtn) submitBtn.disabled = false;
+    if (note) note.innerHTML = `Standard Master Recipe Yield: <b class="text-white">${selectedPreppedItem.Batch_Yield.toLocaleString()} ${selectedPreppedItem.Unit}</b> per 1.0 batch.`;
     
-    batchInput.value = '1.0';
-    actualInput.value = selectedPreppedItem.Batch_Yield;
+    if (batchInput) batchInput.value = '1.0';
+    if (actualInput) actualInput.value = selectedPreppedItem.Batch_Yield;
     renderPrepDeductionPreview(1.0);
 }
 
@@ -922,6 +984,7 @@ function syncPrepScaling(triggeredBy) {
     const standardYield = selectedPreppedItem.Batch_Yield || 1.0;
     const actualInput = document.getElementById('prepActualYieldInput');
     const batchInput = document.getElementById('prepBatchMultiplierInput');
+    if (!actualInput || !batchInput) return;
 
     let batches = 1.0;
 
@@ -942,6 +1005,7 @@ function renderPrepDeductionPreview(batches) {
     const previewCard = document.getElementById('prepDeductionPreviewCard');
     const tbody = document.getElementById('prepPreviewTableBody');
     const submitBtn = document.getElementById('submitPrepExecutionBtn');
+    if (!previewCard || !tbody || !submitBtn) return;
 
     if (!selectedPreppedItem || !selectedPreppedItem.components || selectedPreppedItem.components.length === 0 || batches <= 0) {
         previewCard.classList.add('d-none');
@@ -1154,7 +1218,7 @@ function syncStage2ReasonToForm(itemIndex, textVal) {
 }
 
 // ==========================================
-// 3. SUPPLY INTAKE DYNAMIC MATRIX
+// 3. SUPPLY INTAKE DYNAMIC MATRIX (WITH PER-LINE SUPPLIER DISCOUNT & LIVE TOTALS)
 // ==========================================
 function updateDeliveryRowMeta(node) {
     const row = node.closest('.delivery-entry-row');
@@ -1162,6 +1226,7 @@ function updateDeliveryRowMeta(node) {
     const packSizeInput = row.querySelector('.delivery-pack-size');
     const packUnitBadge = row.querySelector('.pack-unit-badge');
     const packInput = row.querySelector('.delivery-pack-qty');
+    const discInput = row.querySelector('.delivery-disc-pct');
     const costInput = row.querySelector('.delivery-total-cost');
     const summary = row.querySelector('.delivery-calc-summary');
     const packLabel = row.querySelector('.pack-qty-label');
@@ -1169,44 +1234,131 @@ function updateDeliveryRowMeta(node) {
     const selectedOption = select.options[select.selectedIndex];
     if (!selectedOption || !selectedOption.value) {
         summary.innerHTML = "";
+        recalcDeliveryInvoiceTotals();
         return;
     }
     
-    const baseUnit = selectedOption.getAttribute('data-unit') || 'pcs';
-    const purchaseUnit = selectedOption.getAttribute('data-punit') || 'pack';
+    const baseUnit = (selectedOption.getAttribute('data-unit') || 'pcs').trim() || 'pcs';
+    let purchaseUnit = (selectedOption.getAttribute('data-punit') || 'pack').trim();
+    if (!purchaseUnit || ['nan', 'none', 'null'].includes(purchaseUnit.toLowerCase())) {
+        purchaseUnit = 'pack';
+    }
     const defaultPackSize = parseFloat(selectedOption.getAttribute('data-packsize')) || 1.0;
     const defaultPackCost = parseFloat(selectedOption.getAttribute('data-pcost')) || 0.0;
-    
-    if (node === select || !packSizeInput.value) {
+
+    // Clamp supplier discount percentage defensively into [0, 100]
+    let rawDisc = parseFloat(discInput ? discInput.value : '0');
+    if (isNaN(rawDisc) || rawDisc < 0) rawDisc = 0.0;
+    if (rawDisc > 100) {
+        rawDisc = 100.0;
+        if (discInput) discInput.value = '100';
+    }
+
+    // Track whether the user manually edited Net Line Cost so multi-digit pack counts and Disc % auto-recalculate cleanly
+    if (node === costInput) {
+        costInput.dataset.manualOverride = costInput.value.trim() !== '' ? 'true' : 'false';
+    } else if (node === select) {
+        packSizeInput.value = defaultPackSize;
+        costInput.dataset.manualOverride = 'false';
+    } else if (node === discInput && defaultPackCost > 0) {
+        costInput.dataset.manualOverride = 'false';
+    } else if (!packSizeInput.value) {
         packSizeInput.value = defaultPackSize;
     }
+
     packUnitBadge.textContent = baseUnit;
-    
     packLabel.textContent = `Packs In (${purchaseUnit}s):`;
-    packInput.placeholder = `Count of ${purchaseUnit}s`;
+    packInput.placeholder = `Qty (${purchaseUnit}s)`;
     
     const currentPackSize = parseFloat(packSizeInput.value) || defaultPackSize;
     const packs = parseFloat(packInput.value) || 0.0;
+    const grossListTotal = packs * defaultPackCost;
+    const discSavings = grossListTotal * (rawDisc / 100.0);
+    const autoNetCost = Math.max(0.0, grossListTotal - discSavings);
     
-    if (packs > 0 && (!costInput.value || costInput.value === '0')) {
-        if (defaultPackCost > 0) {
-            costInput.value = (packs * defaultPackCost).toFixed(2);
+    if (costInput.dataset.manualOverride !== 'true') {
+        if (packs > 0 && defaultPackCost > 0) {
+            costInput.value = autoNetCost.toFixed(2);
+        } else if (packs <= 0 && (node === packInput || node === select || node === discInput)) {
+            costInput.value = '';
         }
     }
     
-    const totalCost = parseFloat(costInput.value) || 0.0;
+    const netCost = parseFloat(costInput.value) || 0.0;
     const baseAdded = packs * currentPackSize;
-    const baseCost = baseAdded > 0 ? (totalCost / baseAdded) : 0.0;
+    const baseCost = baseAdded > 0 ? (netCost / baseAdded) : 0.0;
     
     if (packs > 0) {
-        let note = `Converting ${packs} ${purchaseUnit}(s) of ${currentPackSize} ${baseUnit} = <b class="text-success">+${baseAdded.toLocaleString()} ${baseUnit}</b> added to stock | Effective: <b class="text-info">PHP ${baseCost.toFixed(4)}/${baseUnit}</b>`;
+        let note = `Converting ${packs} ${purchaseUnit}(s) of ${currentPackSize} ${baseUnit} = <b class="text-success">+${baseAdded.toLocaleString()} ${baseUnit}</b> added to stock`;
+        if (rawDisc > 0 && defaultPackCost > 0 && costInput.dataset.manualOverride !== 'true') {
+            note += ` | List: PHP ${grossListTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} <span class="text-warning">(-${rawDisc}% = -PHP ${discSavings.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})})</span>`;
+        }
+        note += ` | Effective: <b class="text-info">PHP ${baseCost.toFixed(4)}/${baseUnit}</b>`;
         if (Math.abs(currentPackSize - defaultPackSize) > 0.001) {
             note += ` <span class="badge bg-warning text-dark ms-1">Substitute Packaging Override</span>`;
         }
         summary.innerHTML = note;
     } else {
-        summary.innerHTML = `Default: 1 ${purchaseUnit} = ${defaultPackSize} ${baseUnit} (Editable for substitute brands)`;
+        const listHint = defaultPackCost > 0 ? ` | Saved List: PHP ${defaultPackCost.toFixed(2)}/${purchaseUnit}` : '';
+        summary.innerHTML = `Default: 1 ${purchaseUnit} = ${defaultPackSize} ${baseUnit}${listHint}`;
     }
+
+    recalcDeliveryInvoiceTotals();
+}
+
+function recalcDeliveryInvoiceTotals() {
+    let lineCount = 0;
+    let totalQty = 0.0;
+    let grossTotal = 0.0;
+    let totalDisc = 0.0;
+    let netTotal = 0.0;
+
+    document.querySelectorAll('#modalReceiveRowsContainer .delivery-entry-row').forEach(row => {
+        const select = row.querySelector('.delivery-item-select');
+        const selectedOption = select ? select.options[select.selectedIndex] : null;
+        if (!selectedOption || !selectedOption.value) return;
+
+        const packs = parseFloat(row.querySelector('.delivery-pack-qty')?.value || '0') || 0.0;
+        const discPct = Math.min(100, Math.max(0, parseFloat(row.querySelector('.delivery-disc-pct')?.value || '0') || 0.0));
+        const netCost = Math.max(0.0, parseFloat(row.querySelector('.delivery-total-cost')?.value || '0') || 0.0);
+        const defaultPackCost = parseFloat(selectedOption.getAttribute('data-pcost')) || 0.0;
+        const costInput = row.querySelector('.delivery-total-cost');
+
+        if (packs > 0) {
+            lineCount += 1;
+            totalQty += packs;
+            netTotal += netCost;
+
+            if (discPct > 0 && discPct < 100) {
+                const rowGross = (costInput && costInput.dataset.manualOverride === 'true')
+                    ? (netCost / (1.0 - (discPct / 100.0)))
+                    : (packs * defaultPackCost);
+                grossTotal += rowGross;
+                totalDisc += Math.max(0.0, rowGross - netCost);
+            } else if (discPct === 100) {
+                const rowGross = packs * defaultPackCost;
+                grossTotal += rowGross;
+                totalDisc += rowGross;
+            } else {
+                grossTotal += netCost;
+            }
+        }
+    });
+
+    const fmt = v => 'PHP ' + v.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const qtyDisp = Number.isInteger(totalQty) ? totalQty.toLocaleString() : totalQty.toLocaleString(undefined, {maximumFractionDigits: 2});
+
+    const elLines = document.getElementById('delivSummaryLineCount');
+    const elQty = document.getElementById('delivSummaryTotalQty');
+    const elGross = document.getElementById('delivSummaryGrossTotal');
+    const elDisc = document.getElementById('delivSummaryDiscTotal');
+    const elNet = document.getElementById('delivSummaryNetTotal');
+
+    if (elLines) elLines.textContent = lineCount;
+    if (elQty) elQty.textContent = qtyDisp;
+    if (elGross) elGross.textContent = fmt(grossTotal);
+    if (elDisc) elDisc.textContent = '-' + fmt(totalDisc);
+    if (elNet) elNet.textContent = fmt(netTotal);
 }
 
 function addNewDeliveryRowItem() {
@@ -1216,10 +1368,16 @@ function addNewDeliveryRowItem() {
     if (templateRow) {
         const newRow = templateRow.cloneNode(true);
         newRow.querySelector('select').selectedIndex = 0;
-        newRow.querySelectorAll('input').forEach(input => input.value = '');
+        newRow.querySelectorAll('input').forEach(input => {
+            input.value = input.classList.contains('delivery-disc-pct') ? '0' : '';
+            delete input.dataset.manualOverride;
+        });
         newRow.querySelector('.pack-unit-badge').textContent = 'base';
+        const qtyLabel = newRow.querySelector('.pack-qty-label');
+        if (qtyLabel) qtyLabel.textContent = 'Packs In:';
         newRow.querySelector('.delivery-calc-summary').innerHTML = '';
         container.appendChild(newRow);
+        recalcDeliveryInvoiceTotals();
     }
 }
 
@@ -1229,6 +1387,7 @@ function removeDeliveryRowItem(buttonNode) {
     
     if (totalRows > 1) {
         buttonNode.closest('.delivery-entry-row').remove();
+        recalcDeliveryInvoiceTotals();
     } else {
         alert("Compliance Gate: Supply delivery transactions require at least one material component row entry block.");
     }
@@ -1260,11 +1419,12 @@ function removeWasteRowItem(buttonNode, rowClass) {
 }
 
 function toggleWasteUIViews() {
-    const isIngredientsChecked = document.getElementById('radioTargetIng').checked;
+    const radioIng = document.getElementById('radioTargetIng');
     const ingBlock = document.getElementById('wasteIngredientListBlock');
     const prodBlock = document.getElementById('wasteProductListBlock');
+    if (!radioIng || !ingBlock || !prodBlock) return;
     
-    if (isIngredientsChecked) {
+    if (radioIng.checked) {
         ingBlock.classList.remove('d-none');
         prodBlock.classList.add('d-none');
         prodBlock.querySelectorAll('select, input').forEach(el => el.removeAttribute('required'));
@@ -1326,7 +1486,10 @@ function clearAllStationChecks() {
     visibleChecks.forEach(chk => { chk.checked = false; });
 }
 
-document.addEventListener('DOMContentLoaded', togglePrintModalOptions);
+document.addEventListener('DOMContentLoaded', () => {
+    togglePrintModalOptions();
+    recalcDeliveryInvoiceTotals();
+});
 </script>
 
 {% endblock %}

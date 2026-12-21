@@ -1,5 +1,6 @@
-# routes/auth.py - Multi-Role Authentication & Smart POS Dispatcher
+# routes/auth.py - Multi-Role Authentication, Tenant Mode Loader & Smart POS Dispatcher
 from flask import Blueprint, render_template, request, redirect, session, flash
+from routes.admin import get_users_db_connection, normalize_business_mode
 import sqlite3
 import os
 
@@ -21,9 +22,9 @@ def login():
 
         if login_role == 'owner':
             # BUSINESS OWNER / ADMINISTRATOR LOGIN
-            conn = sqlite3.connect(USER_DB_PATH)
+            conn = get_users_db_connection()
             cursor = conn.cursor()
-            cursor.execute("SELECT username, password FROM users WHERE LOWER(username) = ?", (username,))
+            cursor.execute("SELECT username, password, business_mode FROM users WHERE LOWER(username) = ?", (username,))
             user = cursor.fetchone()
             conn.close()
 
@@ -31,6 +32,7 @@ def login():
                 session['logged_in_user'] = username
                 session['staff_role'] = 'Platform Owner Admin'
                 session['staff_username'] = username.title()
+                session['business_mode'] = normalize_business_mode(user[2], 'hybrid')
                 return redirect(f"/portal/{username}")
             else:
                 flash('Invalid Business Owner credentials supplied.', 'danger')
@@ -38,9 +40,9 @@ def login():
 
         else:
             # COUNTER STAFF / KITCHEN CREW LOGIN
-            conn = sqlite3.connect(USER_DB_PATH)
+            conn = get_users_db_connection()
             cursor = conn.cursor()
-            cursor.execute("SELECT username, password FROM users WHERE LOWER(username) = ?", (username,))
+            cursor.execute("SELECT username, password, business_mode FROM users WHERE LOWER(username) = ?", (username,))
             store_record = cursor.fetchone()
             conn.close()
 
@@ -50,6 +52,7 @@ def login():
 
             store_name = store_record[0].lower()
             master_pass = store_record[1]
+            tenant_mode = normalize_business_mode(store_record[2], 'hybrid')
             client_db = f"data/client_{store_name}.db"
 
             # Check tenant Staff_Accounts registry
@@ -87,6 +90,7 @@ def login():
                     session['logged_in_user'] = store_name
                     session['staff_role'] = staff_role
                     session['staff_username'] = actual_staff_name.title()
+                    session['business_mode'] = tenant_mode
 
                     # Smart RBAC Routing: Managers/Owners access the Back-of-House Portal, Crew goes strictly to Live POS
                     if staff_role in ['Platform Owner Admin', 'Store Manager']:
@@ -99,6 +103,7 @@ def login():
                 session['logged_in_user'] = store_name
                 session['staff_role'] = 'Barista / Kitchen Crew'
                 session['staff_username'] = 'Floor Staff'
+                session['business_mode'] = tenant_mode
                 return redirect(f"/portal/{store_name}/pos")
 
             flash('Invalid Staff Terminal credentials supplied.', 'danger')

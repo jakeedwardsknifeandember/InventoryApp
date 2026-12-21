@@ -11,6 +11,22 @@ import os
 
 pos_bp = Blueprint('pos', __name__)
 
+
+def _clean_pos_text(val, default=''):
+    """Normalizes whitespace and smart quotes/curly apostrophes safely."""
+    if val is None:
+        return default
+    text = (
+        str(val)
+        .replace('\u2018', "'")
+        .replace('\u2019', "'")
+        .replace('\u201c', '"')
+        .replace('\u201d', '"')
+        .strip()
+    )
+    return text if text else default
+
+
 def get_db_connection(db_path, timeout=30.0):
     """Creates a SQLite connection with WAL mode and 30s busy timeout to eliminate database locks."""
     conn = sqlite3.connect(db_path, timeout=timeout)
@@ -694,15 +710,23 @@ def get_recent_pos_orders(username):
                 'time': s_time,
                 'cashier': operator,
                 'tender_type': tender_map.get(base_id, 'Cash'),
+                'subtotal': 0.0,
+                'discount_type': '',
+                'discount_amount': 0.0,
                 'total_amount': 0.0,
                 'items': [],
                 'is_voided': '[VOIDED]' in str(reason),
                 'reason': reason or ''
             }
 
-        orders_grouped[base_id]['total_amount'] += float(total_amt or 0.0)
+        amt_val = float(total_amt or 0.0)
+        orders_grouped[base_id]['total_amount'] += amt_val
 
-        if not str(p_name).startswith("Discount:"):
+        if str(p_name).startswith("Discount:"):
+            orders_grouped[base_id]['discount_amount'] += abs(amt_val)
+            orders_grouped[base_id]['discount_type'] = str(p_name).replace("Discount:", "", 1).strip()
+        else:
+            orders_grouped[base_id]['subtotal'] += amt_val
             prep_notes = []
             special = ""
             if reason and " | " in reason:
@@ -719,7 +743,7 @@ def get_recent_pos_orders(username):
                 'name': p_name,
                 'qty': float(qty or 0.0),
                 'price': float(price or 0.0),
-                'total': float(total_amt or 0.0),
+                'total': amt_val,
                 'prep_notes': prep_notes,
                 'special_instruction': special
             })
@@ -1102,15 +1126,24 @@ def process_pos_checkout(username):
     if not items:
         return jsonify({'status': 'error', 'message': 'Cart cannot be empty'}), 400
 
-    subtotal = float(payload.get('subtotal', 0.0) or 0.0)
-    discount_type = str(payload.get('discount_type', 'None')).strip()
-    discount_amount = float(payload.get('discount_amount', 0.0) or 0.0)
-    net_total = float(payload.get('total', 0.0) or 0.0)
-    tender_type = str(payload.get('tender_type', 'Cash')).strip()
+    subtotal = max(0.0, float(payload.get('subtotal', 0.0) or 0.0))
+    discount_type = _clean_pos_text(payload.get('discount_type', 'None'), 'None')
+    discount_mode = _clean_pos_text(payload.get('discount_mode', 'preset'), 'preset').lower()
+    discount_reason = _clean_pos_text(payload.get('discount_reason', ''), '')
+    raw_discount_amount = float(payload.get('discount_amount', 0.0) or 0.0)
+
+    # Defensively clamp discount amount to [0, subtotal] and keep net total consistent
+    discount_amount = round(min(max(0.0, raw_discount_amount), subtotal), 2)
+    net_total = round(max(0.0, subtotal - discount_amount), 2)
+    if discount_amount <= 0.001:
+        discount_amount = 0.0
+        discount_type = 'None'
+
+    tender_type = _clean_pos_text(payload.get('tender_type', 'Cash'), 'Cash')
     amount_tendered = float(payload.get('amount_tendered', 0.0) or 0.0)
-    change_due = float(payload.get('change_due', 0.0) or 0.0)
-    reference_no = str(payload.get('reference_no', '')).strip()
-    customer_id = str(payload.get('customer_id', '')).strip()
+    change_due = round(max(0.0, amount_tendered - net_total), 2) if tender_type == 'Cash' else 0.0
+    reference_no = _clean_pos_text(payload.get('reference_no', ''), '')
+    customer_id = _clean_pos_text(payload.get('customer_id', ''), '')
 
     now = datetime.now()
     sale_date = now.strftime("%Y-%m-%d")
@@ -1234,10 +1267,16 @@ def process_pos_checkout(username):
             if customer_id:
                 disc_label += f" (ID: {customer_id})"
 
+            disc_reason_meta = f"Live POS Discount | {shift_tag}"
+            if discount_mode in ('fixed', 'percent'):
+                disc_reason_meta += f" | Mode: {discount_mode.upper()}"
+            if discount_reason:
+                disc_reason_meta += f" | Note: {discount_reason}"
+
             cursor.execute("""
                 INSERT INTO Sales (Sale_ID, Sale_Date, Sale_Time, Product_ID, Product_Name, Quantity, Price, Total_Amount, Reason, Recorded_By)
                 VALUES (?, ?, ?, 'DISCOUNT', ?, 1, ?, ?, ?, ?)
-            """, (f"{txn_id}-D01", sale_date, sale_time, disc_label, -discount_amount, -discount_amount, f"Live POS Discount | {shift_tag}", operator))
+            """, (f"{txn_id}-D01", sale_date, sale_time, disc_label, -discount_amount, -discount_amount, disc_reason_meta, operator))
 
         cash_val = net_total if tender_type == 'Cash' else 0.0
         gcash_val = net_total if tender_type == 'GCash' else 0.0

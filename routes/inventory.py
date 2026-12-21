@@ -1,6 +1,6 @@
-# routes/inventory.py - Stock Inventory Module with RBAC, Dynamic Packaging, Dual-Input Yield Prep, Dual-Layout Count Sheets, Station-Filtered Stock Order (Latest Supplier Price) & Stock Receiving Forms
+# routes/inventory.py - Stock Inventory Module with RBAC, Brand Display Support, Dynamic Packaging, Per-Line Supplier Discounts, Dual-Input Yield Prep, Dual-Layout Count Sheets, Station-Filtered Stock Order (Latest Supplier Price) & Stock Receiving Forms
 from flask import Blueprint, request, redirect, session, render_template
-from modules.database import InventoryDB
+from modules.database import InventoryDB, _clean_brand, format_ingredient_display_name
 from routes.settings import get_store_settings
 import pandas as pd
 import sqlite3
@@ -9,6 +9,14 @@ import math
 from datetime import datetime
 
 inventory_bp = Blueprint('inventory', __name__)
+
+
+def _row_display_name(row):
+    """Returns 'Ingredient_Name (Brand)' when Brand is set, or plain 'Ingredient_Name' when unbranded."""
+    raw_name = row['Ingredient_Name'] if 'Ingredient_Name' in row else ''
+    raw_brand = row['Brand'] if 'Brand' in row else ''
+    return format_ingredient_display_name(raw_name, raw_brand)
+
 
 def get_inventory_station_map(db_path):
     """Retrieves ingredient-to-station assignments ({ing_id: ['bar', 'kitchen', 'outside']}) from Store_Settings."""
@@ -32,6 +40,7 @@ def get_inventory_station_map(db_path):
             pass
     return {}
 
+
 def save_inventory_station_map(db_path, station_map):
     conn = sqlite3.connect(db_path, timeout=20.0)
     cursor = conn.cursor()
@@ -48,16 +57,17 @@ def save_inventory_station_map(db_path, station_map):
     conn.commit()
     conn.close()
 
+
 @inventory_bp.route('/portal/<username>/inventory', methods=['GET', 'POST'])
 def web_inventory_tab(username):
     username = username.lower().strip()
-    if session.get('logged_in_user') != username: 
+    if session.get('logged_in_user') != username:
         return redirect('/login')
-        
+
     client_db_path = f"data/client_{username}.db"
     client_db = InventoryDB(client_db_path)
     store_settings = get_store_settings(client_db_path)
-    
+
     # 1. RBAC SECURITY ROLE RESOLUTION
     active_role = session.get('staff_role')
     if not active_role and session.get('logged_in_user') == username:
@@ -72,7 +82,7 @@ def web_inventory_tab(username):
 
     feedback_msg = None
     alert_type = "success"
-    
+
     current_type = request.args.get('type', 'RAW').upper().strip()
     if current_type not in ['RAW', 'PREPPED']:
         current_type = 'RAW'
@@ -80,7 +90,7 @@ def web_inventory_tab(username):
     # STRICT CREW LOCKDOWN: Crew accounts cannot access Bulk Warehouse Operations
     if is_crew:
         current_type = 'PREPPED'
-    
+
     # ===== POST METHODS: OPERATIONAL WAREHOUSE & KITCHEN LINE MUTATIONS =====
     if request.method == 'POST':
         action = request.form.get('action_type')
@@ -105,66 +115,83 @@ def web_inventory_tab(username):
 
             save_inventory_station_map(client_db_path, new_station_map)
             return redirect(f"/portal/{username}/inventory?type={current_type}&msg=Success: Saved Bar, Kitchen & Outside Stock station assignments.&alert_type=success")
-        
+
         # Crew Security Gate: Crew cannot perform physical raw count reconciliation
         if is_crew and action == 'reconcile_stock':
             return redirect(f"/portal/{username}/inventory?type={current_type}&error=Security Block: Physical inventory reconciliation is strictly reserved for Store Managers and Platform Owner Admins.")
 
         ingredients_df = client_db.read_tab('Ingredients')
         audit_ledger_df = client_db.read_tab('Inventory_Audit_Log')
-        
+
         if audit_ledger_df is None or audit_ledger_df.empty:
             audit_ledger_df = pd.DataFrame(columns=['Audit_ID', 'Date', 'Ingredient_Name', 'Theoretical', 'Physical', 'Variance', 'Notes'])
 
         if not ingredients_df.empty:
             ingredients_df['Ingredient_ID'] = ingredients_df['Ingredient_ID'].astype(str)
             ingredients_df['Current_Stock'] = pd.to_numeric(ingredients_df['Current_Stock'], errors='coerce').fillna(0.0)
+            if 'Brand' not in ingredients_df.columns:
+                ingredients_df['Brand'] = ''
 
-            # 1. PROCESS SUPPLY DELIVERIES (WEIGHTED AVG FOR COSTING + LATEST SUPPLIER PRICE FOR ORDERING)
+            # 1. PROCESS SUPPLY DELIVERIES (WEIGHTED AVG ON NET COST + PRESERVED LIST PRICE WHEN SUPPLIER DISCOUNT APPLIED)
             if action == 'receive_stock':
                 ing_ids = request.form.getlist('ingredient_id[]')
                 quantities = request.form.getlist('quantity[]')
-                purchase_prices = request.form.getlist('purchase_price[]') 
+                purchase_prices = request.form.getlist('purchase_price[]')
                 pack_sizes = request.form.getlist('pack_size[]')
-                
+                discount_pcts = request.form.getlist('discount_pct[]')
+
                 supplier = request.form.get('supplier', '').strip()
                 received_by = request.form.get('received_by', '').strip()
                 delivery_notes = request.form.get('delivery_notes', '').strip()
                 payment_method = request.form.get('payment_method', 'Invoice/Terms').strip()
-                
+
                 if not supplier or not received_by:
                     return redirect(f"/portal/{username}/inventory?type={current_type}&error=Compliance Error: Supplier name and Receiver identity are mandatory.")
-                
+
                 logged_count = 0
+                total_packs_received = 0.0
                 total_delivery_expense = 0.0
                 item_summaries = []
                 meta_notes = f"Supplier: {supplier} (Rec'd by: {received_by}) | Pay-Method: {payment_method} | Notes: {delivery_notes}".strip(" | Notes: ")
-                
+
                 cost_price_col = 'Cost_Per_Unit' if 'Cost_Per_Unit' in ingredients_df.columns else ('Cost_Price' if 'Cost_Price' in ingredients_df.columns else 'Cost_Per_Unit')
-                
+
                 for idx_entry, (i_id, q_val, p_val) in enumerate(zip(ing_ids, quantities, purchase_prices)):
-                    if not q_val or float(q_val or 0) <= 0: 
+                    try:
+                        packs_received = float(q_val or 0.0)
+                    except (ValueError, TypeError):
                         continue
-                        
-                    packs_received = float(q_val)
-                    total_line_cost = float(p_val or 0.0)
-                    
+                    if packs_received <= 0:
+                        continue
+
+                    try:
+                        total_line_cost = max(0.0, float(p_val or 0.0))
+                    except (ValueError, TypeError):
+                        total_line_cost = 0.0
+
+                    disc_pct = 0.0
+                    if idx_entry < len(discount_pcts) and str(discount_pcts[idx_entry]).strip():
+                        try:
+                            disc_pct = max(0.0, min(100.0, float(discount_pcts[idx_entry])))
+                        except (ValueError, TypeError):
+                            disc_pct = 0.0
+
                     idx = ingredients_df[ingredients_df['Ingredient_ID'] == str(i_id)].index
                     if not idx.empty:
                         row_idx = idx[0]
                         current_stock_bal = float(ingredients_df.loc[row_idx, 'Current_Stock'])
-                        ing_name = ingredients_df.loc[row_idx, 'Ingredient_Name']
+                        ing_name = _row_display_name(ingredients_df.loc[row_idx])
                         base_unit = str(ingredients_df.loc[row_idx, 'Unit'] if 'Unit' in ingredients_df.columns else 'pcs')
                         purchase_unit = str(ingredients_df.loc[row_idx, 'Purchase_Unit'] if 'Purchase_Unit' in ingredients_df.columns and pd.notna(ingredients_df.loc[row_idx, 'Purchase_Unit']) else 'pack')
-                        
+
                         default_pack_size = 1.0
                         try:
                             default_pack_size = float(ingredients_df.loc[row_idx, 'Pack_Size']) if 'Pack_Size' in ingredients_df.columns and pd.notna(ingredients_df.loc[row_idx, 'Pack_Size']) else 1.0
-                            if default_pack_size <= 0: 
+                            if default_pack_size <= 0:
                                 default_pack_size = 1.0
                         except Exception:
                             default_pack_size = 1.0
-                            
+
                         pack_size = default_pack_size
                         if idx_entry < len(pack_sizes) and str(pack_sizes[idx_entry]).strip():
                             try:
@@ -173,36 +200,49 @@ def web_inventory_tab(username):
                                     pack_size = user_override
                             except (ValueError, TypeError):
                                 pack_size = default_pack_size
-                                
+
                         base_qty = packs_received * pack_size
                         incoming_unit_price = total_line_cost / base_qty if base_qty > 0 else 0.0
-                        
+
                         try:
                             old_unit_cost = float(pd.to_numeric(ingredients_df.loc[row_idx, cost_price_col], errors='coerce') or 0.0)
                         except Exception:
                             old_unit_cost = 0.0
-                        
+
                         if current_stock_bal <= 0 or old_unit_cost <= 0:
                             new_weighted_cost = incoming_unit_price
                         else:
                             total_old_value = current_stock_bal * old_unit_cost
                             new_weighted_cost = (total_old_value + total_line_cost) / (current_stock_bal + base_qty)
-                        
-                        # Costing side: Weighted Average Cost for Recipe BOMs & Food Cost %
+
+                        # Costing side: Weighted Average Cost uses true Net Discounted Cost for Recipe BOMs & Food Cost %
                         ingredients_df.loc[row_idx, cost_price_col] = round(new_weighted_cost, 4)
                         ingredients_df.loc[row_idx, 'Current_Stock'] = current_stock_bal + base_qty
-                        
-                        # Ordering side: Latest Supplier Price for future Stock Order Forms
+
+                        # Ordering side: Preserve pre-discount list price in Purchase_Cost so future supplier discounts do not double-discount
                         if 'Purchase_Cost' in ingredients_df.columns and incoming_unit_price > 0:
-                            ingredients_df.loc[row_idx, 'Purchase_Cost'] = round(incoming_unit_price * default_pack_size, 2)
-                        
+                            if 0.0 < disc_pct < 100.0:
+                                gross_unit_price = incoming_unit_price / (1.0 - (disc_pct / 100.0))
+                                ingredients_df.loc[row_idx, 'Purchase_Cost'] = round(gross_unit_price * default_pack_size, 2)
+                            elif disc_pct == 0.0:
+                                ingredients_df.loc[row_idx, 'Purchase_Cost'] = round(incoming_unit_price * default_pack_size, 2)
+
                         total_delivery_expense += total_line_cost
-                        
+                        total_packs_received += packs_received
+
                         display_qty = int(packs_received) if packs_received % 1 == 0 else packs_received
                         is_override = abs(pack_size - default_pack_size) > 0.001
                         override_note = f" (Substitute: {pack_size:g} {base_unit})" if is_override else ""
-                        item_summaries.append(f"{display_qty:,}x {purchase_unit} of {ing_name}{override_note} (Total: PHP {total_line_cost:,.2f})")
-                        
+                        disc_note = ""
+                        if disc_pct > 0:
+                            if disc_pct < 100.0:
+                                gross_line_val = total_line_cost / (1.0 - (disc_pct / 100.0))
+                                disc_note = f" [{disc_pct:g}% Supplier Disc | Gross: PHP {gross_line_val:,.2f} -> Net: PHP {total_line_cost:,.2f}]"
+                            else:
+                                disc_note = " [100% Supplier Disc / Free Stock]"
+
+                        item_summaries.append(f"{display_qty:,}x {purchase_unit} of {ing_name}{override_note}{disc_note} (Net: PHP {total_line_cost:,.2f})")
+
                         new_row = {
                             'Audit_ID': f"RCV{datetime.now().strftime('%M%S')}{logged_count}",
                             'Date': date_str,
@@ -210,15 +250,15 @@ def web_inventory_tab(username):
                             'Theoretical': current_stock_bal,
                             'Physical': current_stock_bal + base_qty,
                             'Variance': base_qty,
-                            'Notes': f"Intake Cost: PHP {incoming_unit_price:,.4f}/{base_unit} ({display_qty} {purchase_unit} = {base_qty:g} {base_unit}){override_note} | {meta_notes}"
+                            'Notes': f"Intake Net Cost: PHP {incoming_unit_price:,.4f}/{base_unit} ({display_qty} {purchase_unit} = {base_qty:g} {base_unit}){override_note}{disc_note} | {meta_notes}"
                         }
                         audit_ledger_df = pd.concat([audit_ledger_df, pd.DataFrame([new_row])], ignore_index=True)
                         logged_count += 1
-                
+
                 if logged_count > 0:
                     client_db.save_tab('Ingredients', ingredients_df)
                     client_db.save_tab('Inventory_Audit_Log', audit_ledger_df)
-                    
+
                     if total_delivery_expense > 0:
                         description_string = f"Automated: Stock Intake from {supplier} ({', '.join(item_summaries)})"
                         client_db.add_expense({
@@ -228,10 +268,11 @@ def web_inventory_tab(username):
                             'Amount': total_delivery_expense,
                             'Category': 'Supplier Deliveries',
                             'Payment_Method': payment_method,
-                            'Notes': f"Auto-weighted cost matrix recalculated via {cost_price_col}; Purchase_Cost updated to latest supplier rate."
+                            'Notes': f"Auto-weighted net cost matrix recalculated via {cost_price_col}; pre-discount Purchase_Cost list price preserved."
                         })
-                    
-                    feedback_msg = f"Success: Processed delivery for {logged_count} items from supplier: {supplier}. Financial invoice total of PHP {total_delivery_expense:,.2f} pushed to accounting."
+
+                    total_packs_disp = int(total_packs_received) if total_packs_received % 1 == 0 else round(total_packs_received, 2)
+                    feedback_msg = f"Success: Processed delivery for {logged_count} line item(s) ({total_packs_disp:,} total packs/units) from supplier: {supplier}. Net invoice total of PHP {total_delivery_expense:,.2f} pushed to accounting."
                     alert_type = "success"
 
             # 2. DUAL-INPUT PROPORTIONAL YIELD KITCHEN PREP ENGINE
@@ -240,16 +281,16 @@ def web_inventory_tab(username):
                 prepped_by = request.form.get('prepped_by', '').strip()
                 actual_produced_str = request.form.get('actual_yield_produced', '').strip()
                 prep_batches_str = request.form.get('prep_quantity', '').strip()
-                
+
                 if not prep_ing_id or not prepped_by:
                     return redirect(f"/portal/{username}/inventory?type=PREPPED&error=Production Error: Target portion item and cook identity are mandatory.")
-                
+
                 prep_recipes_df = client_db.read_tab('Prep_Recipes')
                 formula_df = prep_recipes_df[prep_recipes_df['Prepped_Ingredient_ID'] == str(prep_ing_id)] if prep_recipes_df is not None and not prep_recipes_df.empty else pd.DataFrame()
-                
+
                 if formula_df.empty:
                     return redirect(f"/portal/{username}/inventory?type=PREPPED&error=Configuration Error: No recipe formula found for this item. Build its sub-recipe blueprint first.")
-                
+
                 standard_yield = 0.0
                 if 'Batch_Yield' in formula_df.columns and pd.notna(formula_df['Batch_Yield'].iloc[0]) and float(formula_df['Batch_Yield'].iloc[0] or 0) > 0:
                     standard_yield = float(formula_df['Batch_Yield'].iloc[0])
@@ -260,17 +301,17 @@ def web_inventory_tab(username):
 
                 total_yield_produced = 0.0
                 prep_batches = 0.0
-                
+
                 try:
                     actual_val = float(actual_produced_str) if actual_produced_str else 0.0
                 except ValueError:
                     actual_val = 0.0
-                    
+
                 try:
                     batches_val = float(prep_batches_str) if prep_batches_str else 0.0
                 except ValueError:
                     batches_val = 0.0
-                    
+
                 if actual_val > 0:
                     total_yield_produced = actual_val
                     prep_batches = actual_val / standard_yield if standard_yield > 0 else 1.0
@@ -285,43 +326,43 @@ def web_inventory_tab(username):
                     raw_id = str(row['Raw_Ingredient_ID'])
                     req_qty = float(pd.to_numeric(row['Quantity_Required'], errors='coerce') or 0.0)
                     total_needed = req_qty * prep_batches
-                    
+
                     raw_idx = ingredients_df[ingredients_df['Ingredient_ID'] == raw_id].index
                     if not raw_idx.empty:
                         avail = float(ingredients_df.loc[raw_idx[0], 'Current_Stock'])
                         unit_str = str(ingredients_df.loc[raw_idx[0], 'Unit'] if 'Unit' in ingredients_df.columns else '')
                         if avail < total_needed:
-                            r_name = ingredients_df.loc[raw_idx[0], 'Ingredient_Name']
+                            r_name = _row_display_name(ingredients_df.loc[raw_idx[0]])
                             insufficient_stocks.append(f"{r_name} (Need: {total_needed:,.2f} {unit_str}, Available: {avail:,.2f} {unit_str})")
                     else:
                         insufficient_stocks.append(f"Raw Component ID {raw_id} missing from register.")
-                
+
                 if insufficient_stocks:
                     error_details = "; ".join(insufficient_stocks)
                     return redirect(f"/portal/{username}/inventory?type=PREPPED&error=Shortage Warning: Cannot complete prep run. Deficits: {error_details}")
-                
+
                 target_idx = ingredients_df[ingredients_df['Ingredient_ID'] == str(prep_ing_id)].index
-                target_name = ingredients_df.loc[target_idx[0], 'Ingredient_Name'] if not target_idx.empty else "Prepped Item"
+                target_name = _row_display_name(ingredients_df.loc[target_idx[0]]) if not target_idx.empty else "Prepped Item"
                 target_unit = ingredients_df.loc[target_idx[0], 'Unit'] if not target_idx.empty and 'Unit' in ingredients_df.columns else "units"
-                
+
                 logged_count = 0
                 batch_id = f"PRP{datetime.now().strftime('%H%M%S')}"
                 meta_notes = f"Prepped by {prepped_by}"
-                
+
                 for _, row in formula_df.iterrows():
                     raw_id = str(row['Raw_Ingredient_ID'])
                     req_qty = float(pd.to_numeric(row['Quantity_Required'], errors='coerce') or 0.0)
                     total_deducted = req_qty * prep_batches
-                    
+
                     raw_idx = ingredients_df[ingredients_df['Ingredient_ID'] == raw_id].index
                     current_raw_stock = float(ingredients_df.loc[raw_idx[0], 'Current_Stock'])
                     raw_unit = str(ingredients_df.loc[raw_idx[0], 'Unit'] if 'Unit' in ingredients_df.columns else '')
                     ingredients_df.loc[raw_idx[0], 'Current_Stock'] = current_raw_stock - total_deducted
-                    
+
                     raw_log_row = {
                         'Audit_ID': batch_id,
                         'Date': date_str,
-                        'Ingredient_Name': ingredients_df.loc[raw_idx[0], 'Ingredient_Name'],
+                        'Ingredient_Name': _row_display_name(ingredients_df.loc[raw_idx[0]]),
                         'Theoretical': current_raw_stock,
                         'Physical': current_raw_stock - total_deducted,
                         'Variance': -total_deducted,
@@ -329,10 +370,10 @@ def web_inventory_tab(username):
                     }
                     audit_ledger_df = pd.concat([audit_ledger_df, pd.DataFrame([raw_log_row])], ignore_index=True)
                     logged_count += 1
-                
+
                 current_prep_stock = float(ingredients_df.loc[target_idx[0], 'Current_Stock'])
                 ingredients_df.loc[target_idx[0], 'Current_Stock'] = current_prep_stock + total_yield_produced
-                
+
                 prep_credit_row = {
                     'Audit_ID': batch_id,
                     'Date': date_str,
@@ -344,7 +385,7 @@ def web_inventory_tab(username):
                 }
                 audit_ledger_df = pd.concat([audit_ledger_df, pd.DataFrame([prep_credit_row])], ignore_index=True)
                 logged_count += 1
-                
+
                 if logged_count > 0:
                     client_db.save_tab('Ingredients', ingredients_df)
                     client_db.save_tab('Inventory_Audit_Log', audit_ledger_df)
@@ -357,32 +398,32 @@ def web_inventory_tab(username):
                 wasted_by = request.form.get('wasted_by', '').strip()
                 waste_reason = request.form.get('waste_reason', '').strip()
                 additional_notes = request.form.get('operational_note', '').strip()
-                
+
                 if not wasted_by or not waste_reason:
                     return redirect(f"/portal/{username}/inventory?type={current_type}&error=Security Policy: Personnel identity and main Waste Reason are mandatory fields.")
-                
+
                 meta_notes = f"Reason: {waste_reason} (Logged by: {wasted_by}) | Notes: {additional_notes}".strip(" | Notes: ")
                 logged_count = 0
-                
+
                 if waste_target == 'ingredients':
                     ing_ids = request.form.getlist('ingredient_id[]')
                     quantities = request.form.getlist('quantity[]')
-                    
+
                     for i_id, q_val in zip(ing_ids, quantities):
                         if not q_val or float(q_val or 0) <= 0: continue
                         qty = float(q_val)
-                        
+
                         idx = ingredients_df[ingredients_df['Ingredient_ID'] == str(i_id)].index
                         if not idx.empty:
                             current_amt = float(ingredients_df.loc[idx[0], 'Current_Stock'])
                             unit_label = ingredients_df.loc[idx[0], 'Unit'] if 'Unit' in ingredients_df.columns else ''
                             new_amt = max(0.0, current_amt - qty)
                             ingredients_df.loc[idx[0], 'Current_Stock'] = new_amt
-                            
+
                             new_row = {
                                 'Audit_ID': f"WST{datetime.now().strftime('%M%S')}{logged_count}",
                                 'Date': date_str,
-                                'Ingredient_Name': ingredients_df.loc[idx[0], 'Ingredient_Name'],
+                                'Ingredient_Name': _row_display_name(ingredients_df.loc[idx[0]]),
                                 'Theoretical': current_amt,
                                 'Physical': new_amt,
                                 'Variance': -qty,
@@ -390,41 +431,41 @@ def web_inventory_tab(username):
                             }
                             audit_ledger_df = pd.concat([audit_ledger_df, pd.DataFrame([new_row])], ignore_index=True)
                             logged_count += 1
-                            
+
                 elif waste_target == 'products':
                     prod_ids = request.form.getlist('product_id[]')
                     prod_quantities = request.form.getlist('product_quantity[]')
                     products_df = client_db.get_all_products()
-                    
+
                     for p_id, p_qty_str in zip(prod_ids, prod_quantities):
                         if not p_qty_str or float(p_qty_str or 0) <= 0: continue
                         p_qty = float(p_qty_str)
-                        
+
                         recipe_df = client_db.get_product_recipes(p_id)
                         p_name = p_id
                         if products_df is not None and not products_df.empty:
                             p_match = products_df[products_df['Product_ID'] == p_id]
                             if not p_match.empty:
                                 p_name = p_match['Product_Name'].values[0]
-                        
+
                         if recipe_df is not None and not recipe_df.empty:
                             batch_id = f"PRD{datetime.now().strftime('%H%M%S')}_{p_id}"
-                            
+
                             for _, rec_row in recipe_df.iterrows():
                                 ing_id = str(rec_row['Ingredient_ID'])
                                 req_qty = float(rec_row['Quantity_Required'] or 0)
                                 total_wasted_ing = req_qty * p_qty
-                                
+
                                 idx = ingredients_df[ingredients_df['Ingredient_ID'] == ing_id].index
                                 if not idx.empty:
                                     current_amt = float(ingredients_df.loc[idx[0], 'Current_Stock'])
                                     new_amt = max(0.0, current_amt - total_wasted_ing)
                                     ingredients_df.loc[idx[0], 'Current_Stock'] = new_amt
-                                    
+
                                     new_row = {
                                         'Audit_ID': batch_id,
                                         'Date': date_str,
-                                        'Ingredient_Name': ingredients_df.loc[idx[0], 'Ingredient_Name'],
+                                        'Ingredient_Name': _row_display_name(ingredients_df.loc[idx[0]]),
                                         'Theoretical': current_amt,
                                         'Physical': new_amt,
                                         'Variance': -total_wasted_ing,
@@ -432,7 +473,7 @@ def web_inventory_tab(username):
                                     }
                                     audit_ledger_df = pd.concat([audit_ledger_df, pd.DataFrame([new_row])], ignore_index=True)
                                     logged_count += 1
-                
+
                 if logged_count > 0:
                     client_db.save_tab('Ingredients', ingredients_df)
                     client_db.save_tab('Inventory_Audit_Log', audit_ledger_df)
@@ -446,37 +487,37 @@ def web_inventory_tab(username):
                 variance_reasons = request.form.getlist('variance_reason[]')
                 reconcile_by = request.form.get('reconcile_by', '').strip()
                 reconcile_reason = request.form.get('reconcile_reason', '').strip()
-                
+
                 if not reconcile_by or not reconcile_reason:
                     return redirect(f"/portal/{username}/inventory?type={current_type}&error=Compliance Error: Auditor identity and Verification Scope are required fields.")
-                
+
                 meta_notes = f"Physical Count by {reconcile_by} ({reconcile_reason})"
                 logged_count = 0
                 total_variance_value = 0.0
-                
+
                 for i_id, q_val, v_reason in zip(ing_ids, quantities, variance_reasons):
-                    if not q_val or q_val.strip() == "": 
+                    if not q_val or q_val.strip() == "":
                         continue
                     physical_count = float(q_val)
-                    
+
                     idx = ingredients_df[ingredients_df['Ingredient_ID'] == str(i_id)].index
                     if not idx.empty:
-                        ing_name = ingredients_df.loc[idx[0], 'Ingredient_Name']
+                        ing_name = _row_display_name(ingredients_df.loc[idx[0]])
                         theoretical_count = float(ingredients_df.loc[idx[0], 'Current_Stock'])
                         base_unit = str(ingredients_df.loc[idx[0], 'Unit'] if 'Unit' in ingredients_df.columns else '')
                         cost_per_unit = float(ingredients_df.loc[idx[0], 'Cost_Per_Unit'] if 'Cost_Per_Unit' in ingredients_df.columns else 0.0)
-                        
+
                         variance = physical_count - theoretical_count
                         line_variance_cost = variance * cost_per_unit
                         total_variance_value += line_variance_cost
-                        
+
                         item_notes = f"{meta_notes} | Net Value: PHP {line_variance_cost:+,.2f} ({variance:+,.2f} {base_unit})"
                         if abs(variance) > 0.001:
                             justification = v_reason.strip() if v_reason.strip() else "Routine reconciliation variance."
                             item_notes += f" | Variance Reason: {justification}"
-                        
+
                         ingredients_df.loc[idx[0], 'Current_Stock'] = physical_count
-                        
+
                         new_audit_row = {
                             'Audit_ID': f"AUD{datetime.now().strftime('%M%S')}{logged_count}",
                             'Date': date_str,
@@ -488,13 +529,13 @@ def web_inventory_tab(username):
                         }
                         audit_ledger_df = pd.concat([audit_ledger_df, pd.DataFrame([new_audit_row])], ignore_index=True)
                         logged_count += 1
-                
+
                 if logged_count > 0:
                     client_db.save_tab('Ingredients', ingredients_df)
                     client_db.save_tab('Inventory_Audit_Log', audit_ledger_df)
                     feedback_msg = f"Inventory Reconciled: Successfully updated {logged_count} items. Total net financial discrepancy: PHP {total_variance_value:+,.2f}."
                     alert_type = "info" if abs(total_variance_value) < 100.0 else "warning"
-                    
+
             client_db.update_all_product_costs()
             return redirect(f"/portal/{username}/inventory?type={current_type}&msg={feedback_msg}&alert_type={alert_type}")
 
@@ -502,31 +543,46 @@ def web_inventory_tab(username):
     inventory_df = client_db.get_inventory_status()
     products_df = client_db.get_all_products()
     station_map = get_inventory_station_map(client_db_path)
-    
+
     search_query = request.args.get('search', '').lower().strip()
     category_filter = request.args.get('category', 'All')
-    filter_date = request.args.get('filter_date', '').strip() 
-    
+    filter_date = request.args.get('filter_date', '').strip()
+
     categories = []
     inventory_list = []
     products_list = []
-    
+
     if not inventory_df.empty:
         if 'Ingredient_Type' not in inventory_df.columns:
             inventory_df['Ingredient_Type'] = 'RAW'
-            
+        if 'Brand' not in inventory_df.columns:
+            inventory_df['Brand'] = ''
+        inventory_df['Brand'] = inventory_df['Brand'].apply(_clean_brand)
+        inventory_df['Display_Name'] = [
+            format_ingredient_display_name(n, b)
+            for n, b in zip(inventory_df['Ingredient_Name'], inventory_df['Brand'])
+        ]
+
         inventory_df = inventory_df[inventory_df['Ingredient_Type'] == current_type]
-        
+
         if 'Category' in inventory_df.columns:
             categories = sorted([c for c in inventory_df['Category'].dropna().unique() if str(c).strip()])
         if search_query:
-            inventory_df = inventory_df[inventory_df['Ingredient_Name'].astype(str).str.lower().str.contains(search_query) | 
-                                         inventory_df['Ingredient_ID'].astype(str).str.lower().str.contains(search_query)]
+            inventory_df = inventory_df[
+                inventory_df['Ingredient_Name'].astype(str).str.lower().str.contains(search_query, regex=False) |
+                inventory_df['Brand'].astype(str).str.lower().str.contains(search_query, regex=False) |
+                inventory_df['Display_Name'].astype(str).str.lower().str.contains(search_query, regex=False) |
+                inventory_df['Ingredient_ID'].astype(str).str.lower().str.contains(search_query, regex=False)
+            ]
         if category_filter != 'All':
             inventory_df = inventory_df[inventory_df['Category'] == category_filter]
-            
+
+        inventory_df = inventory_df.sort_values(by=['Ingredient_Name', 'Brand'], ascending=[True, True], na_position='last')
         inventory_list = inventory_df.to_dict(orient='records')
-        
+        for item in inventory_list:
+            item['Raw_Ingredient_Name'] = item.get('Ingredient_Name', '')
+            item['Ingredient_Name'] = item.get('Display_Name') or format_ingredient_display_name(item.get('Raw_Ingredient_Name', ''), item.get('Brand', ''))
+
     if products_df is not None and not products_df.empty:
         products_list = products_df.to_dict(orient='records')
 
@@ -535,31 +591,47 @@ def web_inventory_tab(username):
     prepped_dropdown_options = []
     all_raw_ingredients = []
     all_station_items = []
-    
+
     if not full_ingredients_pool.empty:
-        pool_sorted = full_ingredients_pool.sort_values(by=['Category', 'Ingredient_Name'], na_position='last')
+        if 'Brand' not in full_ingredients_pool.columns:
+            full_ingredients_pool['Brand'] = ''
+        full_ingredients_pool['Brand'] = full_ingredients_pool['Brand'].apply(_clean_brand)
+        full_ingredients_pool['Display_Name'] = [
+            format_ingredient_display_name(n, b)
+            for n, b in zip(full_ingredients_pool['Ingredient_Name'], full_ingredients_pool['Brand'])
+        ]
+
+        pool_sorted = full_ingredients_pool.sort_values(by=['Category', 'Ingredient_Name', 'Brand'], na_position='last')
         for _, row_i in pool_sorted.iterrows():
             iid = str(row_i['Ingredient_ID'])
             all_station_items.append({
                 'Ingredient_ID': iid,
-                'Ingredient_Name': str(row_i['Ingredient_Name']),
+                'Ingredient_Name': str(row_i['Display_Name']),
+                'Brand': str(row_i['Brand']),
                 'Category': str(row_i.get('Category', 'General') or 'General').strip(),
                 'Unit': str(row_i.get('Unit', 'pcs') or 'pcs').strip(),
                 'Ingredient_Type': str(row_i.get('Ingredient_Type', 'RAW') or 'RAW').strip().upper(),
                 'stations': station_map.get(iid, [])
             })
 
-        raw_rows = full_ingredients_pool[full_ingredients_pool['Ingredient_Type'] != 'PREPPED']
+        raw_rows = full_ingredients_pool[full_ingredients_pool['Ingredient_Type'] != 'PREPPED'].sort_values(
+            by=['Ingredient_Name', 'Brand'], na_position='last'
+        )
         all_raw_ingredients = raw_rows.to_dict(orient='records')
+        for r_item in all_raw_ingredients:
+            r_item['Raw_Ingredient_Name'] = r_item.get('Ingredient_Name', '')
+            r_item['Ingredient_Name'] = r_item.get('Display_Name') or format_ingredient_display_name(r_item.get('Raw_Ingredient_Name', ''), r_item.get('Brand', ''))
 
-        prepped_rows = full_ingredients_pool[full_ingredients_pool['Ingredient_Type'] == 'PREPPED']
+        prepped_rows = full_ingredients_pool[full_ingredients_pool['Ingredient_Type'] == 'PREPPED'].sort_values(
+            by=['Ingredient_Name', 'Brand'], na_position='last'
+        )
         for _, p_row in prepped_rows.iterrows():
             p_id = str(p_row['Ingredient_ID'])
-            p_name = str(p_row['Ingredient_Name'])
+            p_name = str(p_row['Display_Name'])
             p_unit = str(p_row.get('Unit', 'g'))
             p_yield = 1.0
             p_components = []
-            
+
             if prep_recipes_df is not None and not prep_recipes_df.empty:
                 f_df = prep_recipes_df[prep_recipes_df['Prepped_Ingredient_ID'] == p_id]
                 if not f_df.empty:
@@ -569,14 +641,14 @@ def web_inventory_tab(username):
                         p_yield = pd.to_numeric(f_df['Quantity_Required'], errors='coerce').fillna(0.0).sum()
                         if p_yield <= 0:
                             p_yield = 1.0
-                            
+
                     for _, comp in f_df.iterrows():
                         raw_id = str(comp['Raw_Ingredient_ID'])
                         raw_match = full_ingredients_pool[full_ingredients_pool['Ingredient_ID'] == raw_id]
-                        c_name = raw_match['Ingredient_Name'].values[0] if not raw_match.empty else raw_id
+                        c_name = str(raw_match['Display_Name'].values[0]) if not raw_match.empty else raw_id
                         c_stock = float(raw_match['Current_Stock'].values[0]) if not raw_match.empty else 0.0
                         c_unit = str(raw_match['Unit'].values[0]) if not raw_match.empty and 'Unit' in raw_match.columns else str(comp.get('Unit', ''))
-                        
+
                         p_components.append({
                             'raw_id': raw_id,
                             'name': c_name,
@@ -602,22 +674,22 @@ def web_inventory_tab(username):
     delivery_history_list = []
     waste_history_list = []
     production_history_list = []
-    
+
     if audit_df is not None and not audit_df.empty:
         audit_df = audit_df.sort_index(ascending=False)
         if filter_date:
             audit_df = audit_df[audit_df['Date'] == filter_date]
-        
+
         processed_prd_batches = {}
         processed_prp_batches = {}
-        
+
         for _, row in audit_df.iterrows():
             a_id = str(row['Audit_ID'])
             date_val = str(row['Date'])
             ing_name = str(row['Ingredient_Name'])
             variance = float(row['Variance'] or 0.0)
             notes = str(row['Notes'] or '')
-            
+
             if a_id.startswith('RCV') or a_id.startswith('AUD'):
                 delivery_history_list.append({
                     'Audit_ID': a_id, 'Date': date_val, 'Ingredient_Name': ing_name, 'Variance': variance, 'Notes': notes
@@ -703,6 +775,10 @@ def print_inventory_forms(username):
 
     station_map = get_inventory_station_map(client_db_path)
     ingredients_df = client_db.read_tab('Ingredients')
+    if ingredients_df is not None and not ingredients_df.empty:
+        if 'Brand' not in ingredients_df.columns:
+            ingredients_df['Brand'] = ''
+        ingredients_df['Brand'] = ingredients_df['Brand'].apply(_clean_brand)
 
     station_titles = {
         'bar': 'BAR STATION INVENTORY COUNT SHEET',
@@ -724,7 +800,7 @@ def print_inventory_forms(username):
                 df_active = ingredients_df.copy()
                 if 'Active' in df_active.columns:
                     df_active = df_active[df_active['Active'].astype(str).str.strip().str.upper() != 'NO']
-                df_sorted = df_active.sort_values(by=['Category', 'Ingredient_Name'], na_position='last')
+                df_sorted = df_active.sort_values(by=['Category', 'Ingredient_Name', 'Brand'], na_position='last')
 
                 for _, row in df_sorted.iterrows():
                     iid = str(row['Ingredient_ID'])
@@ -744,7 +820,7 @@ def print_inventory_forms(username):
 
                     item_payload = {
                         'id': iid,
-                        'name': str(row['Ingredient_Name']),
+                        'name': _row_display_name(row),
                         'unit': str(row.get('Unit', 'pcs') or 'pcs').strip(),
                         'type': 'PREPPED' if is_prepped else 'RAW',
                         'beg_stock': f"{curr_stock:g}" if prefill_beg else ''
@@ -775,7 +851,7 @@ def print_inventory_forms(username):
                 'has_items': len(grouped_items) > 0
             })
 
-    # Build master item roster for Stock Order Form & Stock Receiving Form (with Station tags)
+    # Build master item roster for Stock Order Form & Stock Receiving Form (with Station tags & Brand display)
     order_items = []
     order_categories = []
     if form_type in ['stock_order', 'stock_receiving']:
@@ -783,7 +859,7 @@ def print_inventory_forms(username):
             df_active = ingredients_df.copy()
             if 'Active' in df_active.columns:
                 df_active = df_active[df_active['Active'].astype(str).str.strip().str.upper() != 'NO']
-            df_sorted = df_active.sort_values(by=['Category', 'Ingredient_Name'], na_position='last')
+            df_sorted = df_active.sort_values(by=['Category', 'Ingredient_Name', 'Brand'], na_position='last')
 
             cat_set = set()
             for _, row in df_sorted.iterrows():
@@ -835,7 +911,8 @@ def print_inventory_forms(username):
 
                 order_items.append({
                     'id': iid,
-                    'name': str(row['Ingredient_Name']),
+                    'name': _row_display_name(row),
+                    'brand': _clean_brand(row.get('Brand', '')),
                     'category': cat,
                     'type': 'PREPPED' if is_prepped else 'RAW',
                     'stations': assigned_stations,

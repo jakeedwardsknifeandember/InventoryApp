@@ -26,6 +26,21 @@
         padding: 12px;
         margin-bottom: 15px;
     }
+    .pos-sale-card {
+        background: #14221d;
+        border: 1px solid #10b98166;
+        border-radius: 6px;
+        padding: 12px;
+        margin-top: 12px;
+        margin-bottom: 10px;
+    }
+    .bulk-tier-box {
+        background: #13202e;
+        border: 1px solid #38bdf866;
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-top: 10px;
+    }
     .prepped-info-card {
         background: #172554;
         border: 1px solid #3b82f6;
@@ -64,6 +79,17 @@
         color: #38bdf8 !important;
         font-weight: bold;
     }
+    .brand-pill {
+        background-color: #1e293b;
+        border: 1px solid #38bdf8;
+        color: #7dd3fc;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 4px;
+        margin-left: 6px;
+        vertical-align: middle;
+    }
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -86,18 +112,18 @@
     </li>
 </ul>
 
-<!-- REAL-TIME FILTER TOOLBAR (SEARCH, STATUS, CATEGORY ONLY) -->
+<!-- REAL-TIME FILTER TOOLBAR (SEARCH, STATUS, CATEGORY, BRAND) -->
 <div class="content-card mb-3 p-3" style="background-color: #2b2b2b; border-radius: 6px;">
     <div class="row gx-2 gy-2 align-items-center">
-        <div class="col-md-5">
+        <div class="col-md-4">
             <label class="text-light me-2 mb-1 small fw-bold">Live Instant Search:</label>
-            <input type="text" id="liveSearchInput" class="form-control bg-dark text-white border-secondary" placeholder="Type ingredient name, ID, or package..." autocomplete="off">
+            <input type="text" id="liveSearchInput" class="form-control bg-dark text-white border-secondary" placeholder="Type name, brand, ID, or package..." autocomplete="off">
         </div>
         
-        <div class="col-md-3">
+        <div class="col-md-2">
             <label class="text-light me-2 mb-1 small fw-bold">Status:</label>
             <select id="liveStatusSelect" class="form-select bg-primary text-white border-primary">
-                <option value="All" selected>All Status Alerts</option>
+                <option value="All" selected>All Status</option>
                 <option value="Normal">Normal</option>
                 <option value="Low Stock">Low Stock</option>
                 <option value="Critical">Critical</option>
@@ -110,6 +136,17 @@
                 <option value="All" selected>All Categories</option>
                 {% for c in categories %}
                 <option value="{{ c }}">{{ c }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="text-light me-2 mb-1 small fw-bold">Brand:</label>
+            <select id="liveBrandSelect" class="form-select bg-primary text-white border-primary">
+                <option value="All" selected>All Brands</option>
+                <option value="__unbranded__">Unbranded Only</option>
+                {% for b in brands %}
+                <option value="{{ b }}">{{ b }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -134,7 +171,7 @@
                         ID <span class="sort-indicator">-</span>
                     </th>
                     <th class="text-white sortable-col" data-col="1" data-type="text">
-                        Name <span class="sort-indicator">-</span>
+                        Name &amp; Brand <span class="sort-indicator">-</span>
                     </th>
                     <th class="text-white sortable-col" data-col="2" data-type="text">
                         Category <span class="sort-indicator">-</span>
@@ -163,11 +200,31 @@
                     id="row-{{ i.Ingredient_ID }}"
                     data-id="{{ i.Ingredient_ID|lower }}"
                     data-name="{{ i.Ingredient_Name|lower }}"
+                    data-brand="{{ (i.Brand or '')|lower }}"
                     data-category="{{ i.Category|lower }}"
                     data-status="{{ i.Status }}"
                     data-packaging="{{ (i.Purchase_Unit ~ ' ' ~ i.Pack_Size)|lower }}">
                     <td class="text-info font-monospace fw-bold">{{ i.Ingredient_ID }}</td>
-                    <td class="text-white fw-bold row-col-name">{{ i.Ingredient_Name }}</td>
+                    <td class="text-white fw-bold row-col-name">
+                        <div>
+                            <span>{{ i.Ingredient_Name }}</span>
+                            {% if i.Brand %}
+                            <span class="brand-pill">{{ i.Brand }}</span>
+                            {% endif %}
+                        </div>
+                        {% if i.pos_enabled %}
+                        <div class="d-flex flex-wrap gap-1 mt-1">
+                            <span class="badge bg-success text-white" style="font-size: 10.5px;">
+                                {{ i.pos_variant_name }}: PHP {{ "%.2f"|format(i.pos_selling_price) }} ({{ "%.1f"|format(i.pos_margin_pct) }}%)
+                            </span>
+                            {% if i.bulk_enabled %}
+                            <span class="badge bg-info text-dark" style="font-size: 10.5px;">
+                                {{ i.bulk_variant_name }}: PHP {{ "%.2f"|format(i.bulk_selling_price) }} (PHP {{ "%.2f"|format(i.bulk_unit_equiv_price) }}/ea | {{ "%.1f"|format(i.bulk_margin_pct) }}%)
+                            </span>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                    </td>
                     <td><span class="badge bg-dark border border-secondary text-light">{{ i.Category }}</span></td>
                     <td>
                         {% if i.Ingredient_Type == 'PREPPED' %}
@@ -197,7 +254,7 @@
                         <button class="btn btn-sm btn-info text-white fw-bold me-1" data-bs-toggle="modal" data-bs-target="#addStockModal{{ i.Ingredient_ID }}">Add Qty</button>
                         <button class="btn btn-sm btn-primary fw-bold me-1" data-bs-toggle="modal" data-bs-target="#editModal{{ i.Ingredient_ID }}">Edit</button>
                         
-                        <form method="post" style="display: inline;" onsubmit="return confirm('Permanently delete {{ i.Ingredient_Name }}?');">
+                        <form method="post" style="display: inline;" onsubmit="return confirm('Permanently delete {{ (i.Display_Name or i.Ingredient_Name)|escape }}?');">
                             <input type="hidden" name="action_type" value="delete_ingredient">
                             <input type="hidden" name="ingredient_id" value="{{ i.Ingredient_ID }}">
                             <button type="submit" class="btn btn-sm btn-danger fw-bold">Delete</button>
@@ -227,7 +284,7 @@
                     <h5 class="modal-title fw-bold">Register New Ingredient Master Record</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body" style="max-height: 76vh; overflow-y: auto;">
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label">Classification Type:</label>
@@ -237,14 +294,44 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Ingredient Name:</label>
-                            <input type="text" id="addIngredientNameInput" name="name" class="form-control bg-secondary text-white border-0" oninput="checkDuplicateNameAdd(this)" required autocomplete="off" placeholder="e.g., RAW ONIONS, SLICED ONIONS">
-                            <div id="addNameErrorMsg" class="mt-1" style="display: none; color: #ff4d4d; font-size: 12px; font-weight: bold;">Notice: This name is already registered.</div>
+                            <label class="form-label text-warning">Recipe Base Unit (Usage Unit):</label>
+                            <select name="unit" id="addBaseUnitSelect" class="form-select bg-dark text-white border-secondary" required onchange="calculateBaseCostAdd()">
+                                <option value="g" selected>Grams (g)</option>
+                                <option value="mL">Milliliters (mL)</option>
+                                <option value="pcs">Pieces (pcs)</option>
+                                <option value="portion">Portion</option>
+                                <option value="serving">Serving</option>
+                            </select>
                         </div>
                     </div>
 
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
+                            <label class="form-label">Ingredient Name:</label>
+                            <input type="text" id="addIngredientNameInput" name="name" class="form-control bg-secondary text-white border-0" oninput="checkDuplicateNameAdd()" required autocomplete="off" placeholder="e.g., Full Cream Milk, Caramel Syrup">
+                            <div id="addNameErrorMsg" class="mt-1" style="display: none; color: #ff4d4d; font-size: 12px; font-weight: bold;">Notice: This item &amp; brand combination is already registered.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label text-info">Brand (Optional):</label>
+                            <div class="input-group">
+                                <select name="brand" id="addIngBrandSelect" class="form-select bg-secondary text-white border-0 ingredient-brand-dropdown" onchange="checkDuplicateNameAdd()">
+                                    <option value="" selected>-- Unbranded / No Brand --</option>
+                                    {% for b in brands %}
+                                    <option value="{{ b }}">{{ b }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button class="btn btn-info text-dark fw-bold px-3" type="button" onclick="showInlineInput('addIngBrandDiv')" title="Add New Brand">+</button>
+                            </div>
+                            <div id="addIngBrandDiv" class="input-group mt-2 px-2 py-2 rounded shadow-sm" style="display: none; background-color: #1e1e1e; border: 1px solid #3d3d3d;">
+                                <input type="text" id="addIngBrandInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Laciate, Shott, Easy..." autocomplete="off">
+                                <button class="btn btn-success fw-bold px-3" type="button" onclick="confirmInlineItem('addIngBrandSelect', 'addIngBrandInput', 'addIngBrandDiv', 'ingredient-brand-dropdown')">Save</button>
+                                <button class="btn btn-secondary fw-bold px-2" type="button" onclick="hideInlineInput('addIngBrandDiv', 'addIngBrandInput')">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-12">
                             <label class="form-label">Category:</label>
                             <div class="input-group">
                                 <select name="category" id="addIngCategorySelect" class="form-select bg-secondary text-white border-0 ingredient-category-dropdown" required>
@@ -261,34 +348,24 @@
                                 <button class="btn btn-secondary fw-bold px-2" type="button" onclick="hideInlineInput('addIngCategoryDiv', 'addIngCategoryInput')">Cancel</button>
                             </div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label text-warning">Recipe Base Unit (Usage Unit):</label>
-                            <select name="unit" id="addBaseUnitSelect" class="form-select bg-dark text-white border-secondary" required onchange="calculateBaseCostAdd()">
-                                <option value="g" selected>Grams (g)</option>
-                                <option value="mL">Milliliters (mL)</option>
-                                <option value="pcs">Pieces (pcs)</option>
-                                <option value="portion">Portion</option>
-                                <option value="serving">Serving</option>
-                            </select>
-                        </div>
                     </div>
 
                     <!-- RAW INGREDIENT SUPPLIER PACKAGING CARD -->
                     <div id="addRawConversionCard" class="conversion-card">
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="text-info fw-bold" style="font-size: 13px;">Commercial Packaging & Recipe Unit Conversion Matrix</span>
-                            <span class="badge bg-secondary text-light">Wholesale Goods</span>
+                            <span class="text-info fw-bold" style="font-size: 13px;">Commercial Packaging &amp; Recipe Unit Conversion Matrix</span>
+                            <span class="badge bg-secondary text-light">Supplier Buying Unit</span>
                         </div>
                         
                         <div class="row g-2 mb-2">
                             <div class="col-md-6">
                                 <label>Purchase Packaging Unit:</label>
-                                <input type="text" name="purchase_unit" id="addPurchaseUnitInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Block, Can, Sack, Pack" value="Pack" oninput="calculateBaseCostAdd()">
+                                <input type="text" name="purchase_unit" id="addPurchaseUnitInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Case, Carton, Pack, Bottle" value="Pack" oninput="calculateBaseCostAdd()">
                             </div>
                             <div class="col-md-6">
-                                <label>Pack Size (Net Content):</label>
+                                <label>Pack Size (Net Content per Purchase Unit):</label>
                                 <div class="input-group">
-                                    <input type="number" step="any" min="0.0001" name="pack_size" id="addPackSizeInput" class="form-control bg-dark text-white border-secondary font-monospace" placeholder="e.g. 980" value="980" oninput="calculateBaseCostAdd()">
+                                    <input type="number" step="any" min="0.0001" name="pack_size" id="addPackSizeInput" class="form-control bg-dark text-white border-secondary font-monospace" placeholder="e.g. 12 or 1000" value="1000" oninput="calculateBaseCostAdd()">
                                     <span class="input-group-text bg-secondary border-secondary text-white small" id="addPackSizeLabel">g</span>
                                 </div>
                             </div>
@@ -296,31 +373,29 @@
 
                         <div class="row g-2 align-items-end">
                             <div class="col-md-6">
-                                <label>Commercial Pack Purchase Price (PHP):</label>
+                                <label>Commercial Pack / Case Purchase Price (PHP):</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-secondary border-secondary text-white fw-bold">PHP</span>
-                                    <input type="number" step="any" min="0.00" name="purchase_cost" id="addPurchaseCostInput" class="form-control bg-dark text-white border-secondary font-monospace" placeholder="e.g. 149.00" value="149.00" oninput="calculateBaseCostAdd()">
+                                    <input type="number" step="any" min="0.00" name="purchase_cost" id="addPurchaseCostInput" class="form-control bg-dark text-white border-secondary font-monospace" placeholder="e.g. 876.00" value="0.00" oninput="calculateBaseCostAdd()">
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <label class="text-success fw-bold">Auto-Calculated Cost per Base Unit (PHP):</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-success border-success text-white fw-bold">PHP</span>
-                                    <input type="number" step="any" name="cost" id="addBaseCostInput" class="form-control bg-dark text-white border-success fw-bold font-monospace" readonly value="0.1520">
+                                    <input type="number" step="any" name="cost" id="addBaseCostInput" class="form-control bg-dark text-white border-success fw-bold font-monospace" readonly value="0.0000">
                                 </div>
                             </div>
                         </div>
 
-                        <div class="high-contrast-muted small mt-2" id="addConversionFormulaText" style="font-size: 11.5px;">
-                            Formula: 1 Pack of 980 g @ PHP 149.00 = <b class="text-success">PHP 0.1520 per gram (g)</b>
-                        </div>
+                        <div class="high-contrast-muted small mt-2" id="addConversionFormulaText" style="font-size: 11.5px;"></div>
                     </div>
 
                     <!-- PREPPED ITEM INFORMATIONAL CARD -->
                     <div id="addPreppedInfoCard" class="prepped-info-card" style="display: none;">
                         <b class="text-info">Kitchen Line Prepped Component:</b>
                         <p class="small text-light mb-0 mt-1">
-                            This item is prepared in-house. It does not have supplier packaging or purchase pricing. Its unit cost is calculated automatically from its raw materials and yield volume in the <b>Recipes</b> tab (Kitchen Prep Recipes).
+                            This item is prepared in-house. Its unit cost is calculated automatically from its raw materials and yield volume in the <b>Recipes</b> tab (Kitchen Prep Recipes).
                         </p>
                     </div>
 
@@ -332,6 +407,93 @@
                         <div class="col-md-6">
                             <label>Minimum Reorder Par Level (in Base Units):</label>
                             <input type="number" step="any" name="min_stock" class="form-control bg-secondary text-white border-0 font-monospace" required value="0">
+                        </div>
+                    </div>
+
+                    <!-- DIRECT-SALE / DISTRIBUTION (SELL ON POS — SINGLE + OPTIONAL CASE TIER) -->
+                    <div class="pos-sale-card">
+                        <div class="form-check form-switch d-flex align-items-center justify-content-between ps-0">
+                            <div>
+                                <label class="form-check-label text-success fw-bold m-0" for="addSellOnPosToggle" style="font-size: 13px !important;">
+                                    Sell Directly on POS (Distribution / Retail Resale)
+                                </label>
+                                <div class="high-contrast-muted" style="font-size: 11px;">Optional: auto-creates linked POS item(s) that deduct straight from this warehouse stock.</div>
+                            </div>
+                            <input class="form-check-input ms-3" style="width: 44px; height: 22px; cursor: pointer;" type="checkbox" name="sell_on_pos" value="yes" id="addSellOnPosToggle" onchange="togglePosSaleFields('add')">
+                        </div>
+
+                        <div id="addPosSaleFields" class="mt-3 pt-2 border-top border-secondary" style="display: none;">
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <label>Single / Piece Selling Price (PHP):</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-success border-success text-white fw-bold">PHP</span>
+                                        <input type="number" step="0.01" min="0" name="pos_selling_price" id="addPosPriceInput" class="form-control bg-dark text-white border-success font-monospace fw-bold" placeholder="e.g. 85.00" value="0.00" oninput="updatePosMarginPreview('add')">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label>POS Category (Shared for Single &amp; Case):</label>
+                                    <select name="pos_category" class="form-select bg-dark text-white border-secondary">
+                                        {% for pc in pos_categories %}
+                                        <option value="{{ pc }}" {% if pc == 'Distribution / Supplies' %}selected{% endif %}>{{ pc }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <label>Single Variant / Pack Label:</label>
+                                    <input type="text" name="pos_variant_name" id="addPosVariantInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Piece, 1L Pack" value="Pack">
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Stock Deducted per Single Sale (Base Units):</label>
+                                    <input type="number" step="any" min="0.0001" name="pos_deduct_qty" id="addPosDeductInput" class="form-control bg-dark text-white border-secondary font-monospace" value="1000" oninput="onSingleDeductChanged('add')">
+                                </div>
+                            </div>
+                            <div id="addPosMarginPreview" class="small mt-2 fw-bold text-info"></div>
+
+                            <!-- TIER 2: OPTIONAL CASE / BULK WHOLESALE RATE -->
+                            <div class="bulk-tier-box" id="addBulkTierBox" data-last-edited="per_unit">
+                                <div class="form-check form-switch d-flex align-items-center justify-content-between ps-0">
+                                    <div>
+                                        <label class="form-check-label text-info fw-bold m-0" for="addEnableBulkPosToggle" style="font-size: 12.5px !important;">
+                                            Enable Case / Bulk Wholesale Price Tier
+                                        </label>
+                                        <div class="high-contrast-muted" style="font-size: 11px;">Sell full cases at a lower wholesale rate (e.g. PHP 82/pc = PHP 984/case) from the same stock.</div>
+                                    </div>
+                                    <input class="form-check-input ms-3" style="width: 40px; height: 20px; cursor: pointer;" type="checkbox" name="enable_bulk_pos" value="yes" id="addEnableBulkPosToggle" onchange="toggleBulkSaleFields('add')">
+                                </div>
+
+                                <div id="addBulkSaleFields" class="mt-2 pt-2 border-top border-secondary" style="display: none;">
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-md-6">
+                                            <label class="text-info">Wholesale Rate per Piece / Unit (PHP):</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-info border-info text-dark fw-bold">PHP</span>
+                                                <input type="number" step="0.01" min="0" id="addBulkPerUnitInput" class="form-control bg-dark text-white border-info font-monospace fw-bold" placeholder="e.g. 82.00" value="0.00" oninput="syncBulkFromPerUnit('add')">
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="text-info">Total Case / Bulk Selling Price (PHP):</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-info border-info text-dark fw-bold">PHP</span>
+                                                <input type="number" step="0.01" min="0" name="bulk_selling_price" id="addBulkPriceInput" class="form-control bg-dark text-white border-info font-monospace fw-bold" placeholder="e.g. 984.00" value="0.00" oninput="syncBulkFromTotal('add')">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="row g-2">
+                                        <div class="col-md-6">
+                                            <label>Case / Bulk Variant Label:</label>
+                                            <input type="text" name="bulk_variant_name" id="addBulkVariantInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Case (12 pcs)" value="Case">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label>Stock Deducted per Case (Base Units):</label>
+                                            <input type="number" step="any" min="0.0001" name="bulk_deduct_qty" id="addBulkDeductInput" class="form-control bg-dark text-white border-secondary font-monospace" value="12" oninput="onBulkDeductChanged('add')">
+                                        </div>
+                                    </div>
+                                    <div id="addBulkMarginPreview" class="small mt-2 fw-bold text-info"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -353,7 +515,7 @@
                 <input type="hidden" name="ingredient_id" value="{{ i.Ingredient_ID }}">
                 <input type="hidden" name="ingredient_type" value="{{ i.Ingredient_Type }}">
                 <div class="modal-header border-secondary">
-                    <h6 class="modal-title fw-bold">Quick Add Stock: {{ i.Ingredient_Name }}</h6>
+                    <h6 class="modal-title fw-bold">Quick Add Stock: {{ i.Display_Name or i.Ingredient_Name }}</h6>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -368,17 +530,17 @@
     </div>
 </div>
 
-<div class="modal fade" id="editModal{{ i.Ingredient_ID }}" tabindex="-1">
+<div class="modal fade edit-ingredient-modal" id="editModal{{ i.Ingredient_ID }}" data-ing-id="{{ i.Ingredient_ID }}" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content bg-dark text-white border-secondary">
             <form method="post" data-async="true" data-modal-id="editModal{{ i.Ingredient_ID }}" data-ing-id="{{ i.Ingredient_ID }}">
                 <input type="hidden" name="action_type" value="edit_ingredient">
                 <input type="hidden" name="ingredient_id" value="{{ i.Ingredient_ID }}">
                 <div class="modal-header border-secondary">
-                    <h5 class="modal-title fw-bold">Edit Ingredient: {{ i.Ingredient_Name }}</h5>
+                    <h5 class="modal-title fw-bold">Edit Ingredient: {{ i.Display_Name or i.Ingredient_Name }}</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body" style="max-height: 76vh; overflow-y: auto;">
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label">Classification Type:</label>
@@ -388,14 +550,47 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Ingredient Name:</label>
-                            <input type="text" id="editIngredientNameInput{{ i.Ingredient_ID }}" name="name" class="form-control bg-secondary text-white border-0" value="{{ i.Ingredient_Name }}" oninput="checkDuplicateNameEdit(this, '{{ i.Ingredient_ID }}')" required>
-                            <div id="editNameErrorMsg{{ i.Ingredient_ID }}" class="mt-1" style="display: none; color: #ff4d4d; font-size: 12px; font-weight: bold;">Notice: Name already exists.</div>
+                            <label class="form-label text-warning">Recipe Base Unit (Usage Unit):</label>
+                            <select name="unit" id="editBaseUnitSelect{{ i.Ingredient_ID }}" class="form-select bg-dark text-white border-secondary" required onchange="calculateBaseCostEdit('{{ i.Ingredient_ID }}')">
+                                <option value="g" {% if i.Unit == 'g' %}selected{% endif %}>Grams (g)</option>
+                                <option value="mL" {% if i.Unit == 'mL' %}selected{% endif %}>Milliliters (mL)</option>
+                                <option value="pcs" {% if i.Unit == 'pcs' %}selected{% endif %}>Pieces (pcs)</option>
+                                <option value="portion" {% if i.Unit == 'portion' %}selected{% endif %}>Portion</option>
+                                <option value="serving" {% if i.Unit == 'serving' %}selected{% endif %}>Serving</option>
+                            </select>
                         </div>
                     </div>
 
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
+                            <label class="form-label">Ingredient Name:</label>
+                            <input type="text" id="editIngredientNameInput{{ i.Ingredient_ID }}" name="name" class="form-control bg-secondary text-white border-0" value="{{ i.Ingredient_Name }}" oninput="checkDuplicateNameEdit('{{ i.Ingredient_ID }}')" required>
+                            <div id="editNameErrorMsg{{ i.Ingredient_ID }}" class="mt-1" style="display: none; color: #ff4d4d; font-size: 12px; font-weight: bold;">Notice: This item &amp; brand combination already exists.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label text-info">Brand (Optional):</label>
+                            <div class="input-group">
+                                <select name="brand" id="editIngBrandSelect{{ i.Ingredient_ID }}" class="form-select bg-secondary text-white border-0 ingredient-brand-dropdown" onchange="checkDuplicateNameEdit('{{ i.Ingredient_ID }}')">
+                                    <option value="" {% if not i.Brand %}selected{% endif %}>-- Unbranded / No Brand --</option>
+                                    {% for b in brands %}
+                                    <option value="{{ b }}" {% if i.Brand == b %}selected{% endif %}>{{ b }}</option>
+                                    {% endfor %}
+                                    {% if i.Brand and i.Brand not in brands %}
+                                    <option value="{{ i.Brand }}" selected>{{ i.Brand }}</option>
+                                    {% endif %}
+                                </select>
+                                <button class="btn btn-info text-dark fw-bold px-3" type="button" onclick="showInlineInput('editIngBrandDiv{{ i.Ingredient_ID }}')" title="Add New Brand">+</button>
+                            </div>
+                            <div id="editIngBrandDiv{{ i.Ingredient_ID }}" class="input-group mt-2 px-2 py-2 rounded shadow-sm" style="display: none; background-color: #1e1e1e; border: 1px solid #3d3d3d;">
+                                <input type="text" id="editIngBrandInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Laciate, Shott, Easy..." autocomplete="off">
+                                <button class="btn btn-success fw-bold px-3" type="button" onclick="confirmInlineItem('editIngBrandSelect{{ i.Ingredient_ID }}', 'editIngBrandInput{{ i.Ingredient_ID }}', 'editIngBrandDiv{{ i.Ingredient_ID }}', 'ingredient-brand-dropdown')">Save</button>
+                                <button class="btn btn-secondary fw-bold px-2" type="button" onclick="hideInlineInput('editIngBrandDiv{{ i.Ingredient_ID }}', 'editIngBrandInput{{ i.Ingredient_ID }}')">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-12">
                             <label class="form-label">Category:</label>
                             <div class="input-group">
                                 <select name="category" id="editIngCategorySelect{{ i.Ingredient_ID }}" class="form-select bg-secondary text-white border-0 ingredient-category-dropdown" required>
@@ -414,23 +609,13 @@
                                 <button class="btn btn-secondary fw-bold px-2" type="button" onclick="hideInlineInput('editIngCategoryDiv{{ i.Ingredient_ID }}', 'editIngCategoryInput{{ i.Ingredient_ID }}')">Cancel</button>
                             </div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label text-warning">Recipe Base Unit (Usage Unit):</label>
-                            <select name="unit" id="editBaseUnitSelect{{ i.Ingredient_ID }}" class="form-select bg-dark text-white border-secondary" required onchange="calculateBaseCostEdit('{{ i.Ingredient_ID }}')">
-                                <option value="g" {% if i.Unit == 'g' %}selected{% endif %}>Grams (g)</option>
-                                <option value="mL" {% if i.Unit == 'mL' %}selected{% endif %}>Milliliters (mL)</option>
-                                <option value="pcs" {% if i.Unit == 'pcs' %}selected{% endif %}>Pieces (pcs)</option>
-                                <option value="portion" {% if i.Unit == 'portion' %}selected{% endif %}>Portion</option>
-                                <option value="serving" {% if i.Unit == 'serving' %}selected{% endif %}>Serving</option>
-                            </select>
-                        </div>
                     </div>
 
                     <!-- RAW INGREDIENT CONVERSION CARD -->
                     <div id="editRawConversionCard{{ i.Ingredient_ID }}" class="conversion-card" {% if i.Ingredient_Type == 'PREPPED' %}style="display: none;"{% endif %}>
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="text-info fw-bold" style="font-size: 13px;">Commercial Packaging & Recipe Unit Conversion Matrix</span>
-                            <span class="badge bg-secondary text-light">Wholesale Goods</span>
+                            <span class="text-info fw-bold" style="font-size: 13px;">Commercial Packaging &amp; Recipe Unit Conversion Matrix</span>
+                            <span class="badge bg-secondary text-light">Supplier Buying Unit</span>
                         </div>
                         
                         <div class="row g-2 mb-2">
@@ -439,7 +624,7 @@
                                 <input type="text" name="purchase_unit" id="editPurchaseUnitInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary" value="{{ i.Purchase_Unit or 'pack' }}" oninput="calculateBaseCostEdit('{{ i.Ingredient_ID }}')">
                             </div>
                             <div class="col-md-6">
-                                <label>Pack Size (Net Content):</label>
+                                <label>Pack Size (Net Content per Purchase Unit):</label>
                                 <div class="input-group">
                                     <input type="number" step="any" min="0.0001" name="pack_size" id="editPackSizeInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary font-monospace" value="{{ i.Pack_Size or 1.0 }}" oninput="calculateBaseCostEdit('{{ i.Ingredient_ID }}')">
                                     <span class="input-group-text bg-secondary border-secondary text-white small" id="editPackSizeLabel{{ i.Ingredient_ID }}">{{ i.Unit }}</span>
@@ -449,7 +634,7 @@
 
                         <div class="row g-2 align-items-end">
                             <div class="col-md-6">
-                                <label>Commercial Pack Purchase Price (PHP):</label>
+                                <label>Commercial Pack / Case Purchase Price (PHP):</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-secondary border-secondary text-white fw-bold">PHP</span>
                                     <input type="number" step="any" min="0.00" name="purchase_cost" id="editPurchaseCostInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary font-monospace" value="{{ i.Purchase_Cost or (i.Cost_Per_Unit * (i.Pack_Size or 1.0)) }}" oninput="calculateBaseCostEdit('{{ i.Ingredient_ID }}')">
@@ -473,7 +658,7 @@
                     <div id="editPreppedInfoCard{{ i.Ingredient_ID }}" class="prepped-info-card" {% if i.Ingredient_Type != 'PREPPED' %}style="display: none;"{% endif %}>
                         <b class="text-info">Kitchen Line Prepped Component:</b>
                         <p class="small text-light mb-0 mt-1">
-                            This item is prepared in-house. It does not have supplier packaging or purchase pricing. Its current live formula cost is <b>PHP {{ "%.4f"|format(i.Cost_Per_Unit) }} / {{ i.Unit }}</b> (recalculated in the <b>Recipes</b> tab).
+                            This item is prepared in-house. Its current live formula cost is <b>PHP {{ "%.4f"|format(i.Cost_Per_Unit) }} / {{ i.Unit }}</b> (recalculated in the <b>Recipes</b> tab).
                         </p>
                     </div>
 
@@ -483,9 +668,96 @@
                             <input type="number" step="any" name="min_stock" class="form-control bg-secondary text-white border-0 font-monospace" value="{{ i.Min_Stock }}" required>
                         </div>
                     </div>
+
+                    <!-- DIRECT-SALE / DISTRIBUTION (SELL ON POS — SINGLE + OPTIONAL CASE TIER) -->
+                    <div class="pos-sale-card">
+                        <div class="form-check form-switch d-flex align-items-center justify-content-between ps-0">
+                            <div>
+                                <label class="form-check-label text-success fw-bold m-0" for="editSellOnPosToggle{{ i.Ingredient_ID }}" style="font-size: 13px !important;">
+                                    Sell Directly on POS (Distribution / Retail Resale)
+                                </label>
+                                <div class="high-contrast-muted" style="font-size: 11px;">Automatically syncs with POS &amp; deducts directly from warehouse stock on sale.</div>
+                            </div>
+                            <input class="form-check-input ms-3" style="width: 44px; height: 22px; cursor: pointer;" type="checkbox" name="sell_on_pos" value="yes" id="editSellOnPosToggle{{ i.Ingredient_ID }}" {% if i.pos_enabled %}checked{% endif %} onchange="togglePosSaleFields('{{ i.Ingredient_ID }}')">
+                        </div>
+
+                        <div id="editPosSaleFields{{ i.Ingredient_ID }}" class="mt-3 pt-2 border-top border-secondary" style="display: {% if i.pos_enabled %}block{% else %}none{% endif %};">
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <label>Single / Piece Selling Price (PHP):</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-success border-success text-white fw-bold">PHP</span>
+                                        <input type="number" step="0.01" min="0" name="pos_selling_price" id="editPosPriceInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-success font-monospace fw-bold" value="{{ '%.2f'|format(i.pos_selling_price or 0.0) }}" oninput="updatePosMarginPreview('{{ i.Ingredient_ID }}')">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label>POS Category (Shared for Single &amp; Case):</label>
+                                    <select name="pos_category" class="form-select bg-dark text-white border-secondary">
+                                        {% for pc in pos_categories %}
+                                        <option value="{{ pc }}" {% if i.pos_category == pc %}selected{% endif %}>{{ pc }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <label>Single Variant / Pack Label:</label>
+                                    <input type="text" name="pos_variant_name" id="editPosVariantInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary" value="{{ i.pos_variant_name }}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Stock Deducted per Single Sale (in {{ i.Unit }}):</label>
+                                    <input type="number" step="any" min="0.0001" name="pos_deduct_qty" id="editPosDeductInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary font-monospace" value="{{ i.pos_deduct_qty }}" oninput="onSingleDeductChanged('{{ i.Ingredient_ID }}')">
+                                </div>
+                            </div>
+                            <div id="editPosMarginPreview{{ i.Ingredient_ID }}" class="small mt-2 fw-bold text-info"></div>
+
+                            <!-- TIER 2: OPTIONAL CASE / BULK WHOLESALE RATE -->
+                            <div class="bulk-tier-box" id="editBulkTierBox{{ i.Ingredient_ID }}" data-last-edited="total">
+                                <div class="form-check form-switch d-flex align-items-center justify-content-between ps-0">
+                                    <div>
+                                        <label class="form-check-label text-info fw-bold m-0" for="editEnableBulkPosToggle{{ i.Ingredient_ID }}" style="font-size: 12.5px !important;">
+                                            Enable Case / Bulk Wholesale Price Tier
+                                        </label>
+                                        <div class="high-contrast-muted" style="font-size: 11px;">Sell full cases at a lower wholesale rate (e.g. PHP 82/pc = PHP 984/case) from the same stock.</div>
+                                    </div>
+                                    <input class="form-check-input ms-3" style="width: 40px; height: 20px; cursor: pointer;" type="checkbox" name="enable_bulk_pos" value="yes" id="editEnableBulkPosToggle{{ i.Ingredient_ID }}" {% if i.bulk_enabled %}checked{% endif %} onchange="toggleBulkSaleFields('{{ i.Ingredient_ID }}')">
+                                </div>
+
+                                <div id="editBulkSaleFields{{ i.Ingredient_ID }}" class="mt-2 pt-2 border-top border-secondary" style="display: {% if i.bulk_enabled %}block{% else %}none{% endif %};">
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-md-6">
+                                            <label class="text-info">Wholesale Rate per Piece / Unit (PHP):</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-info border-info text-dark fw-bold">PHP</span>
+                                                <input type="number" step="0.01" min="0" id="editBulkPerUnitInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-info font-monospace fw-bold" value="{{ '%.2f'|format(i.bulk_unit_equiv_price or 0.0) }}" oninput="syncBulkFromPerUnit('{{ i.Ingredient_ID }}')">
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="text-info">Total Case / Bulk Selling Price (PHP):</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-info border-info text-dark fw-bold">PHP</span>
+                                                <input type="number" step="0.01" min="0" name="bulk_selling_price" id="editBulkPriceInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-info font-monospace fw-bold" value="{{ '%.2f'|format(i.bulk_selling_price or 0.0) }}" oninput="syncBulkFromTotal('{{ i.Ingredient_ID }}')">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="row g-2">
+                                        <div class="col-md-6">
+                                            <label>Case / Bulk Variant Label:</label>
+                                            <input type="text" name="bulk_variant_name" id="editBulkVariantInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary" value="{{ i.bulk_variant_name }}">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label>Stock Deducted per Case (in {{ i.Unit }}):</label>
+                                            <input type="number" step="any" min="0.0001" name="bulk_deduct_qty" id="editBulkDeductInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary font-monospace" value="{{ i.bulk_deduct_qty }}" oninput="onBulkDeductChanged('{{ i.Ingredient_ID }}')">
+                                        </div>
+                                    </div>
+                                    <div id="editBulkMarginPreview{{ i.Ingredient_ID }}" class="small mt-2 fw-bold text-info"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <div class="modal-footer border-secondary">
-                    <button type="submit" id="editIngredientSubmitBtn{{ i.Ingredient_ID }}" class="btn btn-warning text-dark fw-bold w-100 py-2">Save Conversion Updates</button>
+                    <button type="submit" id="editIngredientSubmitBtn{{ i.Ingredient_ID }}" class="btn btn-warning text-dark fw-bold w-100 py-2">Save Updates &amp; Sync POS</button>
                 </div>
             </form>
         </div>
@@ -497,8 +769,8 @@
 // ==========================================
 // 1. LIVE CLIENT-SIDE FILTER & SEARCH ENGINE
 // ==========================================
-let currentSortCol = 1;      // Default sorted by Name
-let currentSortOrder = 'asc'; // 'asc' or 'desc'
+let currentSortCol = 1;
+let currentSortOrder = 'asc';
 
 document.addEventListener("DOMContentLoaded", () => {
     calculateBaseCostAdd();
@@ -507,17 +779,18 @@ document.addEventListener("DOMContentLoaded", () => {
     const searchInput = document.getElementById('liveSearchInput');
     const statusSelect = document.getElementById('liveStatusSelect');
     const categorySelect = document.getElementById('liveCategorySelect');
+    const brandSelect = document.getElementById('liveBrandSelect');
 
-    // Restore user filter state from session storage
     const savedSearch = sessionStorage.getItem('ingredient_search');
     const savedStatus = sessionStorage.getItem('ingredient_status');
     const savedCategory = sessionStorage.getItem('ingredient_category');
+    const savedBrand = sessionStorage.getItem('ingredient_brand');
 
     if (savedSearch !== null && savedSearch !== '') searchInput.value = savedSearch;
     if (savedStatus !== null && savedStatus !== '') statusSelect.value = savedStatus;
     if (savedCategory !== null && savedCategory !== '') categorySelect.value = savedCategory;
+    if (savedBrand !== null && savedBrand !== '' && brandSelect) brandSelect.value = savedBrand;
 
-    // Instant keystroke search with storage sync
     searchInput.addEventListener('input', () => {
         sessionStorage.setItem('ingredient_search', searchInput.value);
         applyInstantFilters();
@@ -530,13 +803,29 @@ document.addEventListener("DOMContentLoaded", () => {
         sessionStorage.setItem('ingredient_category', categorySelect.value);
         applyInstantFilters();
     });
+    if (brandSelect) {
+        brandSelect.addEventListener('change', () => {
+            sessionStorage.setItem('ingredient_brand', brandSelect.value);
+            applyInstantFilters();
+        });
+    }
 
-    // Attach click listeners to all sortable table headers
     document.querySelectorAll('th.sortable-col').forEach(th => {
         th.addEventListener('click', () => {
             const colIndex = parseInt(th.getAttribute('data-col'));
             const colType = th.getAttribute('data-type');
             handleHeaderSort(colIndex, colType, th);
+        });
+    });
+
+    // Hydrate live margin previews whenever any Edit modal opens
+    document.querySelectorAll('.edit-ingredient-modal').forEach(modalEl => {
+        modalEl.addEventListener('shown.bs.modal', () => {
+            const ingId = modalEl.getAttribute('data-ing-id');
+            if (ingId) {
+                updatePosMarginPreview(ingId);
+                updateBulkMarginPreview(ingId);
+            }
         });
     });
 
@@ -548,6 +837,7 @@ function applyInstantFilters() {
     const searchVal = document.getElementById('liveSearchInput').value.toLowerCase().trim();
     const statusVal = document.getElementById('liveStatusSelect').value;
     const catVal = document.getElementById('liveCategorySelect').value.toLowerCase();
+    const brandVal = (document.getElementById('liveBrandSelect')?.value || 'All').toLowerCase();
 
     const rows = document.querySelectorAll('.ingredient-data-row');
     let visibleCount = 0;
@@ -555,6 +845,7 @@ function applyInstantFilters() {
     rows.forEach(row => {
         const idText = row.getAttribute('data-id') || '';
         const nameText = row.getAttribute('data-name') || '';
+        const brandText = row.getAttribute('data-brand') || '';
         const packText = row.getAttribute('data-packaging') || '';
         const catText = row.getAttribute('data-category') || '';
         const statusText = row.getAttribute('data-status') || '';
@@ -562,12 +853,16 @@ function applyInstantFilters() {
         const matchesSearch = (searchVal === "") || 
                               idText.includes(searchVal) || 
                               nameText.includes(searchVal) || 
+                              brandText.includes(searchVal) || 
                               packText.includes(searchVal);
 
         const matchesStatus = (statusVal === "All") || (statusText === statusVal);
         const matchesCat = (catVal === "all") || (catText === catVal);
+        const matchesBrand = (brandVal === "all") ||
+                             (brandVal === "__unbranded__" && brandText === "") ||
+                             (brandVal !== "__unbranded__" && brandText === brandVal);
 
-        if (matchesSearch && matchesStatus && matchesCat) {
+        if (matchesSearch && matchesStatus && matchesCat && matchesBrand) {
             row.style.display = "";
             visibleCount++;
         } else {
@@ -588,14 +883,137 @@ function resetLiveFilters() {
     sessionStorage.removeItem('ingredient_search');
     sessionStorage.removeItem('ingredient_status');
     sessionStorage.removeItem('ingredient_category');
+    sessionStorage.removeItem('ingredient_brand');
     document.getElementById('liveSearchInput').value = '';
     document.getElementById('liveStatusSelect').value = 'All';
     document.getElementById('liveCategorySelect').value = 'All';
+    const brandSelect = document.getElementById('liveBrandSelect');
+    if (brandSelect) brandSelect.value = 'All';
     applyInstantFilters();
 }
 
 // ==========================================
-// 2. ASYNC ZERO-RELOAD MODAL FORM SUBMITTER
+// 2. DIRECT-SALE POS (SINGLE + CASE TIER) ENGINE
+// ==========================================
+function getUnitsPerCase(key) {
+    const isAdd = (key === 'add');
+    const singleDeduct = parseFloat(document.getElementById(isAdd ? 'addPosDeductInput' : 'editPosDeductInput' + key)?.value || '1') || 1;
+    const bulkDeduct = parseFloat(document.getElementById(isAdd ? 'addBulkDeductInput' : 'editBulkDeductInput' + key)?.value || '1') || 1;
+    return singleDeduct > 0 ? (bulkDeduct / singleDeduct) : bulkDeduct;
+}
+
+function togglePosSaleFields(key) {
+    const isAdd = (key === 'add');
+    const chk = document.getElementById(isAdd ? 'addSellOnPosToggle' : 'editSellOnPosToggle' + key);
+    const box = document.getElementById(isAdd ? 'addPosSaleFields' : 'editPosSaleFields' + key);
+    if (!chk || !box) return;
+    box.style.display = chk.checked ? 'block' : 'none';
+    if (chk.checked) {
+        updatePosMarginPreview(key);
+        updateBulkMarginPreview(key);
+    }
+}
+
+function toggleBulkSaleFields(key) {
+    const isAdd = (key === 'add');
+    const chk = document.getElementById(isAdd ? 'addEnableBulkPosToggle' : 'editEnableBulkPosToggle' + key);
+    const box = document.getElementById(isAdd ? 'addBulkSaleFields' : 'editBulkSaleFields' + key);
+    if (!chk || !box) return;
+    box.style.display = chk.checked ? 'block' : 'none';
+    if (chk.checked) {
+        updateBulkMarginPreview(key);
+    }
+}
+
+function syncBulkFromPerUnit(key) {
+    const isAdd = (key === 'add');
+    const tierBox = document.getElementById(isAdd ? 'addBulkTierBox' : 'editBulkTierBox' + key);
+    if (tierBox) tierBox.setAttribute('data-last-edited', 'per_unit');
+
+    const perUnitEl = document.getElementById(isAdd ? 'addBulkPerUnitInput' : 'editBulkPerUnitInput' + key);
+    const totalEl = document.getElementById(isAdd ? 'addBulkPriceInput' : 'editBulkPriceInput' + key);
+    if (!perUnitEl || !totalEl) return;
+
+    const perUnit = parseFloat(perUnitEl.value || '0') || 0;
+    const unitsPerCase = getUnitsPerCase(key);
+    totalEl.value = (perUnit * unitsPerCase).toFixed(2);
+    updateBulkMarginPreview(key);
+}
+
+function syncBulkFromTotal(key) {
+    const isAdd = (key === 'add');
+    const tierBox = document.getElementById(isAdd ? 'addBulkTierBox' : 'editBulkTierBox' + key);
+    if (tierBox) tierBox.setAttribute('data-last-edited', 'total');
+
+    const perUnitEl = document.getElementById(isAdd ? 'addBulkPerUnitInput' : 'editBulkPerUnitInput' + key);
+    const totalEl = document.getElementById(isAdd ? 'addBulkPriceInput' : 'editBulkPriceInput' + key);
+    if (!perUnitEl || !totalEl) return;
+
+    const totalVal = parseFloat(totalEl.value || '0') || 0;
+    const unitsPerCase = getUnitsPerCase(key);
+    perUnitEl.value = unitsPerCase > 0 ? (totalVal / unitsPerCase).toFixed(2) : totalVal.toFixed(2);
+    updateBulkMarginPreview(key);
+}
+
+function onSingleDeductChanged(key) {
+    updatePosMarginPreview(key);
+    onBulkDeductChanged(key);
+}
+
+function onBulkDeductChanged(key) {
+    const isAdd = (key === 'add');
+    const tierBox = document.getElementById(isAdd ? 'addBulkTierBox' : 'editBulkTierBox' + key);
+    const lastEdited = tierBox ? tierBox.getAttribute('data-last-edited') : 'total';
+    if (lastEdited === 'per_unit') {
+        syncBulkFromPerUnit(key);
+    } else {
+        syncBulkFromTotal(key);
+    }
+}
+
+function updatePosMarginPreview(key) {
+    const isAdd = (key === 'add');
+    const baseCostEl = document.getElementById(isAdd ? 'addBaseCostInput' : 'editBaseCostInput' + key);
+    const priceEl = document.getElementById(isAdd ? 'addPosPriceInput' : 'editPosPriceInput' + key);
+    const deductEl = document.getElementById(isAdd ? 'addPosDeductInput' : 'editPosDeductInput' + key);
+    const previewEl = document.getElementById(isAdd ? 'addPosMarginPreview' : 'editPosMarginPreview' + key);
+    if (!previewEl) return;
+
+    const unitCost = parseFloat(baseCostEl?.value || '0') || 0;
+    const sellPrice = parseFloat(priceEl?.value || '0') || 0;
+    const deductQty = parseFloat(deductEl?.value || '1') || 1;
+    const estCogs = unitCost * deductQty;
+    const profit = sellPrice - estCogs;
+    const marginPct = sellPrice > 0 ? (profit / sellPrice) * 100 : 0;
+
+    const colorClass = profit >= 0 ? 'text-success' : 'text-danger';
+    previewEl.innerHTML = `Single Est. Cost: PHP ${estCogs.toFixed(2)} | Gross Profit: <span class="${colorClass}">PHP ${profit.toFixed(2)} (${marginPct.toFixed(1)}%)</span>`;
+}
+
+function updateBulkMarginPreview(key) {
+    const isAdd = (key === 'add');
+    const baseCostEl = document.getElementById(isAdd ? 'addBaseCostInput' : 'editBaseCostInput' + key);
+    const totalEl = document.getElementById(isAdd ? 'addBulkPriceInput' : 'editBulkPriceInput' + key);
+    const deductEl = document.getElementById(isAdd ? 'addBulkDeductInput' : 'editBulkDeductInput' + key);
+    const previewEl = document.getElementById(isAdd ? 'addBulkMarginPreview' : 'editBulkMarginPreview' + key);
+    if (!previewEl) return;
+
+    const unitCost = parseFloat(baseCostEl?.value || '0') || 0;
+    const casePrice = parseFloat(totalEl?.value || '0') || 0;
+    const bulkDeduct = parseFloat(deductEl?.value || '1') || 1;
+    const unitsPerCase = getUnitsPerCase(key);
+    const perUnitRate = unitsPerCase > 0 ? (casePrice / unitsPerCase) : casePrice;
+
+    const caseCogs = unitCost * bulkDeduct;
+    const caseProfit = casePrice - caseCogs;
+    const caseMarginPct = casePrice > 0 ? (caseProfit / casePrice) * 100 : 0;
+
+    const colorClass = caseProfit >= 0 ? 'text-success' : 'text-danger';
+    previewEl.innerHTML = `Case Est. Cost: PHP ${caseCogs.toFixed(2)} | Case Profit: <span class="${colorClass}">PHP ${caseProfit.toFixed(2)} (${caseMarginPct.toFixed(1)}%)</span> &mdash; PHP ${perUnitRate.toFixed(2)}/unit`;
+}
+
+// ==========================================
+// 3. ASYNC ZERO-RELOAD MODAL FORM SUBMITTER
 // ==========================================
 function attachAsyncFormHandlers() {
     const forms = document.querySelectorAll('form[data-async="true"]');
@@ -628,7 +1046,12 @@ function attachAsyncFormHandlers() {
                     const parser = new DOMParser();
                     const doc = parser.parseFromString(htmlText, 'text/html');
 
-                    // 1. Hot-swap the updated table row in DOM without full reload
+                    const serverAlert = doc.querySelector('.alert-danger');
+                    if (serverAlert) {
+                        window.location.href = response.url;
+                        return;
+                    }
+
                     const newRow = doc.getElementById('row-' + ingId);
                     const currentRow = document.getElementById('row-' + ingId);
 
@@ -637,18 +1060,21 @@ function attachAsyncFormHandlers() {
                         for (let attr of newRow.attributes) {
                             currentRow.setAttribute(attr.name, attr.value);
                         }
-                        
-                        // Subtle visual pulse indicating successful update
                         currentRow.style.transition = 'background-color 0.4s ease';
                         currentRow.style.backgroundColor = '#164e63';
                         setTimeout(() => {
                             currentRow.style.backgroundColor = '';
                         }, 1200);
+
+                        const updatedItem = globalMasterIngredientKeys.find(item => item.id === ingId);
+                        if (updatedItem) {
+                            updatedItem.name = normalizeKeyText(newRow.getAttribute('data-name') || '');
+                            updatedItem.brand = normalizeKeyText(newRow.getAttribute('data-brand') || '');
+                        }
                     } else if (!newRow && currentRow) {
                         currentRow.remove();
                     }
 
-                    // 2. Hot-swap modal contents so repeated edits carry newest database values
                     const newModal = doc.getElementById(modalId);
                     const currentModal = document.getElementById(modalId);
                     if (newModal && currentModal) {
@@ -657,18 +1083,29 @@ function attachAsyncFormHandlers() {
                         if (modalBodyNew && modalBodyCurrent) {
                             modalBodyCurrent.innerHTML = modalBodyNew.innerHTML;
                         }
+                        const modalTitleNew = newModal.querySelector('.modal-title');
+                        const modalTitleCurrent = currentModal.querySelector('.modal-title');
+                        if (modalTitleNew && modalTitleCurrent) {
+                            modalTitleCurrent.innerHTML = modalTitleNew.innerHTML;
+                        }
                     }
 
-                    // 3. Smoothly dismiss modal window
+                    const newBrandSelect = doc.getElementById('liveBrandSelect');
+                    const currentBrandSelect = document.getElementById('liveBrandSelect');
+                    if (newBrandSelect && currentBrandSelect) {
+                        const prevVal = currentBrandSelect.value;
+                        currentBrandSelect.innerHTML = newBrandSelect.innerHTML;
+                        currentBrandSelect.value = prevVal;
+                    }
+
                     const modalEl = document.getElementById(modalId);
                     if (modalEl) {
                         const modalInstance = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
                         modalInstance.hide();
                     }
 
-                    // 4. Preserve search and filtering state on updated table
                     applyInstantFilters();
-                    showToastNotification("Ingredient updated successfully!");
+                    showToastNotification("Ingredient & POS sync updated successfully!");
                 } else {
                     form.submit();
                 }
@@ -707,7 +1144,7 @@ function showToastNotification(message) {
 }
 
 // ==========================================
-// 3. COLUMN HEADER CLICK SORTING ENGINE
+// 4. COLUMN HEADER CLICK SORTING ENGINE
 // ==========================================
 function handleHeaderSort(colIndex, colType, clickedHeader) {
     if (currentSortCol === colIndex) {
@@ -759,7 +1196,7 @@ function handleHeaderSort(colIndex, colType, clickedHeader) {
 }
 
 // ==========================================
-// 4. PACKAGING FORMULA CALCULATORS
+// 5. PACKAGING FORMULA CALCULATORS
 // ==========================================
 function toggleAddIngredientTypeUI() {
     const isPrepped = document.getElementById('addIngredientTypeSelect').value === 'PREPPED';
@@ -786,6 +1223,26 @@ function calculateBaseCostAdd() {
     
     document.getElementById('addConversionFormulaText').innerHTML = 
         `Formula: 1 ${purchaseUnit} of ${packSize} ${baseUnit} @ PHP ${purchaseCost.toFixed(2)} = <b class="text-success">PHP ${costPerBase.toFixed(4)} per ${baseUnit}</b>`;
+
+    const isCountUnit = ['pcs', 'portion', 'serving'].includes(baseUnit.toLowerCase());
+    const posEnabled = document.getElementById('addSellOnPosToggle')?.checked || false;
+    const bulkEnabled = document.getElementById('addEnableBulkPosToggle')?.checked || false;
+
+    if (!posEnabled) {
+        const deductInp = document.getElementById('addPosDeductInput');
+        const varInp = document.getElementById('addPosVariantInput');
+        if (deductInp) deductInp.value = isCountUnit ? 1 : packSize;
+        if (varInp) varInp.value = isCountUnit ? 'Piece' : purchaseUnit;
+    }
+    if (!bulkEnabled) {
+        const bulkDeductInp = document.getElementById('addBulkDeductInput');
+        const bulkVarInp = document.getElementById('addBulkVariantInput');
+        const defaultBulkQty = (packSize > 1) ? packSize : 12;
+        if (bulkDeductInp) bulkDeductInp.value = defaultBulkQty;
+        if (bulkVarInp) bulkVarInp.value = `${purchaseUnit} (${defaultBulkQty} ${baseUnit})`;
+    }
+    updatePosMarginPreview('add');
+    updateBulkMarginPreview('add');
 }
 
 function calculateBaseCostEdit(ingId) {
@@ -801,47 +1258,66 @@ function calculateBaseCostEdit(ingId) {
     
     document.getElementById('editConversionFormulaText' + ingId).innerHTML = 
         `Formula: 1 ${purchaseUnit} of ${packSize} ${baseUnit} @ PHP ${purchaseCost.toFixed(2)} = <b class="text-success">PHP ${costPerBase.toFixed(4)} per ${baseUnit}</b>`;
+
+    updatePosMarginPreview(ingId);
+    updateBulkMarginPreview(ingId);
 }
 
-const globalMasterIngredientNames = [
+// ==========================================
+// 6. COMPOSITE (NAME + BRAND) DUPLICATE GUARD
+// ==========================================
+function normalizeKeyText(val) {
+    return String(val || '')
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u201c\u201d]/g, '"')
+        .trim()
+        .toLowerCase();
+}
+
+const globalMasterIngredientKeys = [
     {% for i in ingredients %}
-        "{{ i.Ingredient_Name|lower|escape }}"{% if not loop.last %},{% endif %}
+    {
+        id: {{ i.Ingredient_ID|tojson }},
+        name: {{ (i.Ingredient_Name or '')|lower|tojson }},
+        brand: {{ (i.Brand or '')|lower|tojson }}
+    }{% if not loop.last %},{% endif %}
     {% endfor %}
 ];
 
-function checkDuplicateNameAdd(inputElement) {
-    const typedName = inputElement.value.trim().toLowerCase();
+function checkDuplicateNameAdd() {
+    const nameEl = document.getElementById('addIngredientNameInput');
+    const brandEl = document.getElementById('addIngBrandSelect');
     const alertLabel = document.getElementById('addNameErrorMsg');
     const submitBtn = document.getElementById('addIngredientSubmitBtn');
+    if (!nameEl || !alertLabel || !submitBtn) return;
+
+    const typedName = normalizeKeyText(nameEl.value);
+    const selectedBrand = normalizeKeyText(brandEl ? brandEl.value : '');
+
+    const isCollision = typedName !== '' && globalMasterIngredientKeys.some(
+        item => item.name === typedName && item.brand === selectedBrand
+    );
     
-    if (globalMasterIngredientNames.includes(typedName)) {
-        alertLabel.style.display = 'block';
-        submitBtn.disabled = true;
-    } else {
-        alertLabel.style.display = 'none';
-        submitBtn.disabled = false;
-    }
+    alertLabel.style.display = isCollision ? 'block' : 'none';
+    submitBtn.disabled = isCollision;
 }
 
-function checkDuplicateNameEdit(inputElement, currentEditingId) {
-    const typedName = inputElement.value.trim().toLowerCase();
+function checkDuplicateNameEdit(currentEditingId) {
+    const nameEl = document.getElementById('editIngredientNameInput' + currentEditingId);
+    const brandEl = document.getElementById('editIngBrandSelect' + currentEditingId);
     const alertLabel = document.getElementById('editNameErrorMsg' + currentEditingId);
     const submitBtn = document.getElementById('editIngredientSubmitBtn' + currentEditingId);
+    if (!nameEl || !alertLabel || !submitBtn) return;
+
+    const typedName = normalizeKeyText(nameEl.value);
+    const selectedBrand = normalizeKeyText(brandEl ? brandEl.value : '');
+
+    const isCollision = typedName !== '' && globalMasterIngredientKeys.some(
+        item => item.id !== currentEditingId && item.name === typedName && item.brand === selectedBrand
+    );
     
-    let isCollisionFound = false;
-    {% for i in ingredients %}
-        if ("{{ i.Ingredient_ID }}" !== currentEditingId && "{{ i.Ingredient_Name|lower|escape }}" === typedName) {
-            isCollisionFound = true;
-        }
-    {% endfor %}
-    
-    if (isCollisionFound) {
-        alertLabel.style.display = 'block';
-        submitBtn.disabled = true;
-    } else {
-        alertLabel.style.display = 'none';
-        submitBtn.disabled = false;
-    }
+    alertLabel.style.display = isCollision ? 'block' : 'none';
+    submitBtn.disabled = isCollision;
 }
 
 function showInlineInput(divId) {
@@ -881,7 +1357,11 @@ function confirmInlineItem(selectId, inputId, divId, classGroup) {
         });
     }
     
-    document.getElementById(selectId).value = newValue;
+    const targetSelect = document.getElementById(selectId);
+    if (targetSelect) {
+        targetSelect.value = newValue;
+        targetSelect.dispatchEvent(new Event('change'));
+    }
     hideInlineInput(divId, inputId);
 }
 </script>

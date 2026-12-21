@@ -1,4 +1,4 @@
-# modules/database.py - FULL, COMPLETE RESTORED SQLITE ENGINE WITH CATEGORIES, MODIFIERS, AUDIT LOGGING, HYBRID DELETION, NaN-SAFE MATH & MULTI-PASS PREP COSTING
+# modules/database.py - FULL, COMPLETE RESTORED SQLITE ENGINE WITH CATEGORIES, MODIFIERS, AUDIT LOGGING, HYBRID DELETION, NaN-SAFE MATH, BRAND SUPPORT & MULTI-PASS PREP COSTING
 import pandas as pd
 import sqlite3
 import math
@@ -19,6 +19,36 @@ def _safe_float(val, default=0.0):
         return num
     except (ValueError, TypeError):
         return default
+
+
+def _clean_brand(val):
+    """Normalizes optional Brand text, stripping whitespace, smart quotes, and NaN/None placeholders."""
+    if val is None:
+        return ''
+    try:
+        if pd.isna(val):
+            return ''
+    except (ValueError, TypeError):
+        pass
+    text = str(val).strip()
+    if text.lower() in ('nan', 'none', 'null'):
+        return ''
+    text = (
+        text.replace('\u2018', "'")
+            .replace('\u2019', "'")
+            .replace('\u201c', '"')
+            .replace('\u201d', '"')
+    )
+    return text
+
+
+def format_ingredient_display_name(name, brand=''):
+    """Returns 'Item Name (Brand)' if brand is present, otherwise plain 'Item Name' without parentheses."""
+    clean_name = _clean_brand(name)
+    clean_brand = _clean_brand(brand)
+    if clean_brand:
+        return f"{clean_name} ({clean_brand})"
+    return clean_name
 
 
 class InventoryDB:
@@ -60,7 +90,7 @@ class InventoryDB:
                     'Discount_ID', 'Discount_Name', 'Discount_Type', 'Value', 'Active'
                 ]),
                 'Ingredients': pd.DataFrame(columns=[
-                    'Ingredient_ID', 'Ingredient_Name', 'Unit', 
+                    'Ingredient_ID', 'Ingredient_Name', 'Brand', 'Unit', 
                     'Category', 'Current_Stock', 'Min_Stock', 'Cost_Per_Unit',
                     'Supplier', 'Description', 'Active', 'Last_Updated',
                     'Ingredient_Type', 'Purchase_Unit', 'Pack_Size', 'Purchase_Cost'
@@ -99,6 +129,8 @@ class InventoryDB:
             # SCHEMA MIGRATIONS
             cursor.execute("PRAGMA table_info(Ingredients);")
             columns = [row[1] for row in cursor.fetchall()]
+            if 'Brand' not in columns:
+                cursor.execute("ALTER TABLE Ingredients ADD COLUMN Brand TEXT DEFAULT '';")
             if 'Ingredient_Type' not in columns:
                 cursor.execute("ALTER TABLE Ingredients ADD COLUMN Ingredient_Type TEXT DEFAULT 'RAW';")
             if 'Purchase_Unit' not in columns:
@@ -904,6 +936,8 @@ class InventoryDB:
         
         inventory_df = inventory_df.copy()
         
+        if 'Brand' not in inventory_df.columns:
+            inventory_df['Brand'] = ''
         if 'Min_Stock' not in inventory_df.columns:
             inventory_df['Min_Stock'] = 0.0
         if 'Pack_Size' not in inventory_df.columns:
@@ -912,6 +946,12 @@ class InventoryDB:
             inventory_df['Purchase_Unit'] = inventory_df.get('Unit', 'pack')
         if 'Purchase_Cost' not in inventory_df.columns:
             inventory_df['Purchase_Cost'] = 0.0
+
+        inventory_df['Brand'] = inventory_df['Brand'].apply(_clean_brand)
+        inventory_df['Display_Name'] = [
+            format_ingredient_display_name(n, b)
+            for n, b in zip(inventory_df.get('Ingredient_Name', ''), inventory_df['Brand'])
+        ]
             
         inventory_df['Current_Stock'] = pd.to_numeric(inventory_df['Current_Stock'], errors='coerce').fillna(0.0)
         inventory_df['Min_Stock'] = pd.to_numeric(inventory_df['Min_Stock'], errors='coerce').fillna(0.0)
@@ -1125,7 +1165,13 @@ class InventoryDB:
     def add_ingredient(self, ingredient_data, username="System"):
         try:
             ingredients_df = self.read_tab('Ingredients')
+
+            if 'Brand' not in ingredients_df.columns:
+                ingredients_df['Brand'] = ''
             
+            ingredient_data['Brand'] = _clean_brand(ingredient_data.get('Brand', ''))
+            ingredient_data['Ingredient_Name'] = _clean_brand(ingredient_data.get('Ingredient_Name', ''))
+
             if 'Ingredient_Type' not in ingredient_data:
                 ingredient_data['Ingredient_Type'] = 'RAW'
             if 'Purchase_Unit' not in ingredient_data or not ingredient_data['Purchase_Unit']:
@@ -1151,18 +1197,29 @@ class InventoryDB:
             if ingredient_data['Ingredient_ID'] in ingredients_df['Ingredient_ID'].values:
                 return False, f"Ingredient ID {ingredient_data['Ingredient_ID']} already exists"
             
+            display_name = format_ingredient_display_name(
+                ingredient_data['Ingredient_Name'],
+                ingredient_data['Brand']
+            )
+
             if 'Ingredient_Name' in ingredients_df.columns and not ingredients_df.empty:
-                existing_names = ingredients_df['Ingredient_Name'].astype(str).str.lower().str.strip().values
-                new_name = str(ingredient_data['Ingredient_Name']).lower().strip()
-                if new_name in existing_names:
-                    return False, f"An ingredient named '{ingredient_data['Ingredient_Name']}' is already registered."
+                new_key = (
+                    ingredient_data['Ingredient_Name'].lower().strip(),
+                    ingredient_data['Brand'].lower().strip()
+                )
+                existing_keys = {
+                    (_clean_brand(n).lower(), _clean_brand(b).lower())
+                    for n, b in zip(ingredients_df['Ingredient_Name'], ingredients_df['Brand'])
+                }
+                if new_key in existing_keys:
+                    return False, f"An ingredient named '{display_name}' is already registered."
             
             new_ingredient_df = pd.DataFrame([ingredient_data])
             ingredients_df = pd.concat([ingredients_df, new_ingredient_df], ignore_index=True)
             
             self.save_tab('Ingredients', ingredients_df)
             
-            log_desc = f"Registered new ingredient {ingredient_data['Ingredient_Name']} ({ingredient_data['Ingredient_ID']}) [{ingredient_data.get('Ingredient_Type', 'RAW')}] Cost: PHP {ingredient_data.get('Cost_Per_Unit', 0):.4f}/{ingredient_data.get('Unit', 'pcs')}"
+            log_desc = f"Registered new ingredient {display_name} ({ingredient_data['Ingredient_ID']}) [{ingredient_data.get('Ingredient_Type', 'RAW')}] Cost: PHP {ingredient_data.get('Cost_Per_Unit', 0):.4f}/{ingredient_data.get('Unit', 'pcs')}"
             if pack_size > 1.0:
                 log_desc += f" (Pack: 1 {ingredient_data.get('Purchase_Unit', 'pack')} = {pack_size:g} {ingredient_data.get('Unit', 'pcs')} @ PHP {ingredient_data.get('Purchase_Cost', 0):.2f})"
                 
@@ -1173,7 +1230,7 @@ class InventoryDB:
                 details=log_desc
             )
             
-            return True, f"Ingredient '{ingredient_data['Ingredient_Name']}' added successfully"
+            return True, f"Ingredient '{display_name}' added successfully"
             
         except Exception as e:
             return False, f"Error adding ingredient: {str(e)}"
@@ -1181,6 +1238,8 @@ class InventoryDB:
     def update_ingredient(self, ingredient_id, updated_data, username="System"):
         try:
             ingredients_df = self.read_tab('Ingredients')
+            if 'Brand' not in ingredients_df.columns:
+                ingredients_df['Brand'] = ''
             
             ingredient_idx = ingredients_df[ingredients_df['Ingredient_ID'] == ingredient_id].index
             
@@ -1188,15 +1247,27 @@ class InventoryDB:
                 return False, f"Ingredient {ingredient_id} not found"
             
             idx = ingredient_idx[0]
-            ing_name = ingredients_df.at[idx, 'Ingredient_Name']
+            ing_name = _clean_brand(ingredients_df.at[idx, 'Ingredient_Name'])
+            ing_brand = _clean_brand(ingredients_df.at[idx, 'Brand'])
+
+            if 'Ingredient_Name' in updated_data:
+                updated_data['Ingredient_Name'] = _clean_brand(updated_data['Ingredient_Name'])
+            if 'Brand' in updated_data:
+                updated_data['Brand'] = _clean_brand(updated_data['Brand'])
             
-            if 'Ingredient_Name' in updated_data and not ingredients_df.empty:
-                new_name = str(updated_data['Ingredient_Name']).lower().strip()
+            if ('Ingredient_Name' in updated_data or 'Brand' in updated_data) and not ingredients_df.empty:
+                target_name = updated_data.get('Ingredient_Name', ing_name)
+                target_brand = updated_data.get('Brand', ing_brand)
+                target_key = (target_name.lower().strip(), target_brand.lower().strip())
                 other_rows = ingredients_df[ingredients_df['Ingredient_ID'] != ingredient_id]
                 if 'Ingredient_Name' in other_rows.columns:
-                    existing_other_names = other_rows['Ingredient_Name'].astype(str).str.lower().str.strip().values
-                    if new_name in existing_other_names:
-                        return False, f"Cannot rename! Another ingredient named '{updated_data['Ingredient_Name']}' already exists."
+                    existing_other_keys = {
+                        (_clean_brand(n).lower(), _clean_brand(b).lower())
+                        for n, b in zip(other_rows['Ingredient_Name'], other_rows['Brand'])
+                    }
+                    if target_key in existing_other_keys:
+                        dup_display = format_ingredient_display_name(target_name, target_brand)
+                        return False, f"Cannot update! Another ingredient named '{dup_display}' already exists."
             
             changes = []
             for key, value in updated_data.items():
@@ -1209,11 +1280,12 @@ class InventoryDB:
             self.save_tab('Ingredients', ingredients_df)
             
             if changes:
+                display_old = format_ingredient_display_name(ing_name, ing_brand)
                 self.log_user_action(
                     username=username,
                     action_type="EDIT_INGREDIENT",
                     module="Ingredients",
-                    details=f"Updated ingredient {ing_name} ({ingredient_id}): {', '.join(changes)}"
+                    details=f"Updated ingredient {display_old} ({ingredient_id}): {', '.join(changes)}"
                 )
                 
             return True, f"Ingredient {ingredient_id} updated successfully"

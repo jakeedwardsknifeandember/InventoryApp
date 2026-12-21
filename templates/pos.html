@@ -338,6 +338,7 @@
 
         .cart-items-wrapper {
             flex: 1;
+            min-height: 0;
             overflow-y: auto;
             padding: 12px 16px;
         }
@@ -449,23 +450,67 @@
             padding: 16px 20px;
         }
 
+        .discount-section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
         .discount-section-title {
             color: #cbd5e1;
             font-size: 11px;
             font-weight: 700;
             letter-spacing: 0.5px;
             text-transform: uppercase;
-            margin-bottom: 6px;
+            margin: 0;
+        }
+
+        .discount-scroll-controls {
+            display: flex;
+            gap: 4px;
+        }
+
+        .disc-scroll-btn {
+            background: #1e1e2b;
+            border: 1px solid #38384e;
+            color: #cbd5e1;
+            width: 22px;
+            height: 20px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 800;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+            transition: all 0.15s ease;
+        }
+        .disc-scroll-btn:hover {
+            background: #2e2e42;
+            border-color: #60a5fa;
+            color: #ffffff;
         }
 
         .discount-pill-row {
             display: flex;
+            flex-wrap: nowrap;
             gap: 6px;
-            margin-bottom: 14px;
+            margin-bottom: 10px;
+            padding-bottom: 6px;
             overflow-x: auto;
-            scrollbar-width: none;
+            overflow-y: hidden;
+            scroll-behavior: smooth;
+            scrollbar-width: thin;
+            scrollbar-color: #475569 #111117;
+            -webkit-overflow-scrolling: touch;
         }
-        .discount-pill-row::-webkit-scrollbar { display: none; }
+        .discount-pill-row::-webkit-scrollbar { height: 6px; display: block; }
+        .discount-pill-row::-webkit-scrollbar-track { background: #111117; border-radius: 4px; }
+        .discount-pill-row::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        .discount-pill-row::-webkit-scrollbar-thumb:hover { background: #64748b; }
 
         .disc-pill {
             background: #222230;
@@ -477,10 +522,36 @@
             border-radius: 6px;
             cursor: pointer;
             white-space: nowrap;
+            flex-shrink: 0;
             transition: all 0.15s ease;
         }
         .disc-pill:hover { background: #2b2b3d; border-color: #4b4b62; }
         .disc-pill.active { background: #f59e0b; color: #000000; border-color: #f59e0b; }
+        .disc-pill.disc-pill-custom { border-color: #38bdf866; color: #7dd3fc; }
+        .disc-pill.disc-pill-custom.active { background: #0284c7; color: #ffffff; border-color: #38bdf8; }
+
+        .custom-discount-box {
+            background: #101622;
+            border: 1px solid #38bdf855;
+            border-radius: 6px;
+            padding: 8px 10px;
+            margin-bottom: 10px;
+            user-select: auto;
+        }
+        .custom-disc-mode-btn {
+            background: #1e293b;
+            border: 1px solid #3f3f5a;
+            color: #cbd5e1;
+            font-size: 11.5px;
+            font-weight: 800;
+            padding: 4px 10px;
+            cursor: pointer;
+        }
+        .custom-disc-mode-btn.active {
+            background: #0284c7;
+            border-color: #38bdf8;
+            color: #ffffff;
+        }
 
         .calc-line {
             display: flex;
@@ -628,10 +699,6 @@
             cursor: pointer;
         }
 
-<<<<<<< HEAD
-        /* PRINT STYLES */
-        #printableReceipt, #printableZSlip { display: none; }
-=======
         /* ================================================================= */
         /* HIGH-CONTRAST READABILITY OVERRIDES FOR PAYMENT & COUNTER MODALS  */
         /* ================================================================= */
@@ -641,7 +708,7 @@
         #paymentModal span.text-muted,
         #staffSwitchModal .text-muted,
         #dynamicModifierModal .text-muted {
-            color: #e2e8f0 !important; /* High contrast silver-white */
+            color: #e2e8f0 !important;
             font-weight: 700 !important;
             letter-spacing: 0.5px;
         }
@@ -649,7 +716,7 @@
         #paymentModal .quick-cash-btn {
             background: #1e293b !important;
             border: 1px solid #475569 !important;
-            color: #34d399 !important; /* High-visibility mint green */
+            color: #34d399 !important;
             font-size: 13px !important;
             font-weight: 800 !important;
             padding: 10px 4px !important;
@@ -690,9 +757,8 @@
             box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3) !important;
         }
 
-        /* DYNAMIC ESC/POS THERMAL RECEIPT PRINT MEDIA */
-        #printableReceipt { display: none; }
->>>>>>> 4ee891a5f794046c285b7b4fb0a4643f0afbff6f
+        /* DYNAMIC ESC/POS THERMAL RECEIPT & Z-SLIP PRINT MEDIA */
+        #printableReceipt, #printableZSlip { display: none; }
         @media print {
             body * { visibility: hidden; }
             #printableReceipt.print-active, #printableReceipt.print-active * { visibility: visible; }
@@ -843,12 +909,33 @@
         </div>
 
         <div class="cart-footer">
-            <div class="discount-section-title">APPLY DISCOUNT:</div>
-            <div class="discount-pill-row">
-                <div class="disc-pill active" onclick="setDiscount('None', 0, this)">None</div>
+            <div class="discount-section-header">
+                <div class="discount-section-title">APPLY DISCOUNT:</div>
+                <div class="discount-scroll-controls">
+                    <button type="button" class="disc-scroll-btn" onclick="scrollDiscounts(-160)" title="Scroll discounts left">&lsaquo;</button>
+                    <button type="button" class="disc-scroll-btn" onclick="scrollDiscounts(160)" title="Scroll discounts right">&rsaquo;</button>
+                </div>
+            </div>
+
+            <div class="discount-pill-row" id="discountPillRow">
+                <div class="disc-pill active" id="discPillNone" onclick="setDiscount('None', 0, this)">None</div>
+                <div class="disc-pill disc-pill-custom" id="discPillCustom" onclick="selectCustomDiscount(this)">+ Custom</div>
                 <div class="disc-pill" onclick="setDiscount('Senior Citizen (SC 20%)', 0.20, this)">Senior Citizen (20%)</div>
                 <div class="disc-pill" onclick="setDiscount('PWD (20%)', 0.20, this)">PWD (20%)</div>
                 <div class="disc-pill" onclick="setDiscount('Solo Parent (10%)', 0.10, this)">Solo Parent (10%)</div>
+            </div>
+
+            <!-- ON-THE-SPOT CUSTOM DISCOUNT PANEL (FIXED PHP OR %, NO PIN REQUIRED) -->
+            <div id="customDiscountBox" class="custom-discount-box" style="display: none;">
+                <div class="d-flex gap-1 align-items-center mb-2">
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" id="customDiscModeFixedBtn" class="custom-disc-mode-btn active" style="border-radius: 4px 0 0 4px;" onclick="setCustomDiscountMode('fixed')">PHP</button>
+                        <button type="button" id="customDiscModePctBtn" class="custom-disc-mode-btn" style="border-radius: 0 4px 4px 0;" onclick="setCustomDiscountMode('percent')">%</button>
+                    </div>
+                    <input type="number" step="0.01" min="0" id="customDiscountValueInput" class="form-control form-control-sm bg-dark text-white border-info font-monospace fw-bold text-end" placeholder="Amount (PHP)" oninput="onCustomDiscountInput()">
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2 fw-bold" style="font-size: 11px;" onclick="setDiscount('None', 0, document.getElementById('discPillNone'))" title="Clear custom discount">X</button>
+                </div>
+                <input type="text" id="customDiscountReasonInput" class="form-control form-control-sm bg-dark text-white border-secondary" style="font-size: 11.5px;" placeholder="Reason / note (optional: e.g. VIP, Promo, Price Match)" autocomplete="off" oninput="onCustomDiscountInput()">
             </div>
 
             <div id="seniorIdBox" class="mb-2" style="display: none;">
@@ -860,7 +947,7 @@
                 <span class="calc-val" id="labelSubtotal">PHP 0.00</span>
             </div>
             <div class="calc-line" style="color: #fbbf24;">
-                <span>Discounts Deducted:</span>
+                <span id="labelDiscountName">Discounts Deducted:</span>
                 <span class="calc-val" style="color: #fbbf24;" id="labelDiscount">-PHP 0.00</span>
             </div>
             <div class="calc-total">
@@ -1348,6 +1435,10 @@
     let cart = [];
     let currentDiscountType = 'None';
     let currentDiscountRate = 0.0;
+    let isCustomDiscount = false;
+    let customDiscountMode = 'fixed'; // 'fixed' (PHP) or 'percent' (%)
+    let customDiscountValue = 0.0;
+    let customDiscountReason = '';
     let selectedTender = 'Cash';
     let pendingProductOverride = null;
     let currentPinBuffer = '';
@@ -1367,6 +1458,20 @@
         singlePicks: {},
         specialInstruction: ''
     };
+
+    function sanitizeNoteText(val) {
+        return String(val || '')
+            .replace(/[\u2018\u2019]/g, "'")
+            .replace(/[\u201c\u201d]/g, '"')
+            .trim();
+    }
+
+    function scrollDiscounts(deltaPx) {
+        const row = document.getElementById('discountPillRow');
+        if (row) {
+            row.scrollBy({ left: deltaPx, behavior: 'smooth' });
+        }
+    }
 
     function openCloseShiftModal() {
         closePosModal('activeShiftModal');
@@ -1478,18 +1583,21 @@
             const data = await res.json();
             const order = data.orders.find(o => o.txn_id === txnId);
             if (order) {
+                const discAmt = parseFloat(order.discount_amount || 0.0) || 0.0;
+                const grossSub = order.subtotal ? parseFloat(order.subtotal) : (order.total_amount + discAmt);
                 const receiptPayload = {
                     txn_id: order.txn_id,
                     date: order.date,
                     time: order.time,
                     items: order.items,
-                    subtotal: order.total_amount,
+                    subtotal: grossSub,
                     net_total: order.total_amount,
                     tender_type: order.tender_type,
                     amount_tendered: order.total_amount,
                     change_due: 0.0,
                     cashier: order.cashier,
-                    discount_amount: 0.0,
+                    discount_type: order.discount_type || 'DISCOUNT',
+                    discount_amount: discAmt,
                     reference_no: ''
                 };
                 populateReceipt(receiptPayload);
@@ -1863,15 +1971,26 @@
 
     function clearCart() {
         cart = [];
-        setDiscount('None', 0, document.querySelector('.disc-pill'));
+        setDiscount('None', 0, document.getElementById('discPillNone'));
         renderCart();
     }
 
     function setDiscount(type, rate, element) {
+        isCustomDiscount = false;
+        customDiscountValue = 0.0;
+        customDiscountReason = '';
         currentDiscountType = type;
         currentDiscountRate = rate;
+
         document.querySelectorAll('.disc-pill').forEach(p => p.classList.remove('active'));
         if (element) element.classList.add('active');
+
+        const customBox = document.getElementById('customDiscountBox');
+        if (customBox) customBox.style.display = 'none';
+        const valInput = document.getElementById('customDiscountValueInput');
+        if (valInput) valInput.value = '';
+        const reasonInput = document.getElementById('customDiscountReasonInput');
+        if (reasonInput) reasonInput.value = '';
 
         const idBox = document.getElementById('seniorIdBox');
         if (type.includes('Senior') || type.includes('PWD')) {
@@ -1879,6 +1998,68 @@
         } else {
             idBox.style.display = 'none';
             document.getElementById('customerIdInput').value = '';
+        }
+        renderCart();
+    }
+
+    function selectCustomDiscount(element) {
+        isCustomDiscount = true;
+        currentDiscountRate = 0.0;
+        document.querySelectorAll('.disc-pill').forEach(p => p.classList.remove('active'));
+        if (element) element.classList.add('active');
+
+        const idBox = document.getElementById('seniorIdBox');
+        if (idBox) idBox.style.display = 'none';
+        const cidInput = document.getElementById('customerIdInput');
+        if (cidInput) cidInput.value = '';
+
+        const customBox = document.getElementById('customDiscountBox');
+        if (customBox) customBox.style.display = 'block';
+
+        onCustomDiscountInput();
+        const valInput = document.getElementById('customDiscountValueInput');
+        if (valInput) valInput.focus();
+    }
+
+    function setCustomDiscountMode(mode) {
+        customDiscountMode = (mode === 'percent') ? 'percent' : 'fixed';
+        const fixedBtn = document.getElementById('customDiscModeFixedBtn');
+        const pctBtn = document.getElementById('customDiscModePctBtn');
+        const valInput = document.getElementById('customDiscountValueInput');
+
+        if (fixedBtn) fixedBtn.classList.toggle('active', customDiscountMode === 'fixed');
+        if (pctBtn) pctBtn.classList.toggle('active', customDiscountMode === 'percent');
+
+        if (valInput) {
+            if (customDiscountMode === 'percent') {
+                valInput.placeholder = 'Percent (e.g. 10)';
+                valInput.max = '100';
+            } else {
+                valInput.placeholder = 'Amount (PHP)';
+                valInput.removeAttribute('max');
+            }
+            valInput.focus();
+        }
+        onCustomDiscountInput();
+    }
+
+    function onCustomDiscountInput() {
+        const rawVal = parseFloat(document.getElementById('customDiscountValueInput')?.value || '0');
+        customDiscountValue = (!isNaN(rawVal) && rawVal > 0) ? rawVal : 0.0;
+        if (customDiscountMode === 'percent' && customDiscountValue > 100) {
+            customDiscountValue = 100.0;
+        }
+        customDiscountReason = sanitizeNoteText(document.getElementById('customDiscountReasonInput')?.value || '');
+
+        if (customDiscountValue > 0) {
+            const spec = customDiscountMode === 'percent'
+                ? `${Number(customDiscountValue.toFixed(2))}%`
+                : `PHP ${customDiscountValue.toFixed(2)}`;
+            currentDiscountType = customDiscountReason
+                ? `Custom (${spec}) - ${customDiscountReason}`
+                : `Custom Discount (${spec})`;
+        } else {
+            currentDiscountType = 'None';
         }
         renderCart();
     }
@@ -1891,7 +2072,19 @@
             subtotal += (unitEffective * item.qty);
         });
 
-        const discountAmount = subtotal * currentDiscountRate;
+        let discountAmount = 0.0;
+        if (isCustomDiscount) {
+            if (customDiscountMode === 'percent') {
+                const clampedPct = Math.min(100, Math.max(0, customDiscountValue));
+                discountAmount = subtotal * (clampedPct / 100.0);
+            } else {
+                discountAmount = Math.min(subtotal, Math.max(0, customDiscountValue));
+            }
+        } else {
+            discountAmount = subtotal * currentDiscountRate;
+        }
+
+        discountAmount = Math.min(subtotal, Math.max(0, discountAmount));
         const total = Math.max(0, subtotal - discountAmount);
 
         return { subtotal, discount: discountAmount, total };
@@ -1900,6 +2093,7 @@
     function renderCart() {
         const container = document.getElementById('cartItemsContainer');
         const payBtn = document.getElementById('openPayModalBtn');
+        const discNameLabel = document.getElementById('labelDiscountName');
 
         if (cart.length === 0) {
             container.innerHTML = '<div class="empty-cart-box" id="emptyCartLabel">No items on active ticket.<br>Tap products from the grid to begin order.</div>';
@@ -1908,6 +2102,7 @@
             document.getElementById('labelSubtotal').innerText = "PHP 0.00";
             document.getElementById('labelDiscount').innerText = "-PHP 0.00";
             document.getElementById('labelNetTotal').innerText = "PHP 0.00";
+            if (discNameLabel) discNameLabel.innerText = "Discounts Deducted:";
             return;
         }
 
@@ -1966,6 +2161,11 @@
         document.getElementById('labelSubtotal').innerText = "PHP " + totals.subtotal.toFixed(2);
         document.getElementById('labelDiscount').innerText = "-PHP " + totals.discount.toFixed(2);
         document.getElementById('labelNetTotal').innerText = "PHP " + totals.total.toFixed(2);
+        if (discNameLabel) {
+            discNameLabel.innerText = (totals.discount > 0 && currentDiscountType !== 'None')
+                ? `${currentDiscountType}:`
+                : "Discounts Deducted:";
+        }
         payBtn.innerText = `Charge PHP ${totals.total.toFixed(2)}`;
     }
 
@@ -2116,11 +2316,16 @@
         submitBtn.disabled = true;
         submitBtn.innerText = "Processing...";
 
+        const effectiveDiscType = totals.discount > 0 ? currentDiscountType : 'None';
+
         const payload = {
             items: cart,
             subtotal: totals.subtotal,
-            discount_type: currentDiscountType,
+            discount_type: effectiveDiscType,
             discount_amount: totals.discount,
+            discount_mode: isCustomDiscount ? customDiscountMode : 'preset',
+            discount_value: isCustomDiscount ? customDiscountValue : currentDiscountRate,
+            discount_reason: isCustomDiscount ? customDiscountReason : '',
             customer_id: document.getElementById('customerIdInput').value.trim(),
             total: totals.total,
             tender_type: selectedTender,
@@ -2218,7 +2423,7 @@
         const discRow = document.getElementById('rDiscountRow');
         if (r.discount_amount > 0) {
             discRow.style.display = 'flex';
-            document.getElementById('rDiscountLabel').innerText = r.discount_type.toUpperCase() + ":";
+            document.getElementById('rDiscountLabel').innerText = (r.discount_type || 'DISCOUNT').toUpperCase() + ":";
             document.getElementById('rDiscount').innerText = "-" + r.discount_amount.toFixed(2);
         } else {
             discRow.style.display = 'none';
@@ -2238,6 +2443,17 @@
         if (searchInput) {
             searchInput.value = '';
             filterCatalog();
+        }
+
+        // Convert vertical mouse wheel to smooth horizontal scroll on the discount pill row
+        const discRow = document.getElementById('discountPillRow');
+        if (discRow) {
+            discRow.addEventListener('wheel', function(e) {
+                if (Math.abs(e.deltaY) > 0 && discRow.scrollWidth > discRow.clientWidth) {
+                    e.preventDefault();
+                    discRow.scrollLeft += e.deltaY;
+                }
+            }, { passive: false });
         }
 
         {% if print_z_data %}

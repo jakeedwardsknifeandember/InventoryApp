@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ brand_name }}_{% if view_mode == 'invoice' %}Billing_{% endif %}{{ order.Order_ID }}</title>
+    <style id="dynamicPageStyle">
+        @page { size: 210mm 297mm; margin: 6mm; }
+    </style>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #e5e7eb;
+            color: #111827;
+            padding: 66px 16px 32px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .print-toolbar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            background: #18181b;
+            color: #ffffff;
+            padding: 9px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            z-index: 9999;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        .toolbar-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .toolbar-controls label {
+            font-size: 11px;
+            font-weight: 700;
+            color: #cbd5e1;
+            text-transform: uppercase;
+        }
+        .toolbar-controls select {
+            background: #27272a;
+            color: #ffffff;
+            border: 1px solid #52525b;
+            border-radius: 5px;
+            padding: 5px 8px;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .toolbar-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #27272a;
+            border: 1px solid #52525b;
+            border-radius: 5px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 11.5px !important;
+            color: #f8fafc !important;
+            text-transform: none !important;
+        }
+        .print-toolbar button {
+            border: none;
+            padding: 6px 13px;
+            border-radius: 6px;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .btn-print { background: #2563eb; color: #fff; }
+        .btn-close { background: #dc2626; color: #fff; }
+
+        .form-page {
+            position: relative;
+            background: #ffffff;
+            width: 210mm;
+            min-height: 280mm;
+            margin: 0 auto 24px;
+            padding: 12px 16px;
+            border: 1px solid #d1d5db;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+            transition: width 0.2s ease;
+            overflow: hidden;
+        }
+
+        .void-watermark {
+            position: absolute;
+            top: 42%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-24deg);
+            font-size: 72px;
+            font-weight: 900;
+            letter-spacing: 8px;
+            color: rgba(220, 38, 38, 0.16);
+            border: 6px solid rgba(220, 38, 38, 0.22);
+            padding: 8px 28px;
+            pointer-events: none;
+            z-index: 5;
+            text-transform: uppercase;
+        }
+
+        .doc-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 2.5px solid #111827;
+            padding-bottom: 7px;
+            margin-bottom: 9px;
+            gap: 12px;
+        }
+        .brand-name {
+            font-size: 16px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            color: #111827;
+            text-transform: uppercase;
+        }
+        .brand-sub {
+            font-size: 9.5px;
+            color: #4b5563;
+            margin-top: 2px;
+            line-height: 1.3;
+        }
+        .doc-title-box {
+            text-align: right;
+        }
+        .doc-title {
+            font-size: 14px;
+            font-weight: 900;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            color: #111827;
+        }
+        .doc-number {
+            font-family: 'Consolas', monospace;
+            font-size: 12px;
+            font-weight: 800;
+            color: #1d4ed8;
+            margin-top: 2px;
+        }
+        .status-pill {
+            display: inline-block;
+            margin-top: 3px;
+            padding: 2px 7px;
+            border-radius: 3px;
+            font-size: 8.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            border: 1px solid #111827;
+        }
+        .status-paid { background: #dcfce7; color: #166534; border-color: #166534; }
+        .status-partial { background: #fef9c3; color: #854d0e; border-color: #854d0e; }
+        .status-unpaid { background: #fee2e2; color: #991b1b; border-color: #991b1b; }
+        .status-void { background: #f3f4f6; color: #dc2626; border-color: #dc2626; }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1.45fr 1fr;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .info-card {
+            border: 1px solid #111827;
+            padding: 6px 8px;
+            font-size: 9.5px;
+            line-height: 1.35;
+        }
+        .info-card-title {
+            font-size: 8px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #4b5563;
+            border-bottom: 1px solid #d1d5db;
+            padding-bottom: 2px;
+            margin-bottom: 4px;
+        }
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 2px;
+        }
+        .info-row:last-child { margin-bottom: 0; }
+        .info-label { color: #4b5563; font-weight: 700; }
+        .info-val { font-weight: 700; color: #111827; text-align: right; }
+
+        .qc-checklist-bar {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px;
+            border: 1px solid #111827;
+            background: #f9fafb;
+            padding: 4px 8px;
+            margin-bottom: 8px;
+            font-size: 8.8px;
+            font-weight: 700;
+        }
+        .qc-box {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border: 1.2px solid #111827;
+            margin-right: 4px;
+            vertical-align: middle;
+        }
+
+        table.sheet-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 8px;
+            table-layout: fixed;
+        }
+        table.sheet-table th, table.sheet-table td {
+            border: 1px solid #111827;
+            padding: 4px 5px;
+            font-size: 9.8px;
+            line-height: 1.2;
+            word-wrap: break-word;
+            vertical-align: middle;
+        }
+        table.sheet-table th {
+            background: #1f2937;
+            color: #ffffff;
+            text-transform: uppercase;
+            font-size: 8.5px;
+            letter-spacing: 0.3px;
+            padding: 4.5px 4px;
+        }
+        .item-subnote {
+            font-size: 8.2px;
+            color: #4b5563;
+            margin-top: 1px;
+        }
+
+        .center { text-align: center; }
+        .right { text-align: right; }
+        .mono { font-family: 'Consolas', monospace; font-weight: 700; }
+
+        .bottom-split {
+            display: grid;
+            grid-template-columns: 1.25fr 1fr;
+            gap: 10px;
+            align-items: start;
+            margin-top: 4px;
+            page-break-inside: avoid;
+        }
+        .notes-box {
+            border: 1px solid #111827;
+            padding: 6px 8px;
+            font-size: 9px;
+            min-height: 74px;
+        }
+        .notes-title {
+            font-size: 8px;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #4b5563;
+            margin-bottom: 3px;
+        }
+
+        .totals-box {
+            border: 1.5px solid #111827;
+            width: 100%;
+        }
+        .totals-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 8px;
+            border-bottom: 1px solid #d1d5db;
+            font-size: 9.8px;
+        }
+        .totals-row:last-child { border-bottom: none; }
+        .totals-row.grand {
+            background: #1f2937;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 11px;
+        }
+        .totals-row.balance {
+            background: #f3f4f6;
+            font-weight: 800;
+            font-size: 10.5px;
+        }
+
+        .payment-history-box {
+            margin-top: 8px;
+            page-break-inside: avoid;
+        }
+        .section-mini-head {
+            font-size: 9px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            margin-bottom: 3px;
+            border-left: 3px solid #1d4ed8;
+            padding-left: 6px;
+        }
+
+        .ack-statement {
+            margin-top: 10px;
+            padding: 6px 8px;
+            border: 1px solid #9ca3af;
+            background: #f9fafb;
+            font-size: 8.8px;
+            color: #374151;
+            line-height: 1.35;
+            page-break-inside: avoid;
+        }
+        .signoff-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 22px;
+            margin-top: 26px;
+            page-break-inside: avoid;
+        }
+        .signoff-line {
+            border-top: 1.2px solid #111827;
+            padding-top: 3px;
+            font-size: 8.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            text-align: center;
+        }
+        .signoff-sub {
+            display: block;
+            font-size: 7.8px;
+            font-weight: 600;
+            color: #4b5563;
+            text-transform: none;
+            margin-top: 1px;
+        }
+
+        @media print {
+            body { background: #ffffff; padding: 0; }
+            .print-toolbar, .no-print { display: none !important; }
+            .form-page {
+                box-shadow: none;
+                border: none;
+                margin: 0 auto;
+                width: 100% !important;
+                min-height: auto !important;
+                padding: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+{% set ns = namespace(has_ds=false, has_wh=false) %}
+{% for it in items %}
+    {% if (it.Fulfillment_Type or 'WAREHOUSE')|upper == 'DROPSHIP' %}
+        {% set ns.has_ds = true %}
+    {% else %}
+        {% set ns.has_wh = true %}
+    {% endif %}
+{% endfor %}
+
+<div class="print-toolbar">
+    <div style="font-size: 13px;"><strong>{{ brand_name }}</strong> &mdash; {{ order.Order_ID }}</div>
+    <div class="toolbar-controls">
+        <label for="viewModeSelect">Document:</label>
+        <select id="viewModeSelect" onchange="applyDrView()">
+            <option value="invoice" {% if view_mode == 'invoice' %}selected{% endif %}>Billing Statement / DR (With Prices)</option>
+            <option value="dr" {% if view_mode == 'dr' %}selected{% endif %}>Blind Delivery Receipt (No Prices)</option>
+        </select>
+
+        {% if ns.has_ds and ns.has_wh %}
+        <span id="dispatchScopeWrap" style="display: none; align-items: center; gap: 6px;">
+            <label for="dispatchScopeSelect">Dispatch:</label>
+            <select id="dispatchScopeSelect" onchange="applyDispatchFilter()">
+                <option value="ALL" selected>All Items</option>
+                <option value="WAREHOUSE">Warehouse Items Only</option>
+                <option value="DROPSHIP">Direct Dispatch Items Only</option>
+            </select>
+        </span>
+        {% endif %}
+
+        <label for="paperSizeSelect">Paper:</label>
+        <select id="paperSizeSelect" onchange="applyPaperSize()">
+            <option value="a4" selected>A4 (210 &times; 297 mm)</option>
+            <option value="short">Short / Letter (8.5 &times; 11 in)</option>
+            <option value="long">Long / Folio (8.5 &times; 13 in)</option>
+        </select>
+
+        <label class="toolbar-check">
+            <input type="checkbox" id="qcChecklistToggle" checked onchange="toggleOptionalBlocks()">
+            <span>Food Safety QC</span>
+        </label>
+
+        <label class="toolbar-check" id="payLedgerToggleWrap">
+            <input type="checkbox" id="payLedgerToggle" {% if payments %}checked{% endif %} onchange="toggleOptionalBlocks()">
+            <span>Payment History</span>
+        </label>
+
+        <label class="toolbar-check">
+            <input type="checkbox" id="blankDateToggle" {% if blank_date %}checked{% endif %} onchange="applyBlankDate()">
+            <span>Blank Date</span>
+        </label>
+
+        <button class="btn-print" onclick="window.print()">Print / Save PDF</button>
+        <button class="btn-close" onclick="window.close()">Close</button>
+    </div>
+</div>
+
+<div class="form-page">
+    {% if order.Status == 'Cancelled' %}
+    <div class="void-watermark">CANCELLED / VOID</div>
+    {% endif %}
+
+    <!-- DOCUMENT HEADER -->
+    <div class="doc-header">
+        <div>
+            <div class="brand-name">{{ brand_name }}</div>
+            <div class="brand-sub">
+                {% if store_address %}{{ store_address }}<br>{% endif %}
+                {% if store_contact %}Contact: {{ store_contact }}{% endif %}
+            </div>
+        </div>
+        <div class="doc-title-box">
+            <div class="doc-title" id="docTitleHeading">
+                {% if view_mode == 'invoice' %}WHOLESALE BILLING STATEMENT / DR{% else %}DELIVERY RECEIPT (DR){% endif %}
+            </div>
+            <div class="doc-number">{{ order.Order_ID }}</div>
+            {% if order.Status == 'Cancelled' %}
+                <span class="status-pill status-void">VOID / CANCELLED</span>
+            {% elif order.Payment_Status == 'Paid' %}
+                <span class="status-pill status-paid invoice-only-block">PAID IN FULL</span>
+            {% elif order.Payment_Status == 'Partial' %}
+                <span class="status-pill status-partial invoice-only-block">PARTIALLY PAID</span>
+            {% else %}
+                <span class="status-pill status-unpaid invoice-only-block">UNPAID &mdash; {{ order.Payment_Terms }}</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- CLIENT & ORDER METADATA -->
+    <div class="info-grid">
+        <div class="info-card">
+            <div class="info-card-title">Delivered To / Client Account</div>
+            <div style="font-size: 11.5px; font-weight: 800; color: #111827;">{{ order.Client_Name }}</div>
+            {% if order.Contact_Person %}
+            <div><strong>Attention:</strong> {{ order.Contact_Person }}</div>
+            {% endif %}
+            {% if order.Phone %}
+            <div><strong>Contact #:</strong> {{ order.Phone }}</div>
+            {% endif %}
+            <div><strong>Address:</strong> {{ order.Delivery_Address or '________________________________________' }}</div>
+        </div>
+
+        <div class="info-card">
+            <div class="info-card-title">Order &amp; Terms Reference</div>
+            <div class="info-row">
+                <span class="info-label">DR / Order Date:</span>
+                <span class="info-val mono date-target" data-val="{{ order.Order_Date }}">{% if not blank_date %}{{ order.Order_Date }}{% else %}&nbsp;{% endif %}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Payment Terms:</span>
+                <span class="info-val">{{ order.Payment_Terms }}</span>
+            </div>
+            <div class="info-row invoice-only-flex">
+                <span class="info-label">Due Date:</span>
+                <span class="info-val mono date-target" data-val="{{ order.Due_Date or order.Order_Date }}">{% if not blank_date %}{{ order.Due_Date or order.Order_Date }}{% else %}&nbsp;{% endif %}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Client PO Ref #:</span>
+                <span class="info-val mono">{{ order.PO_Ref or '—' }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Order Status:</span>
+                <span class="info-val">{{ order.Status }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- FOOD SAFETY & COLD-CHAIN QC CHECKLIST -->
+    <div class="qc-checklist-bar" id="qcChecklistBar">
+        <span>DELIVERY QC CHECK:</span>
+        <span><span class="qc-box"></span>Vehicle Clean &amp; Dry</span>
+        <span><span class="qc-box"></span>Seals / Packaging Intact</span>
+        <span><span class="qc-box"></span>Cold-Chain Temp OK (&le;4&deg;C / &le;-18&deg;C)</span>
+        <span><span class="qc-box"></span>Item Counts Verified</span>
+    </div>
+
+    <!-- TABLE A: BILLING STATEMENT / DR (WITH PRICES — COMPLETELY BLIND TO SUPPLIER INFO) -->
+    <div id="invoiceTableWrap">
+        <table class="sheet-table">
+            <thead>
+                <tr>
+                    <th style="width: 5%;">#</th>
+                    <th style="width: 38%; text-align: left;">Item Description</th>
+                    <th style="width: 15%;">Unit / Pack</th>
+                    <th style="width: 10%;">Qty</th>
+                    <th style="width: 15%; text-align: right;">Unit Price (PHP)</th>
+                    <th style="width: 17%; text-align: right;">Amount (PHP)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for it in items %}
+                <tr>
+                    <td class="center mono">{{ loop.index }}</td>
+                    <td>
+                        <strong>{{ it.Item_Name }}</strong>
+                        {% if it.Notes %}<div class="item-subnote">{{ it.Notes }}</div>{% endif %}
+                    </td>
+                    <td class="center">{{ it.Sell_Unit }}</td>
+                    <td class="center mono">{{ "{:g}".format(it.Qty) }}</td>
+                    <td class="right mono">{{ "{:,.2f}".format(it.Unit_Price) }}</td>
+                    <td class="right mono">{{ "{:,.2f}".format(it.Line_Total) }}</td>
+                </tr>
+                {% endfor %}
+                {% if items|length < 10 %}
+                    {% for _ in range(10 - items|length) %}
+                    <tr style="height: 22px;"><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+                    {% endfor %}
+                {% endif %}
+            </tbody>
+        </table>
+
+        <div class="bottom-split">
+            <div class="notes-box">
+                <div class="notes-title">Delivery Instructions / Remarks</div>
+                <div>{{ order.Notes or 'Please inspect all items upon delivery. Any discrepancy or damage must be noted on this Delivery Receipt before signing.' }}</div>
+            </div>
+
+            <div class="totals-box">
+                <div class="totals-row">
+                    <span>Items Subtotal:</span>
+                    <span class="mono">PHP {{ "{:,.2f}".format(order.Subtotal) }}</span>
+                </div>
+                {% if order.Discount_Amount > 0 %}
+                <div class="totals-row">
+                    <span>Discount:</span>
+                    <span class="mono">-PHP {{ "{:,.2f}".format(order.Discount_Amount) }}</span>
+                </div>
+                {% endif %}
+                {% if order.Delivery_Fee > 0 %}
+                <div class="totals-row">
+                    <span>Delivery / Shipping Fee:</span>
+                    <span class="mono">PHP {{ "{:,.2f}".format(order.Delivery_Fee) }}</span>
+                </div>
+                {% endif %}
+                <div class="totals-row grand">
+                    <span>GRAND TOTAL:</span>
+                    <span class="mono">PHP {{ "{:,.2f}".format(order.Grand_Total) }}</span>
+                </div>
+                <div class="totals-row">
+                    <span>Amount Paid:</span>
+                    <span class="mono">PHP {{ "{:,.2f}".format(order.Amount_Paid) }}</span>
+                </div>
+                <div class="totals-row balance">
+                    <span>BALANCE DUE:</span>
+                    <span class="mono">PHP {{ "{:,.2f}".format(order.Balance_Due) }}</span>
+                </div>
+            </div>
+        </div>
+
+        {% if payments %}
+        <div class="payment-history-box" id="paymentHistoryBox">
+            <div class="section-mini-head">Recorded Payments Applied to {{ order.Order_ID }}</div>
+            <table class="sheet-table">
+                <thead>
+                    <tr>
+                        <th style="width: 18%;">Payment ID</th>
+                        <th style="width: 15%;">Date</th>
+                        <th style="width: 16%;">Method</th>
+                        <th style="width: 31%; text-align: left;">Reference # / Notes</th>
+                        <th style="width: 20%; text-align: right;">Amount Paid (PHP)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in payments %}
+                    <tr>
+                        <td class="center mono">{{ p.Payment_ID }}</td>
+                        <td class="center mono">{{ p.Payment_Date }}</td>
+                        <td class="center">{{ p.Method }}</td>
+                        <td>{{ p.Reference_No or p.Notes or '—' }}</td>
+                        <td class="right mono">{{ "{:,.2f}".format(p.Amount) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- TABLE B: BLIND DELIVERY RECEIPT (NO PRICES — FOR DRIVER / RECEIVING CHECK) -->
+    <div id="blindDrTableWrap" style="display: none;">
+        <table class="sheet-table">
+            <thead>
+                <tr>
+                    <th style="width: 5%;">#</th>
+                    <th style="width: 34%; text-align: left;">Item Description</th>
+                    <th style="width: 14%;">Unit / Pack</th>
+                    <th style="width: 10%;">Ord. Qty</th>
+                    <th style="width: 11%;">Rcvd Qty</th>
+                    <th style="width: 12%;">Expiry / Batch</th>
+                    <th style="width: 14%; text-align: left;">Cond. / Remarks</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for it in items %}
+                <tr class="blind-dr-item-row" data-fulfillment="{{ (it.Fulfillment_Type or 'WAREHOUSE')|upper }}">
+                    <td class="center mono blind-dr-seq">{{ loop.index }}</td>
+                    <td>
+                        <strong>{{ it.Item_Name }}</strong>
+                        {% if it.Notes %}<div class="item-subnote">{{ it.Notes }}</div>{% endif %}
+                    </td>
+                    <td class="center">{{ it.Sell_Unit }}</td>
+                    <td class="center mono">{{ "{:g}".format(it.Qty) }}</td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                </tr>
+                {% endfor %}
+                {% if items|length < 14 %}
+                    {% for _ in range(14 - items|length) %}
+                    <tr style="height: 23px;"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+                    {% endfor %}
+                {% endif %}
+            </tbody>
+        </table>
+
+        <div class="notes-box" style="min-height: 46px;">
+            <div class="notes-title">Delivery &amp; Receiving Notes</div>
+            <div>{{ order.Notes or '' }}</div>
+        </div>
+    </div>
+
+    <!-- RECEIVING ACKNOWLEDGMENT & SIGN-OFFS -->
+    <div class="ack-statement">
+        <strong>ACKNOWLEDGMENT:</strong> Received the above-listed merchandise in good order, correct quantity, and acceptable food-safety condition.
+        {% if order.Payment_Terms != 'COD' %}
+        Payment is due according to agreed terms (<strong>{{ order.Payment_Terms }}</strong>).
+        {% else %}
+        Terms: <strong>Cash on Delivery (COD)</strong> unless otherwise approved in writing.
+        {% endif %}
+    </div>
+
+    <div class="signoff-grid">
+        <div class="signoff-line">
+            Prepared &amp; Dispatched By
+            <span class="signoff-sub">{{ order.Created_By or 'Warehouse / Staff' }}</span>
+        </div>
+        <div class="signoff-line">
+            Delivered By (Driver / Courier)
+            <span class="signoff-sub">Signature Over Printed Name &amp; Time</span>
+        </div>
+        <div class="signoff-line">
+            Received in Good Condition By (Client)
+            <span class="signoff-sub">Signature Over Printed Name &amp; Date</span>
+        </div>
+    </div>
+</div>
+
+<script>
+const BRAND_NAME = {{ brand_name|tojson }};
+const ORDER_ID = {{ order.Order_ID|tojson }};
+
+const PAPER_SIZES = {
+    a4:    { w: '210mm', h: '297mm' },
+    short: { w: '8.5in', h: '11in' },
+    long:  { w: '8.5in', h: '13in' }
+};
+
+function applyPaperSize() {
+    const key = document.getElementById('paperSizeSelect')?.value || 'a4';
+    const dims = PAPER_SIZES[key] || PAPER_SIZES.a4;
+    document.getElementById('dynamicPageStyle').textContent =
+        `@page { size: ${dims.w} ${dims.h}; margin: 6mm; }`;
+    document.querySelectorAll('.form-page').forEach(p => {
+        p.style.width = dims.w;
+        p.style.minHeight = dims.h;
+    });
+}
+
+function applyDispatchFilter() {
+    const scope = document.getElementById('dispatchScopeSelect')?.value || 'ALL';
+    let seq = 1;
+    document.querySelectorAll('.blind-dr-item-row').forEach(tr => {
+        const ftype = (tr.getAttribute('data-fulfillment') || 'WAREHOUSE').toUpperCase();
+        const show = (scope === 'ALL') || (ftype === scope);
+        tr.style.display = show ? '' : 'none';
+        if (show) {
+            const seqCell = tr.querySelector('.blind-dr-seq');
+            if (seqCell) seqCell.textContent = String(seq++);
+        }
+    });
+}
+
+function applyDrView() {
+    const mode = document.getElementById('viewModeSelect')?.value || 'invoice';
+    const isInvoice = (mode === 'invoice');
+
+    const invWrap = document.getElementById('invoiceTableWrap');
+    const drWrap = document.getElementById('blindDrTableWrap');
+    const titleEl = document.getElementById('docTitleHeading');
+    const payToggleWrap = document.getElementById('payLedgerToggleWrap');
+    const dispatchWrap = document.getElementById('dispatchScopeWrap');
+
+    if (invWrap) invWrap.style.display = isInvoice ? 'block' : 'none';
+    if (drWrap) drWrap.style.display = isInvoice ? 'none' : 'block';
+    if (payToggleWrap) payToggleWrap.style.display = isInvoice ? 'inline-flex' : 'none';
+    if (dispatchWrap) dispatchWrap.style.display = isInvoice ? 'none' : 'inline-flex';
+    if (titleEl) {
+        titleEl.textContent = isInvoice ? 'WHOLESALE BILLING STATEMENT / DR' : 'DELIVERY RECEIPT (DR)';
+    }
+
+    document.querySelectorAll('.invoice-only-block').forEach(el => {
+        el.style.display = isInvoice ? 'inline-block' : 'none';
+    });
+    document.querySelectorAll('.invoice-only-flex').forEach(el => {
+        el.style.display = isInvoice ? 'flex' : 'none';
+    });
+
+    const safeOrderId = String(ORDER_ID || '').replace(/[\\/:*?"<>|]/g, '-');
+    document.title = isInvoice
+        ? `${BRAND_NAME}_Billing_${safeOrderId}`
+        : `${BRAND_NAME}_${safeOrderId}`;
+
+    if (!isInvoice) {
+        applyDispatchFilter();
+    }
+}
+
+function toggleOptionalBlocks() {
+    const showQc = document.getElementById('qcChecklistToggle')?.checked;
+    const qcBar = document.getElementById('qcChecklistBar');
+    if (qcBar) qcBar.style.display = showQc ? 'flex' : 'none';
+
+    const showPay = document.getElementById('payLedgerToggle')?.checked;
+    const payBox = document.getElementById('paymentHistoryBox');
+    if (payBox) payBox.style.display = showPay ? 'block' : 'none';
+}
+
+function applyBlankDate() {
+    const isBlank = document.getElementById('blankDateToggle')?.checked;
+    document.querySelectorAll('.date-target').forEach(el => {
+        el.innerHTML = isBlank ? '&nbsp;' : (el.getAttribute('data-val') || '');
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    applyPaperSize();
+    applyDrView();
+    toggleOptionalBlocks();
+    applyBlankDate();
+});
+</script>
+
+</body>
+</html>

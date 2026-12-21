@@ -224,6 +224,10 @@
 </head>
 <body>
 
+    {% set _mode = business_mode|default('hybrid') %}
+    {% set _show_cafe = has_cafe_features if has_cafe_features is defined else (_mode in ['cafe', 'hybrid']) %}
+    {% set _show_dist = has_distribution_features if has_distribution_features is defined else (_mode in ['distribution', 'hybrid']) %}
+
     <div class="sidebar">
         <!-- COLLAPSE TOGGLE -->
         <div class="toggle-container">
@@ -234,13 +238,16 @@
 
         <div class="sidebar-title">INVENTORY</div>
         
-        <!-- OPERATOR IDENTITY & CLEARANCE BADGE -->
+        <!-- OPERATOR IDENTITY, CLEARANCE & EDITION BADGE -->
         <div class="sidebar-subtitle">
             <div class="text-white fw-bold text-uppercase">{{ username }} Operations</div>
             <div style="font-size: 11px; color: #60a5fa; margin-top: 2px;">
                 👤 {{ session.get('staff_username', username)|capitalize }}
                 <span class="badge bg-dark border border-secondary text-warning" style="font-size: 9px; padding: 2px 4px;">
                     {{ 'Admin' if session.get('staff_role') == 'Platform Owner Admin' else ('Manager' if session.get('staff_role') == 'Store Manager' else 'Crew') }}
+                </span>
+                <span class="badge bg-dark border border-secondary {{ 'text-warning' if _mode == 'cafe' else ('text-info' if _mode == 'distribution' else 'text-light') }}" style="font-size: 9px; padding: 2px 4px;">
+                    {{ 'Café' if _mode == 'cafe' else ('Dist' if _mode == 'distribution' else 'Hybrid') }}
                 </span>
             </div>
         </div>
@@ -255,50 +262,60 @@
             <span class="nav-icon">🖥️</span> <span class="nav-text">Counter POS</span>
         </a>
         
-        <!-- PLATFORM OWNER ADMIN ONLY: Products, Categories, Modifiers, Discounts, Recipes -->
+        <!-- PLATFORM OWNER ADMIN ONLY: Products, Categories, Modifiers, Discounts, Recipes, Ingredients/Catalog -->
         {% if session.get('staff_role') == 'Platform Owner Admin' %}
-            {% set is_items_active = ('products' in request.path or 'categories' in request.path or 'modifiers' in request.path or 'discounts' in request.path) %}
-            
-            <a href="#itemsSubmenu" 
-               data-bs-toggle="collapse" 
-               aria-expanded="{{ 'true' if is_items_active else 'false' }}" 
-               class="d-flex justify-content-between align-items-center {{ 'active' if is_items_active else '' }}" 
-               title="Items">
-                <div>
-                    <span class="nav-icon">🛍️</span> 
-                    <span class="nav-text">Items</span>
+            {% if _show_cafe %}
+                {% set is_items_active = ('products' in request.path or 'categories' in request.path or 'modifiers' in request.path or 'discounts' in request.path) %}
+                
+                <a href="#itemsSubmenu" 
+                   data-bs-toggle="collapse" 
+                   aria-expanded="{{ 'true' if is_items_active else 'false' }}" 
+                   class="d-flex justify-content-between align-items-center {{ 'active' if is_items_active else '' }}" 
+                   title="Items">
+                    <div>
+                        <span class="nav-icon">🛍️</span> 
+                        <span class="nav-text">Items</span>
+                    </div>
+                    <span class="dropdown-caret nav-text font-monospace" style="font-size: 10px;">{{ '▲' if is_items_active else '▼' }}</span>
+                </a>
+
+                <div class="collapse {{ 'show' if is_items_active else '' }} submenu-container" id="itemsSubmenu">
+                    <a href="/portal/{{ username }}/products" class="submenu-item {{ 'active' if 'products' in request.path else '' }}" title="Item List">
+                        <span class="nav-icon" style="font-size: 10px;">•</span> <span class="nav-text">Item List</span>
+                    </a>
+                    <a href="/portal/{{ username }}/categories" class="submenu-item {{ 'active' if 'categories' in request.path else '' }}" title="Categories">
+                        <span class="nav-icon" style="font-size: 10px;">•</span> <span class="nav-text">Categories</span>
+                    </a>
+                    <a href="/portal/{{ username }}/modifiers" class="submenu-item {{ 'active' if 'modifiers' in request.path else '' }}" title="Modifiers">
+                        <span class="nav-icon" style="font-size: 10px;">•</span> <span class="nav-text">Modifiers</span>
+                    </a>
+                    <a href="/portal/{{ username }}/discounts" class="submenu-item {{ 'active' if 'discounts' in request.path else '' }}" title="Discounts">
+                        <span class="nav-icon" style="font-size: 10px;">•</span> <span class="nav-text">Discounts</span>
+                    </a>
                 </div>
-                <span class="dropdown-caret nav-text font-monospace" style="font-size: 10px;">{{ '▲' if is_items_active else '▼' }}</span>
+            {% endif %}
+
+            <a href="/portal/{{ username }}/ingredients" class="{{ 'active' if 'ingredients' in request.path else '' }}" title="{{ 'Stock Catalog' if _mode == 'distribution' else 'Ingredients' }}">
+                <span class="nav-icon">🍎</span> <span class="nav-text">{{ 'Stock Catalog' if _mode == 'distribution' else 'Ingredients' }}</span>
             </a>
 
-            <div class="collapse {{ 'show' if is_items_active else '' }} submenu-container" id="itemsSubmenu">
-                <a href="/portal/{{ username }}/products" class="submenu-item {{ 'active' if 'products' in request.path else '' }}" title="Item List">
-                    <span class="nav-icon" style="font-size: 10px;">•</span> <span class="nav-text">Item List</span>
+            {% if _show_cafe %}
+                <a href="/portal/{{ username }}/recipes" class="{{ 'active' if 'recipes' in request.path else '' }}" title="Recipes (Linked)">
+                    <span class="nav-icon">🍕</span> <span class="nav-text">Recipes (Linked)</span>
                 </a>
-                <a href="/portal/{{ username }}/categories" class="submenu-item {{ 'active' if 'categories' in request.path else '' }}" title="Categories">
-                    <span class="nav-icon" style="font-size: 10px;">•</span> <span class="nav-text">Categories</span>
-                </a>
-                <a href="/portal/{{ username }}/modifiers" class="submenu-item {{ 'active' if 'modifiers' in request.path else '' }}" title="Modifiers">
-                    <span class="nav-icon" style="font-size: 10px;">•</span> <span class="nav-text">Modifiers</span>
-                </a>
-                <a href="/portal/{{ username }}/discounts" class="submenu-item {{ 'active' if 'discounts' in request.path else '' }}" title="Discounts">
-                    <span class="nav-icon" style="font-size: 10px;">•</span> <span class="nav-text">Discounts</span>
-                </a>
-            </div>
-
-            <a href="/portal/{{ username }}/ingredients" class="{{ 'active' if 'ingredients' in request.path else '' }}" title="Ingredients">
-                <span class="nav-icon">🍎</span> <span class="nav-text">Ingredients</span>
-            </a>
-            <a href="/portal/{{ username }}/recipes" class="{{ 'active' if 'recipes' in request.path else '' }}" title="Recipes (Linked)">
-                <span class="nav-icon">🍕</span> <span class="nav-text">Recipes (Linked)</span>
-            </a>
+            {% endif %}
         {% endif %}
 
-        <!-- STORE MANAGERS & PLATFORM OWNER ADMINS: Sales Ledger & Shift Voids -->
+        <!-- STORE MANAGERS & PLATFORM OWNER ADMINS: Sales Ledger, Distribution & Shift Voids -->
         {% if session.get('staff_role') in ['Platform Owner Admin', 'Store Manager'] %}
             <a href="/portal/{{ username }}/sales" class="{{ 'active' if 'sales' in request.path else '' }}" title="Sales">
                 <span class="nav-icon">💰</span> <span class="nav-text">Sales</span>
             </a>
+            {% if _show_dist %}
+                <a href="/portal/{{ username }}/distribution" class="{{ 'active' if 'distribution' in request.path else '' }}" title="Distribution">
+                    <span class="nav-icon">🚚</span> <span class="nav-text">Distribution</span>
+                </a>
+            {% endif %}
             <a href="/portal/{{ username }}/corrections" class="{{ 'active' if 'corrections' in request.path else '' }}" title="Corrections">
                 <span class="nav-icon">🛑</span> <span class="nav-text">Corrections</span>
             </a>

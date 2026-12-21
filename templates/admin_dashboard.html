@@ -125,6 +125,10 @@
         .status-badge-trial { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
         .status-badge-suspended { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
 
+        .mode-badge-cafe { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
+        .mode-badge-distribution { background: rgba(6, 182, 212, 0.18); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.45); }
+        .mode-badge-hybrid { background: rgba(168, 85, 247, 0.18); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.45); }
+
         .modal-content-custom {
             background-color: #181824 !important;
             border: 1px solid #38384e !important;
@@ -219,6 +223,15 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label-custom">Business Mode (Edition):</label>
+                        <select name="business_mode" class="form-select">
+                            <option value="hybrid" selected>Hybrid (Café + Distribution — All Modules)</option>
+                            <option value="cafe">Café / Restaurant Only (POS, Menu, Recipes, Prep)</option>
+                            <option value="distribution">Distribution / Wholesale Only (Catalog, DRs, Clients, A/R)</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label-custom">Subscription Tier Status:</label>
                         <select name="status" class="form-select">
                             <option value="Active" selected>Active (Full Operational Access)</option>
@@ -248,7 +261,7 @@
                                 <th>CLIENT & PASSWORD</th>
                                 <th>INVENTORY / MENU</th>
                                 <th>DB FOOTPRINT</th>
-                                <th>STATUS</th>
+                                <th>EDITION & STATUS</th>
                                 <th class="text-end pe-3">CONSULTANT ACTIONS</th>
                             </tr>
                         </thead>
@@ -287,9 +300,14 @@
                                     <span class="font-monospace text-white fw-bold">{{ user.size_kb }} KB</span>
                                 </td>
                                 <td>
-                                    <span class="badge px-2 py-1 font-monospace {% if user.status == 'Active' %}status-badge-active{% elif user.status == 'Trial' %}status-badge-trial{% else %}status-badge-suspended{% endif %}">
-                                        {{ user.status }}
-                                    </span>
+                                    <div class="d-flex flex-column gap-1 align-items-start">
+                                        <span class="badge px-2 py-1 font-monospace {% if user.business_mode == 'cafe' %}mode-badge-cafe{% elif user.business_mode == 'distribution' %}mode-badge-distribution{% else %}mode-badge-hybrid{% endif %}">
+                                            {% if user.business_mode == 'cafe' %}CAFE ONLY{% elif user.business_mode == 'distribution' %}DISTRIBUTION{% else %}HYBRID{% endif %}
+                                        </span>
+                                        <span class="badge px-2 py-1 font-monospace {% if user.status == 'Active' %}status-badge-active{% elif user.status == 'Trial' %}status-badge-trial{% else %}status-badge-suspended{% endif %}">
+                                            {{ user.status }}
+                                        </span>
+                                    </div>
                                 </td>
                                 <td class="text-end pe-3 text-nowrap">
                                     <a href="/admin/impersonate/{{ user.username }}" target="_blank" class="btn btn-sm btn-outline-info py-0 px-2 fw-bold me-1" style="font-size: 11.5px;" title="Jump directly into client back-office as Owner Admin">
@@ -328,6 +346,14 @@
                                                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                             </div>
                                             <div class="modal-body p-3">
+                                                <div class="mb-3">
+                                                    <label class="form-label-custom">Business Mode (Edition):</label>
+                                                    <select name="new_business_mode" class="form-select form-select-sm">
+                                                        <option value="hybrid" {% if user.business_mode == 'hybrid' %}selected{% endif %}>Hybrid (Café + Distribution)</option>
+                                                        <option value="cafe" {% if user.business_mode == 'cafe' %}selected{% endif %}>Café / Restaurant Only</option>
+                                                        <option value="distribution" {% if user.business_mode == 'distribution' %}selected{% endif %}>Distribution / Wholesale Only</option>
+                                                    </select>
+                                                </div>
                                                 <div class="mb-3">
                                                     <label class="form-label-custom">Subscription Status:</label>
                                                     <select name="new_status" class="form-select form-select-sm">
