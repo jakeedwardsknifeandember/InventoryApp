@@ -1,7 +1,8 @@
-# routes/inventory.py - Stock Inventory Module with RBAC, Brand Display Support, Dynamic Packaging, Per-Line Supplier Discounts, Dual-Input Yield Prep, Dual-Layout Count Sheets, Station-Filtered Stock Order (Latest Supplier Price) & Stock Receiving Forms
+# routes/inventory.py - Stock Inventory Module with RBAC, Brand Display Support, Dynamic Packaging, Per-Line Supplier Discounts, Auto Bank/Transfer Fee Expense, Dual-Input Yield Prep, Dual-Layout Count Sheets, Station-Filtered Stock Order (Latest Supplier Price) & Stock Receiving Forms
 from flask import Blueprint, request, redirect, session, render_template
 from modules.database import InventoryDB, _clean_brand, format_ingredient_display_name
 from routes.settings import get_store_settings
+from urllib.parse import quote
 import pandas as pd
 import sqlite3
 import json
@@ -114,7 +115,7 @@ def web_inventory_tab(username):
                 new_station_map[str(iid)] = locs
 
             save_inventory_station_map(client_db_path, new_station_map)
-            return redirect(f"/portal/{username}/inventory?type={current_type}&msg=Success: Saved Bar, Kitchen & Outside Stock station assignments.&alert_type=success")
+            return redirect(f"/portal/{username}/inventory?type={current_type}&msg={quote('Success: Saved Bar, Kitchen & Outside Stock station assignments.')}&alert_type=success")
 
         # Crew Security Gate: Crew cannot perform physical raw count reconciliation
         if is_crew and action == 'reconcile_stock':
@@ -132,7 +133,7 @@ def web_inventory_tab(username):
             if 'Brand' not in ingredients_df.columns:
                 ingredients_df['Brand'] = ''
 
-            # 1. PROCESS SUPPLY DELIVERIES (WEIGHTED AVG ON NET COST + PRESERVED LIST PRICE WHEN SUPPLIER DISCOUNT APPLIED)
+            # 1. PROCESS SUPPLY DELIVERIES (WEIGHTED AVG ON NET COST + PRESERVED LIST PRICE + SEPARATE TRANSFER FEE EXPENSE)
             if action == 'receive_stock':
                 ing_ids = request.form.getlist('ingredient_id[]')
                 quantities = request.form.getlist('quantity[]')
@@ -144,6 +145,14 @@ def web_inventory_tab(username):
                 received_by = request.form.get('received_by', '').strip()
                 delivery_notes = request.form.get('delivery_notes', '').strip()
                 payment_method = request.form.get('payment_method', 'Invoice/Terms').strip()
+
+                raw_transfer_fee = str(request.form.get('transfer_fee', '0') or '0').strip().replace(',', '')
+                try:
+                    transfer_fee = round(max(0.0, float(raw_transfer_fee)), 2)
+                    if math.isnan(transfer_fee) or math.isinf(transfer_fee):
+                        transfer_fee = 0.0
+                except (ValueError, TypeError):
+                    transfer_fee = 0.0
 
                 if not supplier or not received_by:
                     return redirect(f"/portal/{username}/inventory?type={current_type}&error=Compliance Error: Supplier name and Receiver identity are mandatory.")
@@ -271,8 +280,23 @@ def web_inventory_tab(username):
                             'Notes': f"Auto-weighted net cost matrix recalculated via {cost_price_col}; pre-discount Purchase_Cost list price preserved."
                         })
 
+                    fee_msg_suffix = ""
+                    if transfer_fee > 0:
+                        fee_desc = f"Bank / E-Wallet Transfer Fee: {supplier} Delivery ({delivery_notes})" if delivery_notes else f"Bank / E-Wallet Transfer Fee: {supplier} Stock Delivery"
+                        client_db.add_expense({
+                            'Expense_Date': date_str,
+                            'Expense_Type': 'Operational',
+                            'Description': fee_desc,
+                            'Amount': transfer_fee,
+                            'Category': 'Bank & Transfer Fees',
+                            'Payment_Method': payment_method,
+                            'Notes': f"Auto-logged transfer fee on bulk stock delivery from {supplier} (Rec'd by: {received_by}). Kept separate from item WAC."
+                        })
+                        total_outflow = total_delivery_expense + transfer_fee
+                        fee_msg_suffix = f" Bank/transfer fee of PHP {transfer_fee:,.2f} logged separately under Bank & Transfer Fees (Total Outflow: PHP {total_outflow:,.2f})."
+
                     total_packs_disp = int(total_packs_received) if total_packs_received % 1 == 0 else round(total_packs_received, 2)
-                    feedback_msg = f"Success: Processed delivery for {logged_count} line item(s) ({total_packs_disp:,} total packs/units) from supplier: {supplier}. Net invoice total of PHP {total_delivery_expense:,.2f} pushed to accounting."
+                    feedback_msg = f"Success: Processed delivery for {logged_count} line item(s) ({total_packs_disp:,} total packs/units) from supplier: {supplier}. Net invoice total of PHP {total_delivery_expense:,.2f} pushed to accounting.{fee_msg_suffix}"
                     alert_type = "success"
 
             # 2. DUAL-INPUT PROPORTIONAL YIELD KITCHEN PREP ENGINE
@@ -339,7 +363,7 @@ def web_inventory_tab(username):
 
                 if insufficient_stocks:
                     error_details = "; ".join(insufficient_stocks)
-                    return redirect(f"/portal/{username}/inventory?type=PREPPED&error=Shortage Warning: Cannot complete prep run. Deficits: {error_details}")
+                    return redirect(f"/portal/{username}/inventory?type=PREPPED&error={quote('Shortage Warning: Cannot complete prep run. Deficits: ' + error_details)}")
 
                 target_idx = ingredients_df[ingredients_df['Ingredient_ID'] == str(prep_ing_id)].index
                 target_name = _row_display_name(ingredients_df.loc[target_idx[0]]) if not target_idx.empty else "Prepped Item"
@@ -537,7 +561,8 @@ def web_inventory_tab(username):
                     alert_type = "info" if abs(total_variance_value) < 100.0 else "warning"
 
             client_db.update_all_product_costs()
-            return redirect(f"/portal/{username}/inventory?type={current_type}&msg={feedback_msg}&alert_type={alert_type}")
+            msg_encoded = quote(str(feedback_msg)) if feedback_msg else ''
+            return redirect(f"/portal/{username}/inventory?type={current_type}&msg={msg_encoded}&alert_type={quote(str(alert_type))}")
 
     # ===== GET METHOD: RENDER DATA LAYOUT FILTERS =====
     inventory_df = client_db.get_inventory_status()
@@ -744,7 +769,7 @@ def web_inventory_tab(username):
         prepped_options_json=json.dumps(prepped_dropdown_options),
         current_type=current_type,
         msg=request.args.get('msg', feedback_msg),
-        alert_type=alert_type,
+        alert_type=request.args.get('alert_type', alert_type),
         current_search=search_query,
         current_category=category_filter,
         current_filter_date=filter_date,

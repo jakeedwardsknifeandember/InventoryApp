@@ -385,12 +385,24 @@
                             <button type="button" class="btn btn-sm btn-outline-light fw-bold py-1 px-2" data-bs-toggle="modal" data-bs-target="#orderDetailModal{{ loop.index }}">
                                 View
                             </button>
+                            {% if o.Status != 'Cancelled' %}
+                            <button type="button"
+                                    class="btn btn-sm btn-warning text-dark fw-bold py-1 px-2"
+                                    data-order-id="{{ o.Order_ID }}"
+                                    onclick="openEditOrderModal(this.dataset.orderId)">
+                                Edit
+                            </button>
+                            {% endif %}
                             <a href="/portal/{{ username }}/distribution/order/{{ o.Order_ID }}/print?view=invoice" target="_blank" class="btn btn-sm btn-info text-dark fw-bold py-1 px-2">
                                 Print DR
                             </a>
                             {% if o.Status != 'Cancelled' and o.Balance_Due > 0.01 %}
                             <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2"
-                                    onclick="openRecordPaymentModal('{{ o.Order_ID }}', '{{ o.Client_Name|escape }}', '{{ '%.2f'|format(o.Balance_Due) }}', 'orders')">
+                                    data-order-id="{{ o.Order_ID }}"
+                                    data-client-name="{{ o.Client_Name }}"
+                                    data-balance="{{ '%.2f'|format(o.Balance_Due) }}"
+                                    data-return-tab="orders"
+                                    onclick="openRecordPaymentModalBtn(this)">
                                 Pay
                             </button>
                             {% endif %}
@@ -471,6 +483,7 @@
                                             {% if it.Supplier_Paid %}
                                                 <span class="badge bg-success ms-1" style="font-size: 9.5px;">Sup. Paid ({{ it.Supplier_Payment_Date or 'Yes' }})</span>
                                                 {% if it.Supplier_Payment_Ref %}<span class="high-contrast-muted ms-1">Ref: {{ it.Supplier_Payment_Ref }}</span>{% endif %}
+                                                {% if (it.Supplier_Transfer_Fee|default(0)) > 0 %}<span class="text-warning ms-1 font-monospace">+Fee PHP {{ "{:,.2f}".format(it.Supplier_Transfer_Fee) }}</span>{% endif %}
                                             {% elif o.Status != 'Cancelled' %}
                                                 <span class="badge bg-warning text-dark ms-1" style="font-size: 9.5px;">Sup. Unpaid</span>
                                                 <button type="button"
@@ -525,6 +538,9 @@
                                             <th>Method</th>
                                             <th>Ref #</th>
                                             <th class="text-end">Amount</th>
+                                            {% if o.Status != 'Cancelled' %}
+                                            <th class="text-end">Edit</th>
+                                            {% endif %}
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -535,6 +551,25 @@
                                             <td>{{ p.Method }}</td>
                                             <td>{{ p.Reference_No or '—' }}</td>
                                             <td class="text-end font-monospace text-success fw-bold">PHP {{ "{:,.2f}".format(p.Amount) }}</td>
+                                            {% if o.Status != 'Cancelled' %}
+                                            <td class="text-end">
+                                                <button type="button"
+                                                        class="btn btn-xs btn-outline-warning py-0 px-2 fw-bold"
+                                                        style="font-size: 10.5px;"
+                                                        data-payment-id="{{ p.Payment_ID }}"
+                                                        data-order-id="{{ o.Order_ID }}"
+                                                        data-client-name="{{ o.Client_Name }}"
+                                                        data-date="{{ p.Payment_Date }}"
+                                                        data-amount="{{ '%.2f'|format(p.Amount) }}"
+                                                        data-method="{{ p.Method }}"
+                                                        data-ref="{{ p.Reference_No or '' }}"
+                                                        data-notes="{{ p.Notes or '' }}"
+                                                        data-return-tab="orders"
+                                                        onclick="openEditPaymentModal(this)">
+                                                    Edit
+                                                </button>
+                                            </td>
+                                            {% endif %}
                                         </tr>
                                         {% endfor %}
                                     </tbody>
@@ -587,6 +622,14 @@
                         <a href="/portal/{{ username }}/distribution/order/{{ o.Order_ID }}/print?view=dr" target="_blank" class="btn btn-sm btn-outline-info fw-bold">
                             Print Blind DR (No Prices)
                         </a>
+                        {% if o.Status != 'Cancelled' %}
+                        <button type="button"
+                                class="btn btn-sm btn-warning text-dark fw-bold"
+                                data-order-id="{{ o.Order_ID }}"
+                                onclick="openEditOrderModal(this.dataset.orderId)">
+                            Edit DR / Items
+                        </button>
+                        {% endif %}
                         {% if o.has_dropship and o.Status != 'Cancelled' and (o.supplier_unpaid_total|default(0)) > 0.01 %}
                         <button type="button"
                                 class="btn btn-sm fw-bold text-white"
@@ -832,7 +875,11 @@
                                 <td class="text-end font-monospace fw-bold text-warning">PHP {{ "{:,.2f}".format(o.Balance_Due) }}</td>
                                 <td class="text-end text-nowrap">
                                     <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2"
-                                            onclick="openRecordPaymentModal('{{ o.Order_ID }}', '{{ o.Client_Name|escape }}', '{{ '%.2f'|format(o.Balance_Due) }}', 'receivables')">
+                                            data-order-id="{{ o.Order_ID }}"
+                                            data-client-name="{{ o.Client_Name }}"
+                                            data-balance="{{ '%.2f'|format(o.Balance_Due) }}"
+                                            data-return-tab="receivables"
+                                            onclick="openRecordPaymentModalBtn(this)">
                                         Record Payment
                                     </button>
                                 </td>
@@ -860,7 +907,7 @@
                                 <th>Date / ID</th>
                                 <th>Order &amp; Method</th>
                                 <th class="text-end">Amount</th>
-                                <th class="text-end">Undo</th>
+                                <th class="text-end">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -875,8 +922,23 @@
                                     <div class="high-contrast-muted">{{ p.Reference_No or p.Notes or 'Recorded by ' ~ p.Recorded_By }}</div>
                                 </td>
                                 <td class="text-end font-monospace text-success fw-bold">PHP {{ "{:,.2f}".format(p.Amount) }}</td>
-                                <td class="text-end">
-                                    <form method="post" action="/portal/{{ username }}/distribution" onsubmit="return confirm('Remove payment {{ p.Payment_ID }} (PHP {{ '%.2f'|format(p.Amount) }})? The order balance will be recalculated.');">
+                                <td class="text-end text-nowrap">
+                                    <button type="button"
+                                            class="btn btn-xs btn-outline-warning py-0 px-2 me-1 fw-bold"
+                                            style="font-size: 11px;"
+                                            data-payment-id="{{ p.Payment_ID }}"
+                                            data-order-id="{{ p.Order_ID }}"
+                                            data-client-name=""
+                                            data-date="{{ p.Payment_Date }}"
+                                            data-amount="{{ '%.2f'|format(p.Amount) }}"
+                                            data-method="{{ p.Method }}"
+                                            data-ref="{{ p.Reference_No or '' }}"
+                                            data-notes="{{ p.Notes or '' }}"
+                                            data-return-tab="receivables"
+                                            onclick="openEditPaymentModal(this)">
+                                        Edit
+                                    </button>
+                                    <form method="post" action="/portal/{{ username }}/distribution" class="d-inline" onsubmit="return confirm('Remove payment {{ p.Payment_ID }} (PHP {{ '%.2f'|format(p.Amount) }})? The order balance will be recalculated.');">
                                         <input type="hidden" name="action_type" value="delete_payment">
                                         <input type="hidden" name="payment_id" value="{{ p.Payment_ID }}">
                                         <input type="hidden" name="return_tab" value="receivables">
@@ -905,7 +967,7 @@
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
             <div>
                 <h5 class="fw-bold text-white m-0" style="font-size: 15px;">Dropship Fulfillment &amp; Supplier Payables Tracker</h5>
-                <small class="high-contrast-muted">Track direct-from-supplier shipments (QC syrups, coffee beans, etc.) and whether you have settled each supplier. Marking Paid here tracks remittance only and will not double-count into Operating Expenses.</small>
+                <small class="high-contrast-muted">Track direct-from-supplier shipments (QC syrups, coffee beans, etc.) and whether you have settled each supplier. Marking Paid records remittance without double-counting COGS; optional transfer fees auto-log to Bank &amp; Transfer Fees.</small>
             </div>
             <div class="text-end font-monospace small">
                 <span class="high-contrast-muted">Unpaid Total:</span>
@@ -983,6 +1045,9 @@
                                 </div>
                                 {% if ds.Supplier_Payment_Ref %}
                                 <div class="text-info font-monospace" style="font-size: 10px;">Ref: {{ ds.Supplier_Payment_Ref }}</div>
+                                {% endif %}
+                                {% if (ds.Supplier_Transfer_Fee|default(0)) > 0 %}
+                                <div class="text-warning font-monospace" style="font-size: 10px;">Transfer Fee: PHP {{ "{:,.2f}".format(ds.Supplier_Transfer_Fee) }}</div>
                                 {% endif %}
                             {% else %}
                                 <span class="badge bg-warning text-dark">Unpaid</span>
@@ -1128,17 +1193,19 @@
 </div>
 
 <!-- ==========================================================================
-     MODAL 1: CREATE WHOLESALE ORDER / DELIVERY RECEIPT (DR)
+     MODAL 1: CREATE OR EDIT WHOLESALE ORDER / DELIVERY RECEIPT (DR)
      ========================================================================== -->
 <div class="modal fade" id="createOrderModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content modal-custom-content shadow-lg">
             <form method="post" action="/portal/{{ username }}/distribution" id="createOrderForm">
-                <input type="hidden" name="action_type" value="create_order">
+                <input type="hidden" name="action_type" id="ordActionTypeInput" value="create_order">
+                <input type="hidden" name="order_id" id="ordEditOrderIdInput" value="">
+                <input type="hidden" name="return_tab" id="ordReturnTabInput" value="{{ active_tab }}">
                 <div class="modal-custom-header d-flex justify-content-between align-items-center">
                     <div>
-                        <h5 class="fw-bold m-0 text-success">Create Wholesale Order &amp; Delivery Receipt (DR)</h5>
-                        <small class="high-contrast-muted">Mix base-stocked items (Warehouse) and direct-from-supplier items (Dropship) on one DR. Dropship lines skip local stock deduction.</small>
+                        <h5 class="fw-bold m-0 text-success" id="ordModalTitle">Create Wholesale Order &amp; Delivery Receipt (DR)</h5>
+                        <small class="high-contrast-muted" id="ordModalSubtitle">Mix base-stocked items (Warehouse) and direct-from-supplier items (Dropship) on one DR. Dropship lines skip local stock deduction.</small>
                     </div>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
@@ -1160,11 +1227,11 @@
                         </div>
                         <div class="col-md-2">
                             <label class="form-label-custom">Order Date:</label>
-                            <input type="date" name="order_date" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" value="{{ today_str }}" required>
+                            <input type="date" name="order_date" id="ordOrderDateInput" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" value="{{ today_str }}" required>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label-custom">Client PO Ref #:</label>
-                            <input type="text" name="po_ref" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Optional">
+                            <input type="text" name="po_ref" id="ordPoRefInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Optional">
                         </div>
                     </div>
 
@@ -1187,7 +1254,7 @@
                         </div>
                         <div class="col-md-3">
                             <label class="form-label-custom">Order Status:</label>
-                            <select name="order_status" class="form-select form-select-sm bg-dark text-white border-warning fw-bold">
+                            <select name="order_status" id="ordStatusSelect" class="form-select form-select-sm bg-dark text-white border-warning fw-bold">
                                 <option value="Confirmed" selected>Confirmed (Deduct Warehouse Stock)</option>
                                 <option value="Delivered">Delivered (Deduct Warehouse Stock)</option>
                                 <option value="Draft">Draft / Quote (Do Not Deduct Stock)</option>
@@ -1202,7 +1269,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label-custom">Delivery / Driver Notes:</label>
-                            <input type="text" name="notes" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. Delivery fee paid by client upon receiving">
+                            <input type="text" name="notes" id="ordNotesInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. Delivery fee paid by client upon receiving">
                         </div>
                     </div>
                     <input type="hidden" name="terms_days" id="ordTermsDaysInput" value="0">
@@ -1261,14 +1328,14 @@
                                         <input type="number" step="0.01" min="0" name="delivery_fee" id="ordDeliveryFeeInput" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" value="0.00" oninput="recalcOrderBuilderTotals()">
                                     </div>
                                 </div>
-                                <div class="row g-2 mb-2">
+                                <div id="ordInitialPayBlock" class="row g-2 mb-2">
                                     <div class="col-md-4">
                                         <label class="form-label-custom text-success">Initial Payment (Optional):</label>
-                                        <input type="number" step="0.01" min="0" name="initial_payment" class="form-control form-control-sm bg-dark text-white border-success font-monospace" value="0.00" placeholder="0.00">
+                                        <input type="number" step="0.01" min="0" name="initial_payment" id="ordInitialPayInput" class="form-control form-control-sm bg-dark text-white border-success font-monospace" value="0.00" placeholder="0.00">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label-custom">Pay Method:</label>
-                                        <select name="initial_payment_method" class="form-select form-select-sm bg-dark text-white border-secondary">
+                                        <select name="initial_payment_method" id="ordInitialPayMethodSelect" class="form-select form-select-sm bg-dark text-white border-secondary">
                                             {% for m in payment_methods %}
                                             <option value="{{ m }}">{{ m }}</option>
                                             {% endfor %}
@@ -1276,8 +1343,11 @@
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label-custom">Ref #:</label>
-                                        <input type="text" name="initial_payment_ref" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="GCash / Bank ref">
+                                        <input type="text" name="initial_payment_ref" id="ordInitialPayRefInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="GCash / Bank ref">
                                     </div>
+                                </div>
+                                <div id="ordEditPaymentNote" class="small text-info mb-2 p-2 rounded" style="display: none; background: #17255433; border: 1px solid #3b82f655;">
+                                    Existing client payments are preserved automatically and Balance Due recalculates on save. To change a recorded payment's method or amount, click <strong>Edit</strong> on that payment inside <strong>View</strong> or <strong>Receivables &amp; Payments</strong>.
                                 </div>
                                 <div class="form-check form-switch mb-1">
                                     <input class="form-check-input" type="checkbox" name="save_contract_prices" value="yes" id="ordSaveContractChk">
@@ -1303,7 +1373,7 @@
                                 <div class="border-top border-secondary pt-2 mt-2 small">
                                     <div class="d-flex justify-content-between high-contrast-muted"><span>Estimated Total COGS:</span><span id="ordCogsDisplay">PHP 0.00</span></div>
                                     <div class="d-flex justify-content-between" id="ordDropshipCogsRow" style="display: none !important; color: #c4b5fd;">
-                                        <span>↳ Dropship Supplier Cost:</span>
+                                        <span>&#8627; Dropship Supplier Cost:</span>
                                         <span id="ordDropshipCogsDisplay">PHP 0.00</span>
                                     </div>
                                     <div class="d-flex justify-content-between fw-bold"><span class="text-white">Estimated Gross Profit:</span><span id="ordProfitDisplay" class="text-success">PHP 0.00 (0.0%)</span></div>
@@ -1314,7 +1384,7 @@
                 </div>
                 <div class="modal-custom-footer text-end">
                     <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-success fw-bold px-4">Create Wholesale Order / DR</button>
+                    <button type="submit" id="ordSubmitBtn" class="btn btn-sm btn-success fw-bold px-4">Create Wholesale Order / DR</button>
                 </div>
             </form>
         </div>
@@ -1443,6 +1513,62 @@
 </div>
 
 <!-- ==========================================================================
+     MODAL 3B: EDIT RECORDED CLIENT PAYMENT (CHANGE METHOD / DATE / AMOUNT / REF)
+     ========================================================================== -->
+<div class="modal fade" id="editPaymentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg" style="border-color: #f59e0b;">
+            <form method="post" action="/portal/{{ username }}/distribution">
+                <input type="hidden" name="action_type" value="edit_payment">
+                <input type="hidden" name="payment_id" id="editPayIdInput">
+                <input type="hidden" name="return_tab" id="editPayReturnTabInput" value="{{ active_tab }}">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold m-0 text-warning">Edit Recorded Client Payment</h5>
+                        <small class="high-contrast-muted" id="editPaySubtitle"></small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Amount Received (PHP) *:</label>
+                            <input type="number" step="0.01" min="0.01" name="amount" id="editPayAmountInput" required class="form-control bg-dark text-white border-warning font-monospace fw-bold">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Payment Date:</label>
+                            <input type="date" name="payment_date" id="editPayDateInput" required class="form-control bg-dark text-white border-secondary font-monospace">
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Payment Method:</label>
+                            <select name="method" id="editPayMethodSelect" class="form-select bg-dark text-white border-warning fw-bold">
+                                {% for m in payment_methods %}
+                                <option value="{{ m }}">{{ m }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Reference / Check #:</label>
+                            <input type="text" name="reference_no" id="editPayRefInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. GCash / Bank Ref #">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label-custom">Notes:</label>
+                        <input type="text" name="notes" id="editPayNotesInput" class="form-control bg-dark text-white border-secondary" placeholder="Optional remarks...">
+                    </div>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold px-4">Save Payment Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
      MODAL 4: ADD / UPDATE CLIENT CONTRACT PRICE
      ========================================================================== -->
 <div class="modal fade" id="addContractPriceModal" tabindex="-1" aria-hidden="true">
@@ -1507,7 +1633,7 @@
 </div>
 
 <!-- ==========================================================================
-     MODAL 5: MARK DROPSHIP SUPPLIER PAID
+     MODAL 5: MARK DROPSHIP SUPPLIER PAID (+ OPTIONAL BANK / TRANSFER FEE)
      ========================================================================== -->
 <div class="modal fade" id="supplierPaymentModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -1526,9 +1652,19 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4">
-                    <div class="p-2 px-3 rounded mb-3 font-monospace d-flex justify-content-between align-items-center" style="background: #161622; border: 1px solid #3f3f46;">
-                        <span class="small high-contrast-muted">Supplier Cost Due:</span>
-                        <span class="fw-bold text-warning fs-6" id="supPayAmountDisplay">PHP 0.00</span>
+                    <div class="p-2 px-3 rounded mb-3 font-monospace" style="background: #161622; border: 1px solid #3f3f46;">
+                        <div class="d-flex justify-content-between align-items-center small">
+                            <span class="high-contrast-muted">Supplier Cost Due:</span>
+                            <span class="fw-bold text-white" id="supPayAmountDisplay">PHP 0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small mt-1">
+                            <span class="high-contrast-muted">Transfer / Bank Fee:</span>
+                            <span class="fw-bold text-warning" id="supPayFeePreview">PHP 0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center border-top border-secondary pt-1 mt-1">
+                            <span class="small fw-bold text-info">Total Wallet Outflow:</span>
+                            <span class="fw-bold text-warning fs-6" id="supPayTotalOutflowDisplay">PHP 0.00</span>
+                        </div>
                     </div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
@@ -1544,12 +1680,26 @@
                             </select>
                         </div>
                     </div>
-                    <div class="mb-2">
-                        <label class="form-label-custom">Transfer Reference / Receipt #:</label>
-                        <input type="text" name="supplier_payment_ref" id="supPayRefInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. GCash Ref #, Bank Transfer Ref, Shott SO #">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-warning">Transfer / Bank Fee (PHP):</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-secondary border-secondary text-white fw-bold">&#8369;</span>
+                                <input type="number" step="0.01" min="0" name="transfer_fee" id="supPayTransferFeeInput" value="0.00" class="form-control bg-dark text-warning border-warning font-monospace fw-bold" oninput="recalcSupPayWalletTotal()">
+                            </div>
+                            <div class="d-flex gap-1 mt-1">
+                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 10.5px;" onclick="setSupPayQuickFee(0)">&#8369;0</button>
+                                <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" style="font-size: 10.5px;" onclick="setSupPayQuickFee(10)">&#8369;10</button>
+                                <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" style="font-size: 10.5px;" onclick="setSupPayQuickFee(15)">&#8369;15</button>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Transfer Reference / Receipt #:</label>
+                            <input type="text" name="supplier_payment_ref" id="supPayRefInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. GCash Ref #, Bank Ref">
+                        </div>
                     </div>
                     <small class="high-contrast-muted d-block" style="font-size: 11px;">
-                        Note: This marks your dropship supplier remittance as paid without creating a duplicate Operating Expense (the cost is already captured in COGS).
+                        Note: Supplier cost is already captured in COGS (never double-counted). Any Transfer / Bank Fee entered above is automatically posted to <strong>Expenses &rarr; Bank &amp; Transfer Fees</strong> so your GCash/bank balance reconciles exactly.
                     </small>
                 </div>
                 <div class="modal-custom-footer text-end">
@@ -1565,6 +1715,8 @@
 const DIST_CLIENTS = {{ active_clients_json|safe }};
 const DIST_CATALOG = {{ catalog_json|safe }};
 const DIST_CLIENT_PRICES = {{ client_prices_map_json|safe }};
+const DIST_ORDERS = {{ orders_json|default('[]')|safe }};
+const TODAY_STR = {{ today_str|tojson }};
 const TERM_DAYS_MAP = {
     'COD': 0,
     '7 Days': 7,
@@ -1573,6 +1725,9 @@ const TERM_DAYS_MAP = {
     '45 Days': 45,
     '60 Days': 60
 };
+
+let ACTIVE_EDIT_STOCK_CREDITS = {};
+let ACTIVE_SUP_PAY_BASE_AMT = 0.0;
 
 function escapeHtml(str) {
     return String(str || '')
@@ -1585,6 +1740,14 @@ function escapeHtml(str) {
 
 function getCatalogItemById(id) {
     return DIST_CATALOG.find(item => String(item.id) === String(id)) || null;
+}
+
+function closeAnyOpenModals(exceptId) {
+    document.querySelectorAll('.modal.show').forEach(el => {
+        if (exceptId && el.id === exceptId) return;
+        const inst = bootstrap.Modal.getInstance(el);
+        if (inst) inst.hide();
+    });
 }
 
 function rebuildCatalogPicker() {
@@ -1610,10 +1773,200 @@ function rebuildCatalogPicker() {
     sel.innerHTML = html;
 }
 
+function clearOrderBuilderRows() {
+    const tbody = document.getElementById('orderBuilderTbody');
+    if (!tbody) return;
+    tbody.querySelectorAll('tr.builder-line-row').forEach(tr => tr.remove());
+    const emptyRow = document.getElementById('orderBuilderEmptyRow');
+    if (emptyRow) emptyRow.style.display = '';
+}
+
 function initNewOrderModal() {
+    ACTIVE_EDIT_STOCK_CREDITS = {};
     rebuildCatalogPicker();
+    clearOrderBuilderRows();
+
+    const actionInp = document.getElementById('ordActionTypeInput');
+    const editIdInp = document.getElementById('ordEditOrderIdInput');
+    const titleEl = document.getElementById('ordModalTitle');
+    const subEl = document.getElementById('ordModalSubtitle');
+    const submitBtn = document.getElementById('ordSubmitBtn');
+    const initPayBlock = document.getElementById('ordInitialPayBlock');
+    const editPayNote = document.getElementById('ordEditPaymentNote');
+
+    if (actionInp) actionInp.value = 'create_order';
+    if (editIdInp) editIdInp.value = '';
+    if (titleEl) {
+        titleEl.textContent = 'Create Wholesale Order & Delivery Receipt (DR)';
+        titleEl.className = 'fw-bold m-0 text-success';
+    }
+    if (subEl) subEl.textContent = 'Mix base-stocked items (Warehouse) and direct-from-supplier items (Dropship) on one DR. Dropship lines skip local stock deduction.';
+    if (submitBtn) {
+        submitBtn.textContent = 'Create Wholesale Order / DR';
+        submitBtn.className = 'btn btn-sm btn-success fw-bold px-4';
+    }
+    if (initPayBlock) initPayBlock.style.display = '';
+    if (editPayNote) editPayNote.style.display = 'none';
+
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+    setVal('ordClientSelect', '');
+    setVal('ordClientNameInput', '');
+    setVal('ordOrderDateInput', TODAY_STR);
+    setVal('ordPoRefInput', '');
+    setVal('ordContactInput', '');
+    setVal('ordPhoneInput', '');
+    setVal('ordTermsSelect', 'COD');
+    setVal('ordTermsDaysInput', '0');
+    setVal('ordStatusSelect', 'Confirmed');
+    setVal('ordAddressInput', '');
+    setVal('ordNotesInput', '');
+    setVal('ordDiscountInput', '0.00');
+    setVal('ordDeliveryFeeInput', '0.00');
+    setVal('ordInitialPayInput', '0.00');
+    setVal('ordInitialPayRefInput', '');
+
+    const saveChk = document.getElementById('ordSaveContractChk');
+    const negChk = document.getElementById('ordAllowNegChk');
+    if (saveChk) saveChk.checked = false;
+    if (negChk) negChk.checked = false;
+
     syncOrderTermsDays();
     recalcOrderBuilderTotals();
+}
+
+function openEditOrderModal(orderId) {
+    const order = DIST_ORDERS.find(o => String(o.Order_ID) === String(orderId));
+    if (!order) {
+        alert('Order details could not be loaded. Please refresh the page and try again.');
+        return;
+    }
+    if (String(order.Status || '') === 'Cancelled') {
+        alert('Cancelled/void orders cannot be edited. Create a new DR instead.');
+        return;
+    }
+
+    closeAnyOpenModals('createOrderModal');
+    rebuildCatalogPicker();
+    clearOrderBuilderRows();
+
+    // If this order already deducted warehouse stock, credit those quantities back into available stock preview
+    ACTIVE_EDIT_STOCK_CREDITS = {};
+    if (Number(order.Stock_Deducted || 0) === 1 && Array.isArray(order.items)) {
+        order.items.forEach(it => {
+            const fType = String(it.Fulfillment_Type || 'WAREHOUSE').toUpperCase();
+            const iid = String(it.Ingredient_ID || '').trim();
+            if (fType !== 'DROPSHIP' && iid) {
+                ACTIVE_EDIT_STOCK_CREDITS[iid] = (ACTIVE_EDIT_STOCK_CREDITS[iid] || 0) + (parseFloat(it.Total_Base_Deducted || 0) || 0);
+            }
+        });
+    }
+
+    const actionInp = document.getElementById('ordActionTypeInput');
+    const editIdInp = document.getElementById('ordEditOrderIdInput');
+    const titleEl = document.getElementById('ordModalTitle');
+    const subEl = document.getElementById('ordModalSubtitle');
+    const submitBtn = document.getElementById('ordSubmitBtn');
+    const initPayBlock = document.getElementById('ordInitialPayBlock');
+    const editPayNote = document.getElementById('ordEditPaymentNote');
+
+    if (actionInp) actionInp.value = 'edit_order';
+    if (editIdInp) editIdInp.value = order.Order_ID;
+    if (titleEl) {
+        titleEl.textContent = `Edit Wholesale Order — ${order.Order_ID}`;
+        titleEl.className = 'fw-bold m-0 text-warning';
+    }
+    if (subEl) {
+        subEl.textContent = Number(order.Stock_Deducted || 0) === 1
+            ? 'Editing a confirmed/delivered DR automatically reverses old Warehouse stock and re-deducts your updated quantities atomically.'
+            : 'Update items, fulfillment source, prices, or payment terms. Dropship supplier payment logs are preserved.';
+    }
+    if (submitBtn) {
+        submitBtn.textContent = `Save Changes to ${order.Order_ID}`;
+        submitBtn.className = 'btn btn-sm btn-warning text-dark fw-bold px-4';
+    }
+    if (initPayBlock) initPayBlock.style.display = 'none';
+    if (editPayNote) editPayNote.style.display = 'block';
+
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+    const clientSel = document.getElementById('ordClientSelect');
+    if (clientSel) {
+        clientSel.value = order.Client_ID || '';
+    }
+    setVal('ordClientNameInput', order.Client_Name || '');
+    setVal('ordOrderDateInput', order.Order_Date || TODAY_STR);
+    setVal('ordPoRefInput', order.PO_Ref || '');
+    setVal('ordContactInput', order.Contact_Person || '');
+    setVal('ordPhoneInput', order.Phone || '');
+    setVal('ordTermsSelect', order.Payment_Terms || 'COD');
+    setVal('ordTermsDaysInput', String(order.Terms_Days ?? (TERM_DAYS_MAP[order.Payment_Terms] || 0)));
+    setVal('ordStatusSelect', ['Draft', 'Confirmed', 'Delivered'].includes(order.Status) ? order.Status : 'Confirmed');
+    setVal('ordAddressInput', order.Delivery_Address || '');
+    setVal('ordNotesInput', order.Notes || '');
+    setVal('ordDiscountInput', Number(order.Discount_Amount || 0).toFixed(2));
+    setVal('ordDeliveryFeeInput', Number(order.Delivery_Fee || 0).toFixed(2));
+    setVal('ordInitialPayInput', '0.00');
+    setVal('ordInitialPayRefInput', '');
+
+    const saveChk = document.getElementById('ordSaveContractChk');
+    const negChk = document.getElementById('ordAllowNegChk');
+    if (saveChk) saveChk.checked = false;
+    if (negChk) negChk.checked = false;
+
+    const cid = String(order.Client_ID || '');
+    const clientPriceDict = DIST_CLIENT_PRICES[cid] || {};
+
+    (order.items || []).forEach(it => {
+        const iid = String(it.Ingredient_ID || '').trim();
+        const catItem = iid ? getCatalogItemById(iid) : null;
+        const contract = iid ? (clientPriceDict[iid] || null) : null;
+        const fType = String(it.Fulfillment_Type || 'WAREHOUSE').toUpperCase() === 'DROPSHIP' ? 'DROPSHIP' : 'WAREHOUSE';
+
+        let activeTier = iid ? 'single' : 'custom';
+        if (catItem) {
+            const dPer = parseFloat(it.Base_Deduct_Per_Unit || 1) || 1;
+            const uPrice = parseFloat(it.Unit_Price || 0) || 0;
+            if (contract && Math.abs(uPrice - parseFloat(contract.custom_price || 0)) < 0.01) {
+                activeTier = 'contract';
+            } else if (catItem.has_case_option && Math.abs(dPer - parseFloat(catItem.bulk_deduct_qty || 0)) < 0.001) {
+                activeTier = 'case';
+            } else {
+                activeTier = 'single';
+            }
+        }
+
+        const baseAvail = catItem ? (parseFloat(catItem.current_stock || 0) || 0) : 0;
+        const effectiveAvail = baseAvail + (ACTIVE_EDIT_STOCK_CREDITS[iid] || 0);
+
+        appendOrderBuilderRow({
+            itemRowId: it.Item_Row_ID || '',
+            ingId: iid,
+            name: it.Item_Name || (catItem ? catItem.name : ''),
+            brand: catItem ? (catItem.brand || '') : '',
+            supplierName: it.Supplier_Name || '',
+            supplierCost: fType === 'DROPSHIP' ? Number(it.Unit_Cost_Snapshot || 0).toFixed(2) : '',
+            manualSupCost: fType === 'DROPSHIP',
+            lineNote: it.Notes || '',
+            type: it.Item_Type || (catItem ? catItem.type : 'CUSTOM'),
+            baseUnit: it.Base_Unit || (catItem ? catItem.base_unit : ''),
+            sellUnit: it.Sell_Unit || 'pcs',
+            qty: parseFloat(it.Qty || 1) || 1,
+            deductPerUnit: parseFloat(it.Base_Deduct_Per_Unit || (catItem ? catItem.single_deduct_qty : 0)) || 0,
+            unitPrice: parseFloat(it.Unit_Price || 0) || 0,
+            wacPerBase: catItem ? (parseFloat(catItem.wac_per_base || 0) || 0) : 0,
+            availStock: effectiveAvail,
+            hasCaseOption: Boolean(catItem && catItem.has_case_option),
+            singleDeductBase: catItem ? (catItem.single_deduct_qty || 1) : 1,
+            hasContract: Boolean(contract),
+            activeTier: activeTier,
+            fulfillmentType: fType
+        });
+    });
+
+    recalcOrderBuilderTotals();
+    const modalEl = document.getElementById('createOrderModal');
+    if (modalEl) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
 }
 
 function startOrderForClient(clientId) {
@@ -1625,7 +1978,7 @@ function startOrderForClient(clientId) {
     }
     const modalEl = document.getElementById('createOrderModal');
     if (modalEl) {
-        new bootstrap.Modal(modalEl).show();
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 }
 
@@ -1686,10 +2039,17 @@ function addSelectedCatalogItem(asDropship) {
         unitPrice = contract.custom_price > 0 ? contract.custom_price : unitPrice;
     }
 
+    const effectiveAvail = (parseFloat(item.current_stock || 0) || 0) + (ACTIVE_EDIT_STOCK_CREDITS[item.id] || 0);
+
     appendOrderBuilderRow({
+        itemRowId: '',
         ingId: item.id,
         name: item.name,
         brand: item.brand || '',
+        supplierName: item.brand || '',
+        supplierCost: '',
+        manualSupCost: false,
+        lineNote: '',
         type: item.type,
         baseUnit: item.base_unit,
         sellUnit: sellUnit,
@@ -1697,7 +2057,7 @@ function addSelectedCatalogItem(asDropship) {
         deductPerUnit: deductQty,
         unitPrice: unitPrice,
         wacPerBase: item.wac_per_base,
-        availStock: item.current_stock,
+        availStock: effectiveAvail,
         hasCaseOption: Boolean(item.has_case_option),
         singleDeductBase: item.single_deduct_qty || 1,
         hasContract: Boolean(contract),
@@ -1710,9 +2070,14 @@ function addSelectedCatalogItem(asDropship) {
 
 function addCustomOrderLine() {
     appendOrderBuilderRow({
+        itemRowId: '',
         ingId: '',
         name: '',
         brand: '',
+        supplierName: '',
+        supplierCost: '',
+        manualSupCost: false,
+        lineNote: '',
         type: 'CUSTOM',
         baseUnit: '',
         sellUnit: 'pcs',
@@ -1745,9 +2110,10 @@ function appendOrderBuilderRow(cfg) {
     const isCustom = !cfg.ingId;
     const isDropship = (cfg.fulfillmentType === 'DROPSHIP');
     const contractBadge = cfg.hasContract ? '<span class="badge bg-warning text-dark ms-1 line-contract-badge" style="font-size: 9.5px;">Contract</span>' : '';
-    const defaultSupUnitCost = (!isCustom && (cfg.wacPerBase || 0) > 0)
-        ? ((cfg.deductPerUnit || 1) * (cfg.wacPerBase || 0)).toFixed(2)
-        : '0.00';
+    const defaultSupUnitCost = cfg.supplierCost !== undefined && cfg.supplierCost !== ''
+        ? cfg.supplierCost
+        : ((!isCustom && (cfg.wacPerBase || 0) > 0) ? ((cfg.deductPerUnit || 1) * (cfg.wacPerBase || 0)).toFixed(2) : '0.00');
+    const supNameVal = cfg.supplierName !== undefined ? cfg.supplierName : (cfg.brand || '');
 
     let tierSwitcherHtml = '';
     if (!isCustom && (cfg.hasCaseOption || cfg.hasContract)) {
@@ -1769,11 +2135,12 @@ function appendOrderBuilderRow(cfg) {
 
     tr.innerHTML = `
         <td>
+            <input type="hidden" name="item_row_id[]" value="${escapeHtml(cfg.itemRowId || '')}">
             <input type="hidden" name="item_ingredient_id[]" value="${escapeHtml(cfg.ingId)}">
             <input type="hidden" name="item_type[]" value="${escapeHtml(cfg.type)}">
             <input type="hidden" name="item_fulfillment_type[]" class="line-fulfill-hidden" value="${isDropship ? 'DROPSHIP' : 'WAREHOUSE'}">
             ${isCustom
-                ? `<input type="text" name="item_name[]" required class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Custom item or fee...">`
+                ? `<input type="text" name="item_name[]" required class="form-control form-control-sm bg-dark text-white border-secondary" value="${escapeHtml(cfg.name || '')}" placeholder="Custom item or fee...">`
                 : `<input type="hidden" name="item_name[]" value="${escapeHtml(cfg.name)}"><div class="fw-bold text-white">${escapeHtml(cfg.name)}${contractBadge}</div><div class="small high-contrast-muted line-stock-note">Stock: ${Number(cfg.availStock).toLocaleString()} ${escapeHtml(cfg.baseUnit)}</div>`
             }
             <div class="fulfill-switch-group">
@@ -1781,13 +2148,13 @@ function appendOrderBuilderRow(cfg) {
                 <button type="button" class="fulfill-btn fulfill-btn-ds${isDropship ? ' active-dropship' : ''}" onclick="setRowFulfillment(this.closest('tr'), 'DROPSHIP')">Dropship</button>
             </div>
             <div class="dropship-fields-box" style="display: ${isDropship ? 'block' : 'none'};">
-                <input type="text" name="item_supplier_name[]" list="supplierNamesDatalist" class="form-control form-control-sm bg-dark text-white border-secondary mb-1 line-sup-name-input" style="font-size: 11px;" value="${escapeHtml(cfg.brand || '')}" placeholder="Supplier (e.g. Shott, QC Roaster)">
+                <input type="text" name="item_supplier_name[]" list="supplierNamesDatalist" class="form-control form-control-sm bg-dark text-white border-secondary mb-1 line-sup-name-input" style="font-size: 11px;" value="${escapeHtml(supNameVal)}" placeholder="Supplier (e.g. Shott, QC Roaster)">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-secondary border-secondary text-white" style="font-size: 10px;">Sup. Cost</span>
-                    <input type="number" step="0.01" min="0" name="item_supplier_cost[]" class="form-control bg-dark text-warning border-secondary font-monospace text-end fw-bold line-sup-cost-input" style="font-size: 11px;" value="${isDropship ? defaultSupUnitCost : ''}" placeholder="Net cost / unit" oninput="onSupplierCostManualEdit(this)">
+                    <input type="number" step="0.01" min="0" name="item_supplier_cost[]" class="form-control bg-dark text-warning border-secondary font-monospace text-end fw-bold line-sup-cost-input" style="font-size: 11px;" value="${isDropship ? escapeHtml(defaultSupUnitCost) : ''}" placeholder="Net cost / unit" oninput="onSupplierCostManualEdit(this)">
                 </div>
             </div>
-            <input type="text" name="item_notes[]" class="form-control form-control-sm bg-dark text-white border-secondary mt-1" style="font-size: 11px;" placeholder="Optional line note...">
+            <input type="text" name="item_notes[]" class="form-control form-control-sm bg-dark text-white border-secondary mt-1" style="font-size: 11px;" value="${escapeHtml(cfg.lineNote || '')}" placeholder="Optional line note...">
         </td>
         <td>
             ${tierSwitcherHtml}
@@ -1813,6 +2180,12 @@ function appendOrderBuilderRow(cfg) {
         </td>
     `;
     tbody.appendChild(tr);
+
+    if (cfg.manualSupCost) {
+        const supCostInp = tr.querySelector('.line-sup-cost-input');
+        if (supCostInp) supCostInp.dataset.manualSupCost = 'true';
+    }
+
     recalcOrderBuilderTotals();
 }
 
@@ -1890,7 +2263,6 @@ function applyTierToRow(tr, tier) {
         if (priceInp) priceInp.value = Number(singlePrice || 0).toFixed(2);
     }
 
-    // Keep default supplier cost synced on Dropship lines until manually edited
     const supCostInp = tr.querySelector('.line-sup-cost-input');
     const isDropship = (tr.querySelector('.line-fulfill-hidden')?.value === 'DROPSHIP');
     if (isDropship && supCostInp && supCostInp.dataset.manualSupCost !== 'true') {
@@ -2026,30 +2398,83 @@ function recalcOrderBuilderTotals() {
 }
 
 // ==========================================
-// RECORD CLIENT PAYMENT MODAL
+// RECORD & EDIT CLIENT PAYMENT MODALS
 // ==========================================
+function openRecordPaymentModalBtn(btn) {
+    if (!btn) return;
+    openRecordPaymentModal(
+        btn.dataset.orderId || '',
+        btn.dataset.clientName || '',
+        btn.dataset.balance || '0.00',
+        btn.dataset.returnTab || 'orders'
+    );
+}
+
 function openRecordPaymentModal(orderId, clientName, balanceDue, returnTab) {
+    closeAnyOpenModals('recordPaymentModal');
     document.getElementById('payModalOrderId').value = orderId;
     document.getElementById('payModalReturnTab').value = returnTab || 'orders';
     document.getElementById('payModalSubtitle').textContent = `${orderId} — ${clientName} (Open Balance: PHP ${balanceDue})`;
     document.getElementById('payModalAmountInput').value = balanceDue;
-    new bootstrap.Modal(document.getElementById('recordPaymentModal')).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('recordPaymentModal')).show();
+}
+
+function openEditPaymentModal(btn) {
+    if (!btn) return;
+    closeAnyOpenModals('editPaymentModal');
+    const pid = btn.dataset.paymentId || '';
+    const oid = btn.dataset.orderId || '';
+    const cname = btn.dataset.clientName || '';
+
+    document.getElementById('editPayIdInput').value = pid;
+    document.getElementById('editPayReturnTabInput').value = btn.dataset.returnTab || 'receivables';
+    document.getElementById('editPaySubtitle').textContent = cname ? `${pid} on ${oid} (${cname})` : `${pid} on ${oid}`;
+    document.getElementById('editPayAmountInput').value = btn.dataset.amount || '0.00';
+    document.getElementById('editPayDateInput').value = btn.dataset.date || TODAY_STR;
+    document.getElementById('editPayMethodSelect').value = btn.dataset.method || 'Cash';
+    document.getElementById('editPayRefInput').value = btn.dataset.ref || '';
+    document.getElementById('editPayNotesInput').value = btn.dataset.notes || '';
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('editPaymentModal')).show();
 }
 
 // ==========================================
-// RECORD DROPSHIP SUPPLIER PAYMENT MODAL
+// RECORD DROPSHIP SUPPLIER PAYMENT MODAL (+ TRANSFER FEE)
 // ==========================================
 function openSupplierPaymentModal(btn) {
     if (!btn) return;
+    closeAnyOpenModals('supplierPaymentModal');
     document.getElementById('supPayItemRowId').value = btn.dataset.itemRowId || '';
     document.getElementById('supPayOrderId').value = btn.dataset.orderId || '';
     document.getElementById('supPayReturnTab').value = btn.dataset.returnTab || 'dropship';
     document.getElementById('supPaySubtitle').textContent = btn.dataset.title || '';
-    const amt = parseFloat(btn.dataset.amount || '0') || 0;
-    document.getElementById('supPayAmountDisplay').textContent = 'PHP ' + amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    ACTIVE_SUP_PAY_BASE_AMT = parseFloat(btn.dataset.amount || '0') || 0;
+    const feeInp = document.getElementById('supPayTransferFeeInput');
+    if (feeInp) feeInp.value = '0.00';
     const refInp = document.getElementById('supPayRefInput');
     if (refInp) refInp.value = '';
-    new bootstrap.Modal(document.getElementById('supplierPaymentModal')).show();
+    recalcSupPayWalletTotal();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('supplierPaymentModal')).show();
+}
+
+function setSupPayQuickFee(val) {
+    const feeInp = document.getElementById('supPayTransferFeeInput');
+    if (feeInp) {
+        feeInp.value = Number(val || 0).toFixed(2);
+        recalcSupPayWalletTotal();
+    }
+}
+
+function recalcSupPayWalletTotal() {
+    const fee = Math.max(0, parseFloat(document.getElementById('supPayTransferFeeInput')?.value || '0') || 0);
+    const totalOutflow = ACTIVE_SUP_PAY_BASE_AMT + fee;
+    const fmt = n => 'PHP ' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const baseEl = document.getElementById('supPayAmountDisplay');
+    const feeEl = document.getElementById('supPayFeePreview');
+    const totalEl = document.getElementById('supPayTotalOutflowDisplay');
+    if (baseEl) baseEl.textContent = fmt(ACTIVE_SUP_PAY_BASE_AMT);
+    if (feeEl) feeEl.textContent = fmt(fee);
+    if (totalEl) totalEl.textContent = fmt(totalOutflow);
 }
 
 // ==========================================

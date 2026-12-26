@@ -1,8 +1,8 @@
 # routes/distribution.py - Modular Hybrid Distribution & Wholesale Controller
-# Features: Client Directory, Wholesale Orders, Brand & Dual-Tier (Piece + Case) Catalog,
-# Per-Line Warehouse vs. Dropship Fulfillment, Supplier Payment Tracker,
-# Atomic Stock Deduction/Reversal, Accounts Receivable & Payments, Client Contract Prices,
-# Price History, Printable DR / Invoice
+# Features: Client Directory, Wholesale Orders (Create + Atomic Edit), Brand & Dual-Tier (Piece + Case) Catalog,
+# Per-Line Warehouse vs. Dropship Fulfillment, Supplier Payment Tracker + Auto Bank/Transfer Fee Expense,
+# Atomic Stock Deduction/Reversal, Accounts Receivable & In-Place Payment Editing,
+# Client Contract Prices, Price History, Printable DR / Invoice
 from flask import Blueprint, request, redirect, session, render_template, flash
 from modules.database import InventoryDB, _clean_brand, format_ingredient_display_name
 from routes.settings import get_store_settings
@@ -291,6 +291,7 @@ def ensure_distribution_tables(db_path):
                 Supplier_Payment_Date TEXT DEFAULT '',
                 Supplier_Payment_Method TEXT DEFAULT '',
                 Supplier_Payment_Ref TEXT DEFAULT '',
+                Supplier_Transfer_Fee REAL DEFAULT 0.0,
                 Notes TEXT DEFAULT ''
             )
         """)
@@ -302,6 +303,7 @@ def ensure_distribution_tables(db_path):
             'Supplier_Payment_Date': "TEXT DEFAULT ''",
             'Supplier_Payment_Method': "TEXT DEFAULT ''",
             'Supplier_Payment_Ref': "TEXT DEFAULT ''",
+            'Supplier_Transfer_Fee': "REAL DEFAULT 0.0",
         }
         for col_name, col_spec in needed_item_cols.items():
             if col_name not in existing_item_cols:
@@ -662,8 +664,8 @@ def _deduct_order_stock(cursor, order_id, client_name, allow_negative=False):
     return True, ''
 
 
-def _restore_order_stock(cursor, order_id, client_name):
-    """Restores Ingredients.Current_Stock for WAREHOUSE items only when a deducted order is cancelled."""
+def _restore_order_stock(cursor, order_id, client_name, change_type='WHOLESALE_CANCEL_RESTORE', audit_prefix='DSR', reason_prefix='Cancelled DR'):
+    """Restores Ingredients.Current_Stock for WAREHOUSE items only when a deducted order is cancelled or edited."""
     cursor.execute("SELECT * FROM Dist_Order_Items WHERE Order_ID = ?", (order_id,))
     items = [dict(r) for r in cursor.fetchall()]
     ing_cols = _table_columns(cursor, 'Ingredients')
@@ -709,13 +711,149 @@ def _restore_order_stock(cursor, order_id, client_name):
             cursor=cursor,
             ing_id=ing_row['Ingredient_ID'],
             ing_name=display_name,
-            change_type='WHOLESALE_CANCEL_RESTORE',
+            change_type=change_type,
             delta_qty=total_deduct,
             old_stock=avail,
             new_stock=new_stock,
-            audit_prefix='DSR',
-            notes=f"Cancelled DR {order_id} | Restored stock for client: {client_name}"
+            audit_prefix=audit_prefix,
+            notes=f"{reason_prefix} {order_id} | Restored stock for client: {client_name}"
         )
+
+
+def _parse_order_lines_from_form(cursor, form, brand_select, existing_rows_by_id=None):
+    """Parses submitted order line arrays into normalized line dicts, preserving Dropship supplier payment metadata on edits."""
+    existing_rows_by_id = existing_rows_by_id or {}
+
+    row_ids = form.getlist('item_row_id[]')
+    ing_ids = form.getlist('item_ingredient_id[]')
+    item_names = form.getlist('item_name[]')
+    item_types = form.getlist('item_type[]')
+    sell_units = form.getlist('item_sell_unit[]')
+    qtys = form.getlist('item_qty[]')
+    deduct_per_units = form.getlist('item_deduct_per_unit[]')
+    unit_prices = form.getlist('item_unit_price[]')
+    item_notes = form.getlist('item_notes[]')
+    fulfillment_types = form.getlist('item_fulfillment_type[]')
+    supplier_names = form.getlist('item_supplier_name[]')
+    supplier_costs = form.getlist('item_supplier_cost[]')
+
+    line_count = max(len(item_names), len(ing_ids), len(qtys))
+    parsed_lines = []
+    subtotal = 0.0
+    total_cogs = 0.0
+
+    for idx in range(line_count):
+        qty = _safe_float(qtys[idx] if idx < len(qtys) else 0.0, 0.0)
+        if qty <= 0:
+            continue
+
+        prev_row_id = _safe_int(row_ids[idx], 0) if idx < len(row_ids) and _clean_text(row_ids[idx], '') else 0
+        prev_item = existing_rows_by_id.get(prev_row_id) if prev_row_id > 0 else None
+
+        ing_id = _clean_text(ing_ids[idx] if idx < len(ing_ids) else '', '')
+        i_name = _clean_text(item_names[idx] if idx < len(item_names) else '', '')
+        i_type = _clean_text(item_types[idx] if idx < len(item_types) else 'RAW', 'RAW').upper()
+        s_unit = _clean_text(sell_units[idx] if idx < len(sell_units) else 'pack', 'pack') or 'pack'
+        deduct_per = max(0.0, _safe_float(deduct_per_units[idx] if idx < len(deduct_per_units) else 1.0, 1.0))
+        u_price = max(0.0, _safe_float(unit_prices[idx] if idx < len(unit_prices) else 0.0, 0.0))
+        l_note = _clean_text(item_notes[idx] if idx < len(item_notes) else '', '')
+
+        raw_f_type = _clean_text(fulfillment_types[idx] if idx < len(fulfillment_types) else 'WAREHOUSE', 'WAREHOUSE').upper()
+        f_type = 'DROPSHIP' if raw_f_type == 'DROPSHIP' else 'WAREHOUSE'
+        sup_name = _clean_text(supplier_names[idx] if idx < len(supplier_names) else '', '') if f_type == 'DROPSHIP' else ''
+        raw_sup_cost = _clean_text(supplier_costs[idx] if idx < len(supplier_costs) else '', '')
+        has_explicit_sup_cost = (f_type == 'DROPSHIP' and raw_sup_cost != '')
+        explicit_sup_cost = max(0.0, _safe_float(raw_sup_cost, 0.0)) if has_explicit_sup_cost else 0.0
+
+        base_unit = ''
+        unit_cost_snapshot = 0.0
+        total_base_deducted = 0.0
+
+        if ing_id:
+            cursor.execute(
+                f"SELECT Ingredient_Name, {brand_select}, Unit, Ingredient_Type, Cost_Per_Unit FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                (ing_id,)
+            )
+            ing_row = cursor.fetchone()
+            if ing_row:
+                if not i_name:
+                    i_name = format_ingredient_display_name(ing_row['Ingredient_Name'], ing_row['Brand'])
+                base_unit = _clean_text(ing_row['Unit'], '')
+                i_type = _clean_text(ing_row['Ingredient_Type'], i_type).upper()
+                wac_per_base = _safe_float(ing_row['Cost_Per_Unit'], 0.0)
+                if deduct_per <= 0:
+                    deduct_per = 1.0
+                if f_type == 'DROPSHIP':
+                    total_base_deducted = 0.0
+                    if has_explicit_sup_cost:
+                        unit_cost_snapshot = round(explicit_sup_cost, 4)
+                    elif prev_item and _clean_text(prev_item.get('Fulfillment_Type'), 'WAREHOUSE').upper() == 'DROPSHIP':
+                        unit_cost_snapshot = round(_safe_float(prev_item.get('Unit_Cost_Snapshot'), wac_per_base * deduct_per), 4)
+                    else:
+                        unit_cost_snapshot = round(wac_per_base * deduct_per, 4)
+                else:
+                    total_base_deducted = round(qty * deduct_per, 4)
+                    unit_cost_snapshot = round(wac_per_base * deduct_per, 4)
+            else:
+                ing_id = ''
+                i_type = 'CUSTOM'
+                deduct_per = 0.0
+                if has_explicit_sup_cost:
+                    unit_cost_snapshot = round(explicit_sup_cost, 4)
+        else:
+            i_type = 'CUSTOM'
+            deduct_per = 0.0
+            if has_explicit_sup_cost:
+                unit_cost_snapshot = round(explicit_sup_cost, 4)
+
+        if not i_name:
+            continue
+
+        # Preserve prior Dropship supplier payment status & transfer fee when editing an existing Dropship row
+        sup_paid = 0
+        sup_pay_date = ''
+        sup_pay_method = ''
+        sup_pay_ref = ''
+        sup_transfer_fee = 0.0
+        if f_type == 'DROPSHIP' and prev_item and _clean_text(prev_item.get('Fulfillment_Type'), 'WAREHOUSE').upper() == 'DROPSHIP':
+            sup_paid = 1 if _safe_int(prev_item.get('Supplier_Paid'), 0) == 1 else 0
+            sup_pay_date = _clean_text(prev_item.get('Supplier_Payment_Date'), '')
+            sup_pay_method = _clean_text(prev_item.get('Supplier_Payment_Method'), '')
+            sup_pay_ref = _clean_text(prev_item.get('Supplier_Payment_Ref'), '')
+            sup_transfer_fee = round(max(0.0, _safe_float(prev_item.get('Supplier_Transfer_Fee'), 0.0)), 2)
+
+        line_total = round(qty * u_price, 2)
+        line_cogs = round(qty * unit_cost_snapshot, 2)
+        line_profit = round(line_total - line_cogs, 2)
+
+        subtotal += line_total
+        total_cogs += line_cogs
+
+        parsed_lines.append({
+            'Ingredient_ID': ing_id,
+            'Item_Name': i_name,
+            'Item_Type': i_type,
+            'Sell_Unit': s_unit,
+            'Base_Unit': base_unit,
+            'Qty': round(qty, 4),
+            'Base_Deduct_Per_Unit': round(deduct_per, 4),
+            'Total_Base_Deducted': total_base_deducted,
+            'Unit_Price': round(u_price, 4),
+            'Unit_Cost_Snapshot': round(unit_cost_snapshot, 4),
+            'Line_Total': line_total,
+            'Line_COGS': line_cogs,
+            'Line_Profit': line_profit,
+            'Fulfillment_Type': f_type,
+            'Supplier_Name': sup_name,
+            'Supplier_Paid': sup_paid,
+            'Supplier_Payment_Date': sup_pay_date,
+            'Supplier_Payment_Method': sup_pay_method,
+            'Supplier_Payment_Ref': sup_pay_ref,
+            'Supplier_Transfer_Fee': sup_transfer_fee,
+            'Notes': l_note,
+        })
+
+    return parsed_lines, round(subtotal, 2), round(total_cogs, 2)
 
 
 # ==============================================================================
@@ -876,118 +1014,11 @@ def web_distribution_tab(username):
                 discount_amount = max(0.0, _safe_float(request.form.get('discount_amount'), 0.0))
                 delivery_fee = max(0.0, _safe_float(request.form.get('delivery_fee'), 0.0))
 
-                ing_ids = request.form.getlist('item_ingredient_id[]')
-                item_names = request.form.getlist('item_name[]')
-                item_types = request.form.getlist('item_type[]')
-                sell_units = request.form.getlist('item_sell_unit[]')
-                qtys = request.form.getlist('item_qty[]')
-                deduct_per_units = request.form.getlist('item_deduct_per_unit[]')
-                unit_prices = request.form.getlist('item_unit_price[]')
-                item_notes = request.form.getlist('item_notes[]')
-                fulfillment_types = request.form.getlist('item_fulfillment_type[]')
-                supplier_names = request.form.getlist('item_supplier_name[]')
-                supplier_costs = request.form.getlist('item_supplier_cost[]')
-
-                line_count = max(len(item_names), len(ing_ids), len(qtys))
-                parsed_lines = []
-                subtotal = 0.0
-                total_cogs = 0.0
-
-                for idx in range(line_count):
-                    qty = _safe_float(qtys[idx] if idx < len(qtys) else 0.0, 0.0)
-                    if qty <= 0:
-                        continue
-
-                    ing_id = _clean_text(ing_ids[idx] if idx < len(ing_ids) else '', '')
-                    i_name = _clean_text(item_names[idx] if idx < len(item_names) else '', '')
-                    i_type = _clean_text(item_types[idx] if idx < len(item_types) else 'RAW', 'RAW').upper()
-                    s_unit = _clean_text(sell_units[idx] if idx < len(sell_units) else 'pack', 'pack') or 'pack'
-                    deduct_per = max(0.0, _safe_float(deduct_per_units[idx] if idx < len(deduct_per_units) else 1.0, 1.0))
-                    u_price = max(0.0, _safe_float(unit_prices[idx] if idx < len(unit_prices) else 0.0, 0.0))
-                    l_note = _clean_text(item_notes[idx] if idx < len(item_notes) else '', '')
-
-                    raw_f_type = _clean_text(fulfillment_types[idx] if idx < len(fulfillment_types) else 'WAREHOUSE', 'WAREHOUSE').upper()
-                    f_type = 'DROPSHIP' if raw_f_type == 'DROPSHIP' else 'WAREHOUSE'
-                    sup_name = _clean_text(supplier_names[idx] if idx < len(supplier_names) else '', '') if f_type == 'DROPSHIP' else ''
-                    raw_sup_cost = _clean_text(supplier_costs[idx] if idx < len(supplier_costs) else '', '')
-                    has_explicit_sup_cost = (f_type == 'DROPSHIP' and raw_sup_cost != '')
-                    explicit_sup_cost = max(0.0, _safe_float(raw_sup_cost, 0.0)) if has_explicit_sup_cost else 0.0
-
-                    base_unit = ''
-                    unit_cost_snapshot = 0.0
-                    total_base_deducted = 0.0
-
-                    if ing_id:
-                        cursor.execute(
-                            f"SELECT Ingredient_Name, {brand_select}, Unit, Ingredient_Type, Cost_Per_Unit FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
-                            (ing_id,)
-                        )
-                        ing_row = cursor.fetchone()
-                        if ing_row:
-                            if not i_name:
-                                i_name = format_ingredient_display_name(ing_row['Ingredient_Name'], ing_row['Brand'])
-                            base_unit = _clean_text(ing_row['Unit'], '')
-                            i_type = _clean_text(ing_row['Ingredient_Type'], i_type).upper()
-                            wac_per_base = _safe_float(ing_row['Cost_Per_Unit'], 0.0)
-                            if deduct_per <= 0:
-                                deduct_per = 1.0
-                            if f_type == 'DROPSHIP':
-                                total_base_deducted = 0.0
-                                unit_cost_snapshot = round(explicit_sup_cost, 4) if has_explicit_sup_cost else round(wac_per_base * deduct_per, 4)
-                            else:
-                                total_base_deducted = round(qty * deduct_per, 4)
-                                unit_cost_snapshot = round(wac_per_base * deduct_per, 4)
-                        else:
-                            ing_id = ''
-                            i_type = 'CUSTOM'
-                            deduct_per = 0.0
-                            if has_explicit_sup_cost:
-                                unit_cost_snapshot = round(explicit_sup_cost, 4)
-                    else:
-                        i_type = 'CUSTOM'
-                        deduct_per = 0.0
-                        if has_explicit_sup_cost:
-                            unit_cost_snapshot = round(explicit_sup_cost, 4)
-
-                    if not i_name:
-                        continue
-
-                    line_total = round(qty * u_price, 2)
-                    line_cogs = round(qty * unit_cost_snapshot, 2)
-                    line_profit = round(line_total - line_cogs, 2)
-
-                    subtotal += line_total
-                    total_cogs += line_cogs
-
-                    parsed_lines.append({
-                        'Ingredient_ID': ing_id,
-                        'Item_Name': i_name,
-                        'Item_Type': i_type,
-                        'Sell_Unit': s_unit,
-                        'Base_Unit': base_unit,
-                        'Qty': round(qty, 4),
-                        'Base_Deduct_Per_Unit': round(deduct_per, 4),
-                        'Total_Base_Deducted': total_base_deducted,
-                        'Unit_Price': round(u_price, 4),
-                        'Unit_Cost_Snapshot': round(unit_cost_snapshot, 4),
-                        'Line_Total': line_total,
-                        'Line_COGS': line_cogs,
-                        'Line_Profit': line_profit,
-                        'Fulfillment_Type': f_type,
-                        'Supplier_Name': sup_name,
-                        'Supplier_Paid': 0,
-                        'Supplier_Payment_Date': '',
-                        'Supplier_Payment_Method': '',
-                        'Supplier_Payment_Ref': '',
-                        'Notes': l_note,
-                    })
-
+                parsed_lines, subtotal, total_cogs = _parse_order_lines_from_form(cursor, request.form, brand_select)
                 if not parsed_lines:
                     conn.execute("ROLLBACK")
                     return _redir(username, 'orders', error='Add at least one item with quantity greater than 0.')
 
-                subtotal = round(subtotal, 2)
-                total_cogs = round(total_cogs, 2)
                 grand_total = round(max(0.0, subtotal - discount_amount + delivery_fee), 2)
                 gross_profit = round((subtotal - discount_amount) - total_cogs, 2)
 
@@ -1017,8 +1048,8 @@ def web_distribution_tab(username):
                             Qty, Base_Deduct_Per_Unit, Total_Base_Deducted, Unit_Price,
                             Unit_Cost_Snapshot, Line_Total, Line_COGS, Line_Profit,
                             Fulfillment_Type, Supplier_Name, Supplier_Paid, Supplier_Payment_Date,
-                            Supplier_Payment_Method, Supplier_Payment_Ref, Notes
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            Supplier_Payment_Method, Supplier_Payment_Ref, Supplier_Transfer_Fee, Notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, (
                         order_id, ln['Ingredient_ID'], ln['Item_Name'], ln['Item_Type'],
                         ln['Sell_Unit'], ln['Base_Unit'], ln['Qty'], ln['Base_Deduct_Per_Unit'],
@@ -1026,7 +1057,7 @@ def web_distribution_tab(username):
                         ln['Line_Total'], ln['Line_COGS'], ln['Line_Profit'],
                         ln['Fulfillment_Type'], ln['Supplier_Name'], ln['Supplier_Paid'],
                         ln['Supplier_Payment_Date'], ln['Supplier_Payment_Method'],
-                        ln['Supplier_Payment_Ref'], ln['Notes']
+                        ln['Supplier_Payment_Ref'], ln['Supplier_Transfer_Fee'], ln['Notes']
                     ))
 
                     # Optional: persist overridden unit price as this client's contract price
@@ -1103,6 +1134,189 @@ def web_distribution_tab(username):
                 )
                 conn.execute("COMMIT")
                 return _redir(username, 'orders', msg=f"Created {order_id} for {client_name} (PHP {grand_total:,.2f}). {stock_note}")
+
+            # 3B. EDIT EXISTING WHOLESALE ORDER / DR (ATOMIC STOCK REVERSAL & RE-DEDUCTION)
+            elif action == 'edit_order':
+                order_id = _clean_text(request.form.get('order_id'), '')
+                return_tab = _clean_text(request.form.get('return_tab'), 'orders')
+                if return_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
+                    return_tab = 'orders'
+
+                if not order_id:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error='Order ID is required to edit a Delivery Receipt.')
+
+                cursor.execute("SELECT * FROM Dist_Orders WHERE Order_ID = ?", (order_id,))
+                ord_row = cursor.fetchone()
+                if not ord_row:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error=f"Order {order_id} not found.")
+
+                old_status = _clean_text(ord_row['Status'], 'Confirmed')
+                if old_status == 'Cancelled':
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error=f"{order_id} is cancelled/void and cannot be edited. Create a new DR instead.")
+
+                old_stock_deducted = _safe_int(ord_row['Stock_Deducted'], 0)
+                old_client_name = _clean_text(ord_row['Client_Name'], '')
+                old_grand_total = _safe_float(ord_row['Grand_Total'], 0.0)
+
+                cursor.execute("SELECT * FROM Dist_Order_Items WHERE Order_ID = ?", (order_id,))
+                existing_rows_by_id = {int(r['Item_Row_ID']): dict(r) for r in cursor.fetchall()}
+
+                client_id = _clean_text(request.form.get('client_id'), '')
+                client_name = _clean_text(request.form.get('client_name'), '')
+                contact_person = _clean_text(request.form.get('contact_person'), '')
+                phone = _clean_text(request.form.get('phone'), '')
+                delivery_address = _clean_text(request.form.get('delivery_address'), '')
+                po_ref = _clean_text(request.form.get('po_ref'), '')
+                notes = _clean_text(request.form.get('notes'), '')
+                order_date = _safe_date_str(request.form.get('order_date'), _clean_text(ord_row['Order_Date'], today_str))
+                status = _clean_text(request.form.get('order_status'), old_status)
+                if status not in ('Draft', 'Confirmed', 'Delivered'):
+                    status = old_status if old_status in ('Draft', 'Confirmed', 'Delivered') else 'Confirmed'
+
+                allow_negative = (request.form.get('allow_negative') == 'yes')
+                save_contract_prices = (request.form.get('save_contract_prices') == 'yes')
+                payment_terms = _clean_text(request.form.get('payment_terms'), 'COD') or 'COD'
+                terms_raw = _clean_text(request.form.get('terms_days'), '')
+                terms_days = _safe_int(terms_raw, PAYMENT_TERM_DAYS.get(payment_terms, 0)) if terms_raw != '' else PAYMENT_TERM_DAYS.get(payment_terms, 0)
+                terms_days = max(0, terms_days)
+
+                if client_id:
+                    cursor.execute("SELECT * FROM Dist_Clients WHERE Client_ID = ?", (client_id,))
+                    c_row = cursor.fetchone()
+                    if c_row:
+                        if not client_name:
+                            client_name = _clean_text(c_row['Client_Name'], '')
+                        if not contact_person:
+                            contact_person = _clean_text(c_row['Contact_Person'], '')
+                        if not phone:
+                            phone = _clean_text(c_row['Phone'], '')
+                        if not delivery_address:
+                            delivery_address = _clean_text(c_row['Address'], '')
+
+                if not client_name:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error='Please select a saved client or type a buyer/client name.')
+
+                due_date = _compute_due_date(order_date, terms_days)
+                discount_amount = max(0.0, _safe_float(request.form.get('discount_amount'), 0.0))
+                delivery_fee = max(0.0, _safe_float(request.form.get('delivery_fee'), 0.0))
+
+                parsed_lines, subtotal, total_cogs = _parse_order_lines_from_form(
+                    cursor, request.form, brand_select, existing_rows_by_id=existing_rows_by_id
+                )
+                if not parsed_lines:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error='Keep or add at least one item with quantity greater than 0.')
+
+                grand_total = round(max(0.0, subtotal - discount_amount + delivery_fee), 2)
+                gross_profit = round((subtotal - discount_amount) - total_cogs, 2)
+
+                # Step 1: Reverse previously deducted warehouse stock (if any) before writing updated items
+                if old_stock_deducted == 1:
+                    _restore_order_stock(
+                        cursor,
+                        order_id,
+                        old_client_name,
+                        change_type='WHOLESALE_EDIT_RESTORE',
+                        audit_prefix='DSE',
+                        reason_prefix='Edited DR'
+                    )
+
+                # Step 2: Replace Dist_Order_Items with the updated line items
+                cursor.execute("DELETE FROM Dist_Order_Items WHERE Order_ID = ?", (order_id,))
+                for ln in parsed_lines:
+                    cursor.execute("""
+                        INSERT INTO Dist_Order_Items (
+                            Order_ID, Ingredient_ID, Item_Name, Item_Type, Sell_Unit, Base_Unit,
+                            Qty, Base_Deduct_Per_Unit, Total_Base_Deducted, Unit_Price,
+                            Unit_Cost_Snapshot, Line_Total, Line_COGS, Line_Profit,
+                            Fulfillment_Type, Supplier_Name, Supplier_Paid, Supplier_Payment_Date,
+                            Supplier_Payment_Method, Supplier_Payment_Ref, Supplier_Transfer_Fee, Notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        order_id, ln['Ingredient_ID'], ln['Item_Name'], ln['Item_Type'],
+                        ln['Sell_Unit'], ln['Base_Unit'], ln['Qty'], ln['Base_Deduct_Per_Unit'],
+                        ln['Total_Base_Deducted'], ln['Unit_Price'], ln['Unit_Cost_Snapshot'],
+                        ln['Line_Total'], ln['Line_COGS'], ln['Line_Profit'],
+                        ln['Fulfillment_Type'], ln['Supplier_Name'], ln['Supplier_Paid'],
+                        ln['Supplier_Payment_Date'], ln['Supplier_Payment_Method'],
+                        ln['Supplier_Payment_Ref'], ln['Supplier_Transfer_Fee'], ln['Notes']
+                    ))
+
+                    if save_contract_prices and client_id and ln['Ingredient_ID'] and ln['Unit_Price'] > 0:
+                        cursor.execute(
+                            "SELECT Custom_Price FROM Dist_Client_Prices WHERE Client_ID = ? AND Ingredient_ID = ?",
+                            (client_id, ln['Ingredient_ID'])
+                        )
+                        prev_p = cursor.fetchone()
+                        old_price = _safe_float(prev_p['Custom_Price'], 0.0) if prev_p else 0.0
+                        cursor.execute("""
+                            INSERT OR REPLACE INTO Dist_Client_Prices (
+                                Client_ID, Ingredient_ID, Custom_Price, Sell_Unit, Base_Deduct_Per_Unit, Updated_At
+                            ) VALUES (?, ?, ?, ?, ?, ?)
+                        """, (client_id, ln['Ingredient_ID'], ln['Unit_Price'], ln['Sell_Unit'], ln['Base_Deduct_Per_Unit'], now_str))
+                        if abs(old_price - ln['Unit_Price']) > 0.005:
+                            cursor.execute("""
+                                INSERT INTO Dist_Price_History (
+                                    Ingredient_ID, Item_Name, Client_ID, Event_Type, Old_Value, New_Value,
+                                    Unit_Label, Notes, Changed_By, Changed_At
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """, (
+                                ln['Ingredient_ID'], ln['Item_Name'], client_id, 'CLIENT_PRICE_UPDATE',
+                                old_price, ln['Unit_Price'], ln['Sell_Unit'],
+                                f"Updated via edit of DR {order_id}", actor, now_str
+                            ))
+
+                # Step 3: Update Dist_Orders header (Stock_Deducted reset to 0 pending re-deduction check)
+                cursor.execute("""
+                    UPDATE Dist_Orders
+                    SET Client_ID = ?, Client_Name = ?, Contact_Person = ?, Phone = ?, Delivery_Address = ?,
+                        Order_Date = ?, Due_Date = ?, Payment_Terms = ?, Terms_Days = ?, Status = ?,
+                        Stock_Deducted = 0, Subtotal = ?, Discount_Amount = ?, Delivery_Fee = ?,
+                        Grand_Total = ?, Total_COGS = ?, Gross_Profit = ?, PO_Ref = ?, Notes = ?, Updated_At = ?
+                    WHERE Order_ID = ?
+                """, (
+                    client_id, client_name, contact_person, phone, delivery_address,
+                    order_date, due_date, payment_terms, terms_days, status,
+                    subtotal, discount_amount, delivery_fee,
+                    grand_total, total_cogs, gross_profit, po_ref, notes, now_str,
+                    order_id
+                ))
+
+                has_wh_stock_lines = any(
+                    ln['Fulfillment_Type'] != 'DROPSHIP' and ln['Ingredient_ID'] and ln['Total_Base_Deducted'] > 0
+                    for ln in parsed_lines
+                )
+                dropship_count = sum(1 for ln in parsed_lines if ln['Fulfillment_Type'] == 'DROPSHIP')
+
+                # Step 4: Re-deduct warehouse stock if order is Confirmed / Delivered
+                if status in ('Confirmed', 'Delivered'):
+                    if has_wh_stock_lines:
+                        ok, err_msg = _deduct_order_stock(cursor, order_id, client_name, allow_negative=allow_negative)
+                        if not ok:
+                            conn.execute("ROLLBACK")
+                            return _redir(username, return_tab, error=err_msg)
+                        cursor.execute("UPDATE Dist_Orders SET Stock_Deducted = 1 WHERE Order_ID = ?", (order_id,))
+                        stock_note = 'Warehouse stock resynced.' if old_stock_deducted == 1 else 'Warehouse stock deducted.'
+                    elif dropship_count > 0:
+                        stock_note = 'Dropship lines updated (local warehouse stock untouched).'
+                    else:
+                        stock_note = 'Custom items updated (no warehouse stock deducted).'
+                else:
+                    stock_note = 'Draft updated (prior stock restored to warehouse).' if old_stock_deducted == 1 else 'Draft updated (stock not deducted).'
+
+                # Step 5: Sync client payments & balance due against new Grand_Total
+                _recalc_order_payment_status(cursor, order_id)
+
+                _log_audit_sql(
+                    cursor, actor, 'EDIT_DIST_ORDER', 'Distribution',
+                    f"Edited {order_id} for {client_name} | Status: {old_status}->{status} | Total: PHP {old_grand_total:,.2f} -> PHP {grand_total:,.2f} | Items: {len(parsed_lines)} (Dropship: {dropship_count})"
+                )
+                conn.execute("COMMIT")
+                return _redir(username, return_tab, msg=f"Updated {order_id} for {client_name} (PHP {grand_total:,.2f}). {stock_note}")
 
             # 4. UPDATE ORDER STATUS (CONFIRM / DELIVER / CANCEL + AUTO STOCK SYNC FOR WAREHOUSE LINES ONLY)
             elif action == 'update_order_status':
@@ -1269,6 +1483,54 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, return_tab, msg=f"Recorded PHP {pay_amount:,.2f} payment ({pay_id}) for {order_id}.")
 
+            # 5B. EDIT RECORDED CLIENT PAYMENT (METHOD, DATE, AMOUNT, REF, NOTES)
+            elif action == 'edit_payment':
+                payment_id = _clean_text(request.form.get('payment_id'), '')
+                return_tab = _clean_text(request.form.get('return_tab'), 'receivables')
+                if return_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
+                    return_tab = 'receivables'
+
+                pay_amount = round(_safe_float(request.form.get('amount'), 0.0), 2)
+                pay_date = _safe_date_str(request.form.get('payment_date'), today_str)
+                method = _clean_text(request.form.get('method'), 'Cash')
+                if method not in ALLOWED_PAYMENT_METHODS:
+                    method = 'Cash'
+                ref_no = _clean_text(request.form.get('reference_no'), '')
+                p_notes = _clean_text(request.form.get('notes'), '')
+
+                if not payment_id or pay_amount <= 0:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error='Payment ID and a valid amount greater than 0 are required.')
+
+                cursor.execute("SELECT * FROM Dist_Payments WHERE Payment_ID = ?", (payment_id,))
+                p_row = cursor.fetchone()
+                if not p_row:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error=f"Payment {payment_id} not found.")
+
+                order_id = str(p_row['Order_ID'])
+                cursor.execute("SELECT Status FROM Dist_Orders WHERE Order_ID = ?", (order_id,))
+                ord_row = cursor.fetchone()
+                if ord_row and _clean_text(ord_row['Status'], '') == 'Cancelled':
+                    conn.execute("ROLLBACK")
+                    return _redir(username, return_tab, error=f"Cannot edit payment on cancelled order {order_id}.")
+
+                old_amt = _safe_float(p_row['Amount'], 0.0)
+                old_method = _clean_text(p_row['Method'], 'Cash')
+
+                cursor.execute("""
+                    UPDATE Dist_Payments
+                    SET Payment_Date = ?, Amount = ?, Method = ?, Reference_No = ?, Notes = ?
+                    WHERE Payment_ID = ?
+                """, (pay_date, pay_amount, method, ref_no, p_notes, payment_id))
+                _recalc_order_payment_status(cursor, order_id)
+                _log_audit_sql(
+                    cursor, actor, 'EDIT_DIST_PAYMENT', 'Distribution',
+                    f"Edited {payment_id} on {order_id}: PHP {old_amt:,.2f} ({old_method}) -> PHP {pay_amount:,.2f} ({method}) | Ref: {ref_no or 'N/A'}"
+                )
+                conn.execute("COMMIT")
+                return _redir(username, return_tab, msg=f"Updated payment {payment_id} on {order_id} (PHP {pay_amount:,.2f} via {method}).")
+
             # 6. DELETE CLIENT PAYMENT (CORRECTION)
             elif action == 'delete_payment':
                 payment_id = _clean_text(request.form.get('payment_id'), '')
@@ -1349,7 +1611,7 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, 'prices', msg='Contract price override removed.', alert_type='warning')
 
-            # 9. UPDATE DROPSHIP SUPPLIER PAYMENT STATUS (DOES NOT TOUCH EXPENSES — ZERO DOUBLE-COUNTING WITH COGS)
+            # 9. UPDATE DROPSHIP SUPPLIER PAYMENT STATUS + OPTIONAL AUTO BANK/TRANSFER FEE EXPENSE
             elif action == 'update_supplier_payment':
                 order_id = _clean_text(request.form.get('order_id'), '')
                 item_row_id_raw = _clean_text(request.form.get('item_row_id'), '')
@@ -1365,11 +1627,16 @@ def web_distribution_tab(username):
                 if is_paid and pay_method not in ALLOWED_PAYMENT_METHODS:
                     pay_method = 'Other'
                 pay_ref = _clean_text(request.form.get('supplier_payment_ref'), '') if is_paid else ''
+                transfer_fee = round(max(0.0, _safe_float(request.form.get('transfer_fee'), 0.0)), 2) if is_paid else 0.0
+
+                fee_expense_payload = None
+                undo_fee_notice = ''
+                success_msg = ''
 
                 if item_row_id_raw:
                     item_row_id = _safe_int(item_row_id_raw, 0)
                     cursor.execute(
-                        "SELECT Item_Row_ID, Order_ID, Item_Name, Supplier_Name, Fulfillment_Type FROM Dist_Order_Items WHERE Item_Row_ID = ?",
+                        "SELECT Item_Row_ID, Order_ID, Item_Name, Supplier_Name, Fulfillment_Type, Supplier_Transfer_Fee FROM Dist_Order_Items WHERE Item_Row_ID = ?",
                         (item_row_id,)
                     )
                     it_row = cursor.fetchone()
@@ -1377,52 +1644,127 @@ def web_distribution_tab(username):
                         conn.execute("ROLLBACK")
                         return _redir(username, return_tab, error='Dropship line item not found.')
 
+                    prev_fee = round(_safe_float(it_row['Supplier_Transfer_Fee'], 0.0), 2)
                     cursor.execute("""
                         UPDATE Dist_Order_Items
-                        SET Supplier_Paid = ?, Supplier_Payment_Date = ?, Supplier_Payment_Method = ?, Supplier_Payment_Ref = ?
+                        SET Supplier_Paid = ?, Supplier_Payment_Date = ?, Supplier_Payment_Method = ?,
+                            Supplier_Payment_Ref = ?, Supplier_Transfer_Fee = ?
                         WHERE Item_Row_ID = ?
-                    """, (is_paid, pay_date, pay_method, pay_ref, item_row_id))
+                    """, (is_paid, pay_date, pay_method, pay_ref, transfer_fee, item_row_id))
+
+                    sup_lbl = _clean_text(it_row['Supplier_Name'], 'Dropship Supplier') or 'Dropship Supplier'
                     lbl = f"{it_row['Item_Name']} ({it_row['Order_ID']})"
                     status_lbl = 'Paid' if is_paid else 'Unpaid'
+                    fee_audit_str = f" | Transfer Fee: PHP {transfer_fee:,.2f}" if (is_paid and transfer_fee > 0) else ""
                     _log_audit_sql(
                         cursor, actor, 'UPDATE_DROPSHIP_SUPPLIER_PAY', 'Distribution',
-                        f"Supplier payment {status_lbl} for {lbl} | Supplier: {it_row['Supplier_Name'] or 'N/A'} | Method: {pay_method or 'N/A'} | Ref: {pay_ref or 'N/A'}"
+                        f"Supplier payment {status_lbl} for {lbl} | Supplier: {sup_lbl} | Method: {pay_method or 'N/A'} | Ref: {pay_ref or 'N/A'}{fee_audit_str}"
                     )
-                    conn.execute("COMMIT")
-                    return _redir(username, return_tab, msg=f"Marked supplier payment as {status_lbl} for {lbl}.")
+                    if is_paid and transfer_fee > 0:
+                        fee_expense_payload = {
+                            'Expense_Date': pay_date,
+                            'Expense_Type': 'Operational',
+                            'Description': f"Bank / E-Wallet Transfer Fee: {sup_lbl} Dropship ({lbl})",
+                            'Amount': transfer_fee,
+                            'Category': 'Bank & Transfer Fees',
+                            'Payment_Method': pay_method,
+                            'Notes': f"Auto-logged transfer fee on dropship supplier remittance ({it_row['Order_ID']}). Ref: {pay_ref or 'N/A'}"
+                        }
+                    elif not is_paid and prev_fee > 0:
+                        undo_fee_notice = f" Reminder: A PHP {prev_fee:,.2f} transfer fee was previously logged in Expenses — remove it there if the transfer did not go through."
+
+                    success_msg = f"Marked supplier payment as {status_lbl} for {lbl}."
 
                 elif order_id:
-                    if supplier_filter:
-                        cursor.execute("""
-                            UPDATE Dist_Order_Items
-                            SET Supplier_Paid = ?, Supplier_Payment_Date = ?, Supplier_Payment_Method = ?, Supplier_Payment_Ref = ?
-                            WHERE Order_ID = ? AND UPPER(COALESCE(Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
-                              AND LOWER(TRIM(COALESCE(Supplier_Name, ''))) = LOWER(TRIM(?))
-                        """, (is_paid, pay_date, pay_method, pay_ref, order_id, supplier_filter))
-                        scope_lbl = f"{supplier_filter} dropship item(s) on {order_id}"
+                    if is_paid:
+                        if supplier_filter:
+                            cursor.execute("""
+                                SELECT Item_Row_ID, Supplier_Name FROM Dist_Order_Items
+                                WHERE Order_ID = ? AND UPPER(COALESCE(Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                                  AND COALESCE(Supplier_Paid, 0) = 0
+                                  AND LOWER(TRIM(COALESCE(Supplier_Name, ''))) = LOWER(TRIM(?))
+                                ORDER BY Item_Row_ID ASC
+                            """, (order_id, supplier_filter))
+                            scope_lbl = f"{supplier_filter} dropship item(s) on {order_id}"
+                        else:
+                            cursor.execute("""
+                                SELECT Item_Row_ID, Supplier_Name FROM Dist_Order_Items
+                                WHERE Order_ID = ? AND UPPER(COALESCE(Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                                  AND COALESCE(Supplier_Paid, 0) = 0
+                                ORDER BY Item_Row_ID ASC
+                            """, (order_id,))
+                            scope_lbl = f"unpaid dropship items on {order_id}"
                     else:
-                        cursor.execute("""
-                            UPDATE Dist_Order_Items
-                            SET Supplier_Paid = ?, Supplier_Payment_Date = ?, Supplier_Payment_Method = ?, Supplier_Payment_Ref = ?
-                            WHERE Order_ID = ? AND UPPER(COALESCE(Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
-                        """, (is_paid, pay_date, pay_method, pay_ref, order_id))
-                        scope_lbl = f"all dropship items on {order_id}"
+                        if supplier_filter:
+                            cursor.execute("""
+                                SELECT Item_Row_ID, Supplier_Name FROM Dist_Order_Items
+                                WHERE Order_ID = ? AND UPPER(COALESCE(Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                                  AND LOWER(TRIM(COALESCE(Supplier_Name, ''))) = LOWER(TRIM(?))
+                                ORDER BY Item_Row_ID ASC
+                            """, (order_id, supplier_filter))
+                            scope_lbl = f"{supplier_filter} dropship item(s) on {order_id}"
+                        else:
+                            cursor.execute("""
+                                SELECT Item_Row_ID, Supplier_Name FROM Dist_Order_Items
+                                WHERE Order_ID = ? AND UPPER(COALESCE(Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                                ORDER BY Item_Row_ID ASC
+                            """, (order_id,))
+                            scope_lbl = f"all dropship items on {order_id}"
 
-                    if cursor.rowcount <= 0:
+                    target_rows = cursor.fetchall()
+                    if not target_rows:
                         conn.execute("ROLLBACK")
                         return _redir(username, return_tab, error='No matching dropship items found to update.')
 
+                    # Attach transfer_fee to the first updated row only so multi-line batch settlements never multiply the fee
+                    sup_names_found = []
+                    for idx_r, tr_row in enumerate(target_rows):
+                        row_fee = transfer_fee if (is_paid and idx_r == 0) else 0.0
+                        cursor.execute("""
+                            UPDATE Dist_Order_Items
+                            SET Supplier_Paid = ?, Supplier_Payment_Date = ?, Supplier_Payment_Method = ?,
+                                Supplier_Payment_Ref = ?, Supplier_Transfer_Fee = ?
+                            WHERE Item_Row_ID = ?
+                        """, (is_paid, pay_date, pay_method, pay_ref, row_fee, tr_row['Item_Row_ID']))
+                        sn = _clean_text(tr_row['Supplier_Name'], '')
+                        if sn and sn not in sup_names_found:
+                            sup_names_found.append(sn)
+
+                    sup_summary = supplier_filter or (', '.join(sup_names_found) if sup_names_found else 'Dropship Supplier')
                     status_lbl = 'Paid' if is_paid else 'Unpaid'
+                    fee_audit_str = f" | Transfer Fee: PHP {transfer_fee:,.2f}" if (is_paid and transfer_fee > 0) else ""
                     _log_audit_sql(
                         cursor, actor, 'UPDATE_DROPSHIP_SUPPLIER_PAY', 'Distribution',
-                        f"Marked {scope_lbl} as {status_lbl} | Method: {pay_method or 'N/A'} | Ref: {pay_ref or 'N/A'}"
+                        f"Marked {scope_lbl} as {status_lbl} | Method: {pay_method or 'N/A'} | Ref: {pay_ref or 'N/A'}{fee_audit_str}"
                     )
-                    conn.execute("COMMIT")
-                    return _redir(username, return_tab, msg=f"Marked {scope_lbl} as {status_lbl}.")
-
+                    if is_paid and transfer_fee > 0:
+                        fee_expense_payload = {
+                            'Expense_Date': pay_date,
+                            'Expense_Type': 'Operational',
+                            'Description': f"Bank / E-Wallet Transfer Fee: {sup_summary} ({order_id})",
+                            'Amount': transfer_fee,
+                            'Category': 'Bank & Transfer Fees',
+                            'Payment_Method': pay_method,
+                            'Notes': f"Auto-logged transfer fee on dropship supplier remittance for {order_id}. Ref: {pay_ref or 'N/A'}"
+                        }
+                    success_msg = f"Marked {scope_lbl} as {status_lbl}."
                 else:
                     conn.execute("ROLLBACK")
                     return _redir(username, return_tab, error='Order ID or dropship line item ID is required.')
+
+                conn.execute("COMMIT")
+                conn.close()
+                conn = None
+
+                fee_note = ''
+                if fee_expense_payload:
+                    try:
+                        db.add_expense(fee_expense_payload)
+                        fee_note = f" Transfer fee of PHP {transfer_fee:,.2f} auto-logged to Expenses (Bank & Transfer Fees)."
+                    except Exception as fee_exc:
+                        fee_note = f" Warning: Supplier payment saved, but transfer fee failed to log to Expenses ({str(fee_exc)})."
+
+                return _redir(username, return_tab, msg=f"{success_msg}{fee_note}{undo_fee_notice}")
 
             else:
                 conn.execute("ROLLBACK")
@@ -1430,12 +1772,17 @@ def web_distribution_tab(username):
 
         except Exception as exc:
             try:
-                conn.execute("ROLLBACK")
+                if conn is not None:
+                    conn.execute("ROLLBACK")
             except Exception:
                 pass
             return _redir(username, active_tab, error=f"Database error: {str(exc)}")
         finally:
-            conn.close()
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     # ==========================================================================
     # GET DATA LOAD (CLIENTS, ORDERS, ITEMS, PAYMENTS, DROPSHIP, PRICES, KPIS)
@@ -1485,6 +1832,7 @@ def web_distribution_tab(username):
             d['Supplier_Payment_Date'] = _clean_text(d.get('Supplier_Payment_Date'), '')
             d['Supplier_Payment_Method'] = _clean_text(d.get('Supplier_Payment_Method'), '')
             d['Supplier_Payment_Ref'] = _clean_text(d.get('Supplier_Payment_Ref'), '')
+            d['Supplier_Transfer_Fee'] = round(max(0.0, _safe_float(d.get('Supplier_Transfer_Fee'), 0.0)), 2)
             if d['Supplier_Name']:
                 supplier_names_set.add(d['Supplier_Name'])
             items_by_order.setdefault(str(d['Order_ID']), []).append(d)
@@ -1631,6 +1979,8 @@ def web_distribution_tab(username):
         'dropship_month_sales': round(dropship_month_sales, 2),
     }
 
+    orders_json = json.dumps(orders, default=str).replace('</', '<\\/')
+
     return render_template(
         'distribution.html',
         username=username,
@@ -1640,17 +1990,18 @@ def web_distribution_tab(username):
         kpis=kpis,
         clients=clients,
         active_clients=active_clients,
-        active_clients_json=json.dumps(active_clients),
+        active_clients_json=json.dumps(active_clients).replace('</', '<\\/'),
         orders=orders,
+        orders_json=orders_json,
         receivables_orders=receivables_orders,
         payments_all=payments_all[:100],
         dropship_lines=dropship_lines,
         supplier_names_list=sorted(supplier_names_set),
         catalog=catalog,
-        catalog_json=json.dumps(catalog),
+        catalog_json=json.dumps(catalog).replace('</', '<\\/'),
         catalog_categories=catalog_categories,
         client_prices=client_prices,
-        client_prices_map_json=json.dumps(client_prices_map),
+        client_prices_map_json=json.dumps(client_prices_map).replace('</', '<\\/'),
         price_history=price_history,
         payment_terms_list=list(PAYMENT_TERM_DAYS.keys()),
         payment_methods=sorted(list(ALLOWED_PAYMENT_METHODS)),
