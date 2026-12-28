@@ -1,8 +1,11 @@
-# app.py - COMPLETE MAIN CORE SAAS ENGINE WITH INTEGRATED ANALYTICS, WHOLESALE ROLLUP, LOGBOOK, MENU ENGINEERING, BUSINESS MODE GOVERNANCE & CONSULTANCY HQ
+# app.py - COMPLETE MAIN CORE SAAS ENGINE WITH INTEGRATED ANALYTICS, WHOLESALE ROLLUP, CREDIT CARD & WALLET TREASURY, LOGBOOK, MENU ENGINEERING, BUSINESS MODE GOVERNANCE & CONSULTANCY HQ
 from flask import Flask, redirect, session, render_template, request, flash, g
 from modules.database import InventoryDB
+from urllib.parse import quote
 import sqlite3
 import os
+import json
+import math
 import pandas as pd
 import datetime
 from collections import defaultdict, OrderedDict
@@ -49,6 +52,8 @@ app.register_blueprint(distribution_bp)
 app.register_blueprint(consultancy_bp)
 
 USER_DB_PATH = "data/users.db"
+TREASURY_WALLETS = ['GCash', 'Maya', 'Cash', 'Bank Transfer']
+
 
 def initialize_user_database():
     conn = get_users_db_connection()
@@ -61,6 +66,403 @@ def initialize_user_database():
     conn.close()
 
 initialize_user_database()
+
+
+# ==============================================================================
+# TREASURY: CREDIT CARD PAYABLE & WALLET TRANSFER ENGINE (ZERO DOUBLE-COUNTING)
+# ==============================================================================
+def _safe_float(val, default=0.0):
+    if val is None:
+        return default
+    try:
+        cleaned = str(val).strip().replace(',', '')
+        if not cleaned or cleaned.lower() in ('nan', 'none', 'null'):
+            return default
+        num = float(cleaned)
+        return default if (math.isnan(num) or math.isinf(num)) else num
+    except (ValueError, TypeError):
+        return default
+
+
+def _clean_text(val, default=''):
+    if val is None:
+        return default
+    text = str(val).strip()
+    if text.lower() in ('nan', 'none', 'null'):
+        return default
+    return (
+        text.replace('\u2018', "'")
+            .replace('\u2019', "'")
+            .replace('\u201c', '"')
+            .replace('\u201d', '"')
+    )
+
+
+def _normalize_payment_channel(raw_method):
+    """Maps payment method labels consistently into canonical wallet/card buckets."""
+    m = _clean_text(raw_method, '').lower()
+    if not m:
+        return 'Other'
+    if 'credit' in m or 'card' in m or m == 'cc':
+        return 'Credit Card'
+    if 'gcash' in m:
+        return 'GCash'
+    if 'maya' in m:
+        return 'Maya'
+    if 'bank' in m or 'transfer' in m or 'check' in m or 'cheque' in m:
+        return 'Bank Transfer'
+    if 'invoice' in m or 'term' in m or 'shopee' in m or 'lazada' in m:
+        return 'Other'
+    if 'cash' in m or 'cod' in m:
+        return 'Cash'
+    return 'Other'
+
+
+def ensure_treasury_tables(db_path):
+    """Creates Wallet_Transfers, Credit_Card_Payments, and Store_Settings safely."""
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Store_Settings (
+                Setting_Key TEXT PRIMARY KEY,
+                Setting_Value TEXT
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Wallet_Transfers (
+                Transfer_ID TEXT PRIMARY KEY,
+                Transfer_Date TEXT NOT NULL,
+                From_Wallet TEXT NOT NULL,
+                To_Wallet TEXT NOT NULL,
+                Amount REAL NOT NULL DEFAULT 0.0,
+                Transfer_Fee REAL NOT NULL DEFAULT 0.0,
+                Reference_No TEXT DEFAULT '',
+                Notes TEXT DEFAULT '',
+                Expense_ID TEXT DEFAULT '',
+                Recorded_By TEXT DEFAULT '',
+                Created_At TEXT DEFAULT ''
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Credit_Card_Payments (
+                CC_Pay_ID TEXT PRIMARY KEY,
+                Payment_Date TEXT NOT NULL,
+                Amount REAL NOT NULL DEFAULT 0.0,
+                Paid_From TEXT NOT NULL DEFAULT 'Maya',
+                Transfer_Fee REAL NOT NULL DEFAULT 0.0,
+                Reference_No TEXT DEFAULT '',
+                Notes TEXT DEFAULT '',
+                Expense_ID TEXT DEFAULT '',
+                Recorded_By TEXT DEFAULT '',
+                Created_At TEXT DEFAULT ''
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_wallet_transfers_date ON Wallet_Transfers(Transfer_Date)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_cc_payments_date ON Credit_Card_Payments(Payment_Date)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _next_treasury_seq_id(cursor, table_name, id_col, prefix, pad=3):
+    cursor.execute(f"SELECT {id_col} FROM {table_name} WHERE {id_col} LIKE ?", (f"{prefix}%",))
+    max_num = 0
+    plen = len(prefix)
+    for (existing_id,) in cursor.fetchall():
+        if not existing_id:
+            continue
+        suffix = str(existing_id)[plen:]
+        if suffix.isdigit():
+            val = int(suffix)
+            if val > max_num:
+                max_num = val
+    return f"{prefix}{max_num + 1:0{pad}d}"
+
+
+def _load_opening_balances(cursor):
+    defaults = {'GCash': 0.0, 'Maya': 0.0, 'Cash': 0.0, 'Bank Transfer': 0.0, 'Credit Card': 0.0}
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Store_Settings'")
+    if not cursor.fetchone():
+        return defaults
+    cursor.execute("SELECT Setting_Value FROM Store_Settings WHERE Setting_Key = 'wallet_opening_balances_json'")
+    row = cursor.fetchone()
+    if row and row[0]:
+        try:
+            parsed = json.loads(row[0])
+            if isinstance(parsed, dict):
+                for k in defaults:
+                    defaults[k] = round(_safe_float(parsed.get(k), 0.0), 2)
+        except Exception:
+            pass
+    return defaults
+
+
+def _insert_fee_expense_sql(cursor, expense_date, description, amount, payment_method, notes):
+    """Inserts a Bank & Transfer Fees row inside the same SQLite transaction and returns Expense_ID."""
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS Expenses (
+            Expense_ID TEXT,
+            Expense_Date TEXT,
+            Expense_Type TEXT DEFAULT 'Operational',
+            Description TEXT,
+            Amount REAL,
+            Category TEXT DEFAULT 'Misc Overhead',
+            Payment_Method TEXT DEFAULT 'Petty Cash',
+            Notes TEXT
+        )
+    """)
+    cursor.execute("SELECT Expense_ID FROM Expenses WHERE Expense_ID LIKE 'EXP%'")
+    max_num = 0
+    for (eid,) in cursor.fetchall():
+        if not eid:
+            continue
+        suffix = str(eid)[3:]
+        if suffix.isdigit():
+            v = int(suffix)
+            if v > max_num:
+                max_num = v
+    exp_id = f"EXP{max_num + 1:04d}"
+    cursor.execute("""
+        INSERT INTO Expenses (Expense_ID, Expense_Date, Expense_Type, Description, Amount, Category, Payment_Method, Notes)
+        VALUES (?, ?, 'Operational', ?, ?, 'Bank & Transfer Fees', ?, ?)
+    """, (exp_id, expense_date, description, round(amount, 2), payment_method, notes))
+    return exp_id
+
+
+def compute_treasury_snapshot(db_path, start_bound=None, end_bound=None):
+    """
+    Computes running all-time Credit Card Payable and Wallet Balances (GCash, Maya, Cash, Bank Transfer).
+    Accounting rule (zero double-counting):
+    - Transfer fees & CC payment fees are posted once to Expenses (Bank & Transfer Fees) under the source wallet.
+    - Wallet_Transfers moves only principal Amount (From_Wallet -Amount, To_Wallet +Amount); Expenses deducts the fee.
+    - Credit_Card_Payments moves only principal Amount (Paid_From -Amount, Unpaid CC Bill -Amount); Expenses deducts any fee.
+    """
+    ensure_treasury_tables(db_path)
+
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        cursor = conn.cursor()
+        opening = _load_opening_balances(cursor)
+
+        wallets = {}
+        for w in TREASURY_WALLETS:
+            wallets[w] = {
+                'opening': opening.get(w, 0.0),
+                'inflow': 0.0,
+                'outflow': 0.0,
+                'transfer_in': 0.0,
+                'transfer_out': 0.0,
+                'cc_paid': 0.0,
+                'balance': 0.0,
+            }
+
+        cc_opening = opening.get('Credit Card', 0.0)
+        total_cc_charges = cc_opening
+        period_cc_charges = 0.0
+        total_cc_paid = 0.0
+        cc_charges_list = []
+
+        if cc_opening > 0:
+            cc_charges_list.append({
+                'date': 'Opening',
+                'source': 'Opening Balance',
+                'description': 'Prior Unpaid Credit Card Statement Balance',
+                'category': 'Opening Balance',
+                'amount': round(cc_opening, 2),
+            })
+
+        # 1. INFLOWS FROM WHOLESALE DISTRIBUTION CLIENT PAYMENTS (Dist_Payments)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Payments'")
+        if cursor.fetchone():
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Orders'")
+            has_dist_orders = bool(cursor.fetchone())
+            if has_dist_orders:
+                cursor.execute("""
+                    SELECT dp.Amount, dp.Method
+                    FROM Dist_Payments dp
+                    LEFT JOIN Dist_Orders o ON o.Order_ID = dp.Order_ID
+                    WHERE COALESCE(o.Status, 'Confirmed') != 'Cancelled'
+                """)
+            else:
+                cursor.execute("SELECT Amount, Method FROM Dist_Payments")
+            for row in cursor.fetchall():
+                amt = _safe_float(row['Amount'], 0.0)
+                if amt <= 0:
+                    continue
+                ch = _normalize_payment_channel(row['Method'])
+                if ch in wallets:
+                    wallets[ch]['inflow'] += amt
+
+        # 2. INFLOWS FROM COUNTER POS SALES (Sales table — defensive column check)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Sales'")
+        if cursor.fetchone():
+            cursor.execute("PRAGMA table_info(Sales)")
+            sales_cols = {r[1] for r in cursor.fetchall()}
+            if 'Total_Amount' in sales_cols:
+                pm_col = next((c for c in ('Payment_Method', 'Payment_Type', 'Method') if c in sales_cols), None)
+                status_col = next((c for c in ('Status', 'Order_Status') if c in sales_cols), None)
+                if pm_col:
+                    where_clause = f"WHERE UPPER(COALESCE({status_col}, '')) NOT IN ('VOID', 'VOIDED', 'CANCELLED')" if status_col else ""
+                    cursor.execute(f"SELECT Total_Amount, {pm_col} AS pm FROM Sales {where_clause}")
+                    for row in cursor.fetchall():
+                        amt = _safe_float(row['Total_Amount'], 0.0)
+                        if amt <= 0:
+                            continue
+                        ch = _normalize_payment_channel(row['pm'])
+                        if ch in wallets:
+                            wallets[ch]['inflow'] += amt
+
+        # 3. OUTFLOWS & CREDIT CARD CHARGES FROM EXPENSES (Includes Stock Deliveries, Online Prepaid, Fees, OpEx)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Expenses'")
+        if cursor.fetchone():
+            cursor.execute("PRAGMA table_info(Expenses)")
+            exp_cols = {r[1] for r in cursor.fetchall()}
+            if 'Amount' in exp_cols:
+                date_col = 'Expense_Date' if 'Expense_Date' in exp_cols else ("''" )
+                desc_col = 'Description' if 'Description' in exp_cols else ("''")
+                cat_col = 'Category' if 'Category' in exp_cols else ("'Operational'")
+                pm_col = 'Payment_Method' if 'Payment_Method' in exp_cols else ("'Cash'")
+                cursor.execute(f"""
+                    SELECT {date_col} AS d, {desc_col} AS desc_txt, {cat_col} AS cat_txt, {pm_col} AS pm, Amount
+                    FROM Expenses
+                    ORDER BY {date_col} DESC, rowid DESC
+                """)
+                for row in cursor.fetchall():
+                    amt = _safe_float(row['Amount'], 0.0)
+                    desc_txt = _clean_text(row['desc_txt'], '')
+                    if amt <= 0 or '[VOIDED]' in desc_txt.upper():
+                        continue
+                    ch = _normalize_payment_channel(row['pm'])
+                    if ch == 'Credit Card':
+                        total_cc_charges += amt
+                        d_str = _clean_text(row['d'], '')
+                        parsed_d = pd.to_datetime(d_str, errors='coerce')
+                        if start_bound is not None and end_bound is not None and pd.notna(parsed_d):
+                            if start_bound <= parsed_d <= end_bound:
+                                period_cc_charges += amt
+                        cc_charges_list.append({
+                            'date': d_str[:10] if d_str else '',
+                            'source': 'Expense / Stock',
+                            'description': desc_txt or 'Credit Card Purchase',
+                            'category': _clean_text(row['cat_txt'], 'Operational'),
+                            'amount': round(amt, 2),
+                        })
+                    elif ch in wallets:
+                        wallets[ch]['outflow'] += amt
+
+        # 4. OUTFLOWS & CREDIT CARD CHARGES FROM PAID DROPSHIP SUPPLIER REMITTANCES
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Order_Items'")
+        if cursor.fetchone():
+            cursor.execute("PRAGMA table_info(Dist_Order_Items)")
+            doi_cols = {r[1] for r in cursor.fetchall()}
+            if {'Fulfillment_Type', 'Supplier_Paid', 'Supplier_Payment_Method', 'Line_COGS'}.issubset(doi_cols):
+                cursor.execute("""
+                    SELECT i.Order_ID, i.Item_Name, i.Supplier_Name, i.Line_COGS,
+                           i.Supplier_Payment_Date, i.Supplier_Payment_Method
+                    FROM Dist_Order_Items i
+                    LEFT JOIN Dist_Orders o ON o.Order_ID = i.Order_ID
+                    WHERE UPPER(COALESCE(i.Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                      AND COALESCE(i.Supplier_Paid, 0) = 1
+                      AND COALESCE(o.Status, 'Confirmed') != 'Cancelled'
+                    ORDER BY i.Supplier_Payment_Date DESC, i.Item_Row_ID DESC
+                """)
+                for row in cursor.fetchall():
+                    amt = _safe_float(row['Line_COGS'], 0.0)
+                    if amt <= 0:
+                        continue
+                    ch = _normalize_payment_channel(row['Supplier_Payment_Method'])
+                    if ch == 'Credit Card':
+                        total_cc_charges += amt
+                        d_str = _clean_text(row['Supplier_Payment_Date'], '')
+                        parsed_d = pd.to_datetime(d_str, errors='coerce')
+                        if start_bound is not None and end_bound is not None and pd.notna(parsed_d):
+                            if start_bound <= parsed_d <= end_bound:
+                                period_cc_charges += amt
+                        sup_lbl = _clean_text(row['Supplier_Name'], 'Supplier') or 'Supplier'
+                        cc_charges_list.append({
+                            'date': d_str[:10] if d_str else '',
+                            'source': 'Dropship Supplier',
+                            'description': f"{sup_lbl}: {_clean_text(row['Item_Name'], '')} ({row['Order_ID']})",
+                            'category': 'Dropship COGS',
+                            'amount': round(amt, 2),
+                        })
+                    elif ch in wallets:
+                        wallets[ch]['outflow'] += amt
+
+        # 5. WALLET-TO-WALLET TRANSFERS (e.g. GCash -> Maya)
+        cursor.execute("SELECT * FROM Wallet_Transfers ORDER BY Transfer_Date DESC, Created_At DESC")
+        transfers_list = []
+        for r in cursor.fetchall():
+            d = dict(r)
+            amt = round(_safe_float(d.get('Amount'), 0.0), 2)
+            fee = round(_safe_float(d.get('Transfer_Fee'), 0.0), 2)
+            fw = _normalize_payment_channel(d.get('From_Wallet'))
+            tw = _normalize_payment_channel(d.get('To_Wallet'))
+            if fw in wallets:
+                wallets[fw]['transfer_out'] += amt
+            if tw in wallets:
+                wallets[tw]['transfer_in'] += amt
+            d['Amount'] = amt
+            d['Transfer_Fee'] = fee
+            d['Total_Deducted'] = round(amt + fee, 2)
+            transfers_list.append(d)
+
+        # 6. CREDIT CARD BILL PAYMENTS (e.g. Maya -> Credit Card)
+        cursor.execute("SELECT * FROM Credit_Card_Payments ORDER BY Payment_Date DESC, Created_At DESC")
+        cc_payments_list = []
+        for r in cursor.fetchall():
+            d = dict(r)
+            amt = round(_safe_float(d.get('Amount'), 0.0), 2)
+            fee = round(_safe_float(d.get('Transfer_Fee'), 0.0), 2)
+            pf = _normalize_payment_channel(d.get('Paid_From'))
+            total_cc_paid += amt
+            if pf in wallets:
+                wallets[pf]['cc_paid'] += amt
+            d['Amount'] = amt
+            d['Transfer_Fee'] = fee
+            cc_payments_list.append(d)
+
+        # Finalize wallet balances
+        total_liquid_cash = 0.0
+        for w in TREASURY_WALLETS:
+            wd = wallets[w]
+            wd['inflow'] = round(wd['inflow'], 2)
+            wd['outflow'] = round(wd['outflow'], 2)
+            wd['transfer_in'] = round(wd['transfer_in'], 2)
+            wd['transfer_out'] = round(wd['transfer_out'], 2)
+            wd['cc_paid'] = round(wd['cc_paid'], 2)
+            wd['balance'] = round(
+                wd['opening'] + wd['inflow'] + wd['transfer_in']
+                - wd['outflow'] - wd['transfer_out'] - wd['cc_paid'],
+                2
+            )
+            total_liquid_cash += wd['balance']
+
+        total_cc_charges = round(total_cc_charges, 2)
+        total_cc_paid = round(total_cc_paid, 2)
+        unpaid_cc_bill = round(total_cc_charges - total_cc_paid, 2)
+        total_liquid_cash = round(total_liquid_cash, 2)
+        net_cash_after_cc = round(total_liquid_cash - max(0.0, unpaid_cc_bill), 2)
+    finally:
+        conn.close()
+
+    cc_charges_list.sort(key=lambda x: x.get('date', ''), reverse=True)
+
+    return {
+        'unpaid_cc_bill': unpaid_cc_bill,
+        'total_cc_charges': total_cc_charges,
+        'total_cc_paid': total_cc_paid,
+        'period_cc_charges': round(period_cc_charges, 2),
+        'cc_charges_list': cc_charges_list[:150],
+        'cc_payments_list': cc_payments_list[:100],
+        'transfers_list': transfers_list[:100],
+        'wallets': wallets,
+        'opening_balances': opening,
+        'total_liquid_cash': total_liquid_cash,
+        'net_cash_after_cc': net_cash_after_cc,
+    }
 
 
 @app.before_request
@@ -128,6 +530,183 @@ def home_redirect():
         return redirect(f"/portal/{session['logged_in_user']}")
     return redirect('/login')
 
+
+@app.route('/portal/<username>/treasury', methods=['POST'])
+def handle_treasury_action(username):
+    """Handles Wallet Transfers (e.g. GCash -> Maya + Transfer Fee), Credit Card Bill Payments (via Maya), and Opening Balances."""
+    username = username.lower().strip()
+    if session.get('logged_in_user') != username:
+        return redirect('/login')
+    if session.get('staff_role') not in ['Platform Owner Admin', 'Store Manager']:
+        return redirect(f"/portal/{username}/pos")
+
+    client_db_path = f"data/client_{username}.db"
+    ensure_treasury_tables(client_db_path)
+
+    action = _clean_text(request.form.get('action_type'), '')
+    today_str = datetime.datetime.now().strftime('%Y-%m-%d')
+    now_ts = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    actor = _clean_text(session.get('staff_username'), username)
+
+    conn = sqlite3.connect(client_db_path, timeout=20.0)
+    conn.row_factory = sqlite3.Row
+    conn.isolation_level = None
+    try:
+        cursor = conn.cursor()
+        cursor.execute("BEGIN IMMEDIATE")
+
+        # 1. WALLET-TO-WALLET FUND TRANSFER (E.G. GCASH -> MAYA + AUTO TRANSFER FEE EXPENSE)
+        if action == 'transfer_funds':
+            from_wallet = _clean_text(request.form.get('from_wallet'), 'GCash')
+            to_wallet = _clean_text(request.form.get('to_wallet'), 'Maya')
+            transfer_date = _clean_text(request.form.get('transfer_date'), today_str) or today_str
+            amount = round(max(0.0, _safe_float(request.form.get('amount'), 0.0)), 2)
+            transfer_fee = round(max(0.0, _safe_float(request.form.get('transfer_fee'), 0.0)), 2)
+            ref_no = _clean_text(request.form.get('reference_no'), '')
+            notes = _clean_text(request.form.get('notes'), '')
+
+            if from_wallet not in TREASURY_WALLETS or to_wallet not in TREASURY_WALLETS:
+                conn.execute("ROLLBACK")
+                return redirect(f"/portal/{username}?error={quote('Select valid source and destination wallets.')}")
+            if from_wallet == to_wallet:
+                conn.execute("ROLLBACK")
+                return redirect(f"/portal/{username}?error={quote('Source and destination wallets must be different.')}")
+            if amount <= 0:
+                conn.execute("ROLLBACK")
+                return redirect(f"/portal/{username}?error={quote('Transfer amount must be greater than 0.')}")
+
+            date_compact = transfer_date.replace('-', '')
+            trf_id = _next_treasury_seq_id(cursor, 'Wallet_Transfers', 'Transfer_ID', f"TRF-{date_compact}-", pad=3)
+
+            exp_id = ''
+            if transfer_fee > 0:
+                fee_desc = f"Wallet Transfer Fee: {from_wallet} -> {to_wallet} [{trf_id}]"
+                fee_notes = f"Auto-logged transfer fee on PHP {amount:,.2f} fund transfer ({from_wallet} to {to_wallet}). Ref: {ref_no or 'N/A'} | Logged by: {actor}"
+                exp_id = _insert_fee_expense_sql(cursor, transfer_date, fee_desc, transfer_fee, from_wallet, fee_notes)
+
+            cursor.execute("""
+                INSERT INTO Wallet_Transfers (
+                    Transfer_ID, Transfer_Date, From_Wallet, To_Wallet, Amount, Transfer_Fee,
+                    Reference_No, Notes, Expense_ID, Recorded_By, Created_At
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                trf_id, transfer_date, from_wallet, to_wallet, amount, transfer_fee,
+                ref_no, notes, exp_id, actor, now_ts
+            ))
+            conn.execute("COMMIT")
+            fee_txt = f" (+ PHP {transfer_fee:,.2f} fee auto-logged to Bank & Transfer Fees; total deducted from {from_wallet}: PHP {amount + transfer_fee:,.2f})" if transfer_fee > 0 else ""
+            msg = f"Transfer {trf_id} recorded: PHP {amount:,.2f} moved from {from_wallet} to {to_wallet}{fee_txt}."
+            return redirect(f"/portal/{username}?msg={quote(msg)}&alert_type=success")
+
+        # 2. PAY CREDIT CARD BILL (DEFAULT FROM MAYA — ZERO DOUBLE-COUNTING IN EXPENSES)
+        elif action == 'pay_credit_card':
+            payment_date = _clean_text(request.form.get('payment_date'), today_str) or today_str
+            paid_from = _clean_text(request.form.get('paid_from'), 'Maya')
+            amount = round(max(0.0, _safe_float(request.form.get('amount'), 0.0)), 2)
+            transfer_fee = round(max(0.0, _safe_float(request.form.get('transfer_fee'), 0.0)), 2)
+            ref_no = _clean_text(request.form.get('reference_no'), '')
+            notes = _clean_text(request.form.get('notes'), '')
+
+            if paid_from not in TREASURY_WALLETS:
+                conn.execute("ROLLBACK")
+                return redirect(f"/portal/{username}?error={quote('Select a valid wallet to pay the credit card bill from.')}")
+            if amount <= 0:
+                conn.execute("ROLLBACK")
+                return redirect(f"/portal/{username}?error={quote('Credit card payment amount must be greater than 0.')}")
+
+            date_compact = payment_date.replace('-', '')
+            cc_pay_id = _next_treasury_seq_id(cursor, 'Credit_Card_Payments', 'CC_Pay_ID', f"CCP-{date_compact}-", pad=3)
+
+            exp_id = ''
+            if transfer_fee > 0:
+                fee_desc = f"Credit Card Payment Fee ({paid_from}) [{cc_pay_id}]"
+                fee_notes = f"Auto-logged payment/convenience fee on PHP {amount:,.2f} CC bill payment from {paid_from}. Ref: {ref_no or 'N/A'} | Logged by: {actor}"
+                exp_id = _insert_fee_expense_sql(cursor, payment_date, fee_desc, transfer_fee, paid_from, fee_notes)
+
+            cursor.execute("""
+                INSERT INTO Credit_Card_Payments (
+                    CC_Pay_ID, Payment_Date, Amount, Paid_From, Transfer_Fee,
+                    Reference_No, Notes, Expense_ID, Recorded_By, Created_At
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                cc_pay_id, payment_date, amount, paid_from, transfer_fee,
+                ref_no, notes, exp_id, actor, now_ts
+            ))
+            conn.execute("COMMIT")
+            fee_txt = f" (+ PHP {transfer_fee:,.2f} fee logged under Bank & Transfer Fees)" if transfer_fee > 0 else ""
+            msg = f"Credit Card Payment {cc_pay_id} recorded: PHP {amount:,.2f} paid from {paid_from}{fee_txt}. Unpaid CC bill reduced without double-counting expenses."
+            return redirect(f"/portal/{username}?msg={quote(msg)}&alert_type=success")
+
+        # 3. DELETE / UNDO WALLET TRANSFER (+ VOID LINKED FEE EXPENSE IF ANY)
+        elif action == 'delete_transfer':
+            trf_id = _clean_text(request.form.get('transfer_id'), '')
+            cursor.execute("SELECT * FROM Wallet_Transfers WHERE Transfer_ID = ?", (trf_id,))
+            row = cursor.fetchone()
+            if not row:
+                conn.execute("ROLLBACK")
+                return redirect(f"/portal/{username}?error={quote('Transfer record not found.')}")
+
+            exp_id = _clean_text(row['Expense_ID'], '')
+            if exp_id:
+                cursor.execute(
+                    "UPDATE Expenses SET Amount = 0.0, Description = '[VOIDED] ' || Description WHERE Expense_ID = ? AND Description NOT LIKE '[VOIDED]%'",
+                    (exp_id,)
+                )
+            cursor.execute("DELETE FROM Wallet_Transfers WHERE Transfer_ID = ?", (trf_id,))
+            conn.execute("COMMIT")
+            msg = f"Removed wallet transfer {trf_id} (PHP {_safe_float(row['Amount'], 0.0):,.2f} {row['From_Wallet']} -> {row['To_Wallet']})."
+            return redirect(f"/portal/{username}?msg={quote(msg)}&alert_type=warning")
+
+        # 4. DELETE / UNDO CREDIT CARD PAYMENT (+ VOID LINKED FEE EXPENSE IF ANY)
+        elif action == 'delete_cc_payment':
+            cc_pay_id = _clean_text(request.form.get('cc_pay_id'), '')
+            cursor.execute("SELECT * FROM Credit_Card_Payments WHERE CC_Pay_ID = ?", (cc_pay_id,))
+            row = cursor.fetchone()
+            if not row:
+                conn.execute("ROLLBACK")
+                return redirect(f"/portal/{username}?error={quote('Credit card payment record not found.')}")
+
+            exp_id = _clean_text(row['Expense_ID'], '')
+            if exp_id:
+                cursor.execute(
+                    "UPDATE Expenses SET Amount = 0.0, Description = '[VOIDED] ' || Description WHERE Expense_ID = ? AND Description NOT LIKE '[VOIDED]%'",
+                    (exp_id,)
+                )
+            cursor.execute("DELETE FROM Credit_Card_Payments WHERE CC_Pay_ID = ?", (cc_pay_id,))
+            conn.execute("COMMIT")
+            msg = f"Removed Credit Card payment {cc_pay_id} (PHP {_safe_float(row['Amount'], 0.0):,.2f} from {row['Paid_From']})."
+            return redirect(f"/portal/{username}?msg={quote(msg)}&alert_type=warning")
+
+        # 5. SAVE OPTIONAL STARTING / OPENING WALLET & PRIOR CC BALANCES
+        elif action == 'save_opening_balances':
+            payload = {
+                'GCash': round(_safe_float(request.form.get('open_gcash'), 0.0), 2),
+                'Maya': round(_safe_float(request.form.get('open_maya'), 0.0), 2),
+                'Cash': round(_safe_float(request.form.get('open_cash'), 0.0), 2),
+                'Bank Transfer': round(_safe_float(request.form.get('open_bank'), 0.0), 2),
+                'Credit Card': round(max(0.0, _safe_float(request.form.get('open_cc'), 0.0)), 2),
+            }
+            cursor.execute(
+                "INSERT OR REPLACE INTO Store_Settings (Setting_Key, Setting_Value) VALUES ('wallet_opening_balances_json', ?)",
+                (json.dumps(payload),)
+            )
+            conn.execute("COMMIT")
+            return redirect(f"/portal/{username}?msg={quote('Saved starting wallet and prior credit card balances.')}&alert_type=success")
+
+        else:
+            conn.execute("ROLLBACK")
+            return redirect(f"/portal/{username}?error={quote('Unsupported treasury action.')}")
+
+    except Exception as exc:
+        try:
+            conn.execute("ROLLBACK")
+        except Exception:
+            pass
+        return redirect(f"/portal/{username}?error={quote(f'Treasury error: {str(exc)}')}")
+    finally:
+        conn.close()
+
+
 @app.route('/portal/<username>')
 def client_portal(username):
     username = username.lower().strip()
@@ -156,6 +735,7 @@ def client_portal(username):
     
     now = datetime.datetime.now()
     today_start = now.date()
+    today_str = today_start.strftime("%Y-%m-%d")
     
     if selected_period == 'today':
         start_bound = pd.to_datetime(today_start)
@@ -346,6 +926,9 @@ def client_portal(username):
             cat_group = expenses_df.groupby('Category')['Amount'].sum()
             expense_categories = list(cat_group.index)
             expense_values = [float(v) for v in cat_group.values]
+
+    # 4B. Credit Card Payable & Digital Wallet Treasury Snapshot (All-Time Running Balances)
+    treasury = compute_treasury_snapshot(client_db_path, start_bound=start_bound, end_bound=end_bound)
 
     # 5. Strategic Menu Engineering Matrix
     menu_engineering_list = []
@@ -588,7 +1171,10 @@ def client_portal(username):
     return render_template(
         'dashboard.html', username=username, total_products=total_products,
         total_revenue=total_revenue, low_stock_count=low_stock_count, total_expenses=total_expenses,
+        msg=request.args.get('msg', ''),
+        alert_type=request.args.get('alert_type', 'success'),
         error_msg=request.args.get('error', ''),
+        today_str=today_str,
         current_period=selected_period,
         start_date=formatted_start_str,
         end_date=formatted_end_str,
@@ -600,7 +1186,9 @@ def client_portal(username):
         logbook=logbook_stream,
         sales_count=sales_count,
         theoretical_cogs=theoretical_cogs,
-        total_waste=total_waste_cost
+        total_waste=total_waste_cost,
+        treasury=treasury,
+        treasury_wallets=TREASURY_WALLETS
     )
 
 @app.route('/portal/<username>/audit-log')

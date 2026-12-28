@@ -23,6 +23,22 @@
     .badge-filter-btn:hover { background: #2d2d3f; color: #fff; }
     .badge-filter-btn.active { background: #2fa572; color: #fff; border-color: #2fa572; }
 
+    /* Treasury: Credit Card Payable & Digital Wallets */
+    .treasury-grid { display: grid; grid-template-columns: 1fr 1.65fr; gap: 16px; margin-bottom: 20px; }
+    @media(max-width: 992px) { .treasury-grid { grid-template-columns: 1fr; } }
+    .treasury-card { background: #1e1e2e; border: 1px solid #3f3f46; border-radius: 8px; padding: 18px 20px; box-sizing: border-box; }
+    .wallet-mini-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+    @media(max-width: 768px) { .wallet-mini-grid { grid-template-columns: repeat(2, 1fr); } }
+    .wallet-pill { background: #161622; border: 1px solid #2d2d3f; border-radius: 6px; padding: 10px 12px; }
+    .wallet-pill-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #94a3b8; }
+    .wallet-pill-val { font-size: 15.5px; font-weight: 800; font-family: 'Consolas', monospace; margin-top: 2px; }
+    .wallet-pill-sub { font-size: 10px; color: #94a3b8; margin-top: 2px; font-family: 'Consolas', monospace; }
+    .modal-custom-content { background-color: #1e1e2e; border: 1px solid #52525b; border-radius: 8px; color: #ffffff; }
+    .modal-custom-header { border-bottom: 1px solid #3f3f46; padding: 14px 20px; }
+    .modal-custom-footer { border-top: 1px solid #3f3f46; padding: 14px 20px; }
+    .form-label-custom { font-size: 11.5px; font-weight: 700; color: #f1f5f9; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; display: block; }
+    .high-contrast-muted { color: #94a3b8 !important; }
+
     /* Custom Split Layout Matrix Components */
     .dashboard-split-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; margin-bottom: 20px; align-items: start; }
     @media(max-width: 992px) { .dashboard-split-row { grid-template-columns: 1fr; } }
@@ -42,13 +58,13 @@
 <div class="container-fluid p-0">
     
     <!-- HEADER CONTROLS NAVIGATION BAR BANNER -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
             <h1 class="dashboard-headline">Today's Store Operations Overview</h1>
             <p class="dashboard-subtitle">Active Oversight Matrix Domain Console for profile: <b class="text-info font-monospace">{{ username|upper }}</b></p>
         </div>
         <form method="get" action="/portal/{{ username }}" id="dateControlFilterForm">
-            <div class="d-flex align-items-center gap-2 bg-dark p-2 border border-secondary rounded">
+            <div class="d-flex align-items-center gap-2 bg-dark p-2 border border-secondary rounded flex-wrap">
                 <input type="hidden" name="period" id="periodTrackingHiddenInput" value="{{ current_period }}">
                 <a href="/portal/{{ username }}?period=today" class="badge-filter-btn {% if current_period == 'today' %}active{% endif %}" style="padding:4px 12px; font-size:12px;">Today</a>
                 <a href="/portal/{{ username }}?period=this_week" class="badge-filter-btn {% if current_period == 'this_week' %}active{% endif %}" style="padding:4px 12px; font-size:12px;">Week</a>
@@ -60,6 +76,17 @@
             </div>
         </form>
     </div>
+
+    {% if msg %}
+    <div class="alert alert-{{ alert_type if alert_type else 'success' }} border-start border-4 mb-3 fw-bold shadow-sm">
+        {{ msg }}
+    </div>
+    {% endif %}
+    {% if error_msg %}
+    <div class="alert alert-danger border-start border-4 mb-3 fw-bold shadow-sm">
+        Notice: {{ error_msg }}
+    </div>
+    {% endif %}
 
     <!-- RUNTIME MATH EXECUTION FOR OPERATIONAL RATIOS -->
     {% set cogs = theoretical_cogs | default(0.0) %}
@@ -130,6 +157,93 @@
             </div>
         </div>
     </div>
+
+    <!-- TREASURY ROW: UNPAID CREDIT CARD BILL & LIVE WALLET BALANCES (GCASH, MAYA, CASH, BANK) -->
+    {% if treasury is defined and treasury %}
+    <div class="treasury-grid">
+        <!-- LEFT: CREDIT CARD PAYABLE CARD -->
+        <div class="treasury-card d-flex flex-column justify-content-between" style="border-top: 4px solid #f43f5e;">
+            <div>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <div class="kpi-title m-0" style="color: #fda4af;">Unpaid Credit Card Bill (Payable)</div>
+                    <span class="badge bg-dark border border-secondary font-monospace text-light" style="font-size: 10px;">
+                        This Period: ₱{{ "{:,.2f}".format(treasury.period_cc_charges) }}
+                    </span>
+                </div>
+                <div class="kpi-value font-monospace {{ 'text-danger' if treasury.unpaid_cc_bill > 0.01 else 'text-success' }}">
+                    ₱{{ "{:,.2f}".format(treasury.unpaid_cc_bill) }}
+                </div>
+                <div class="small high-contrast-muted font-monospace mt-1">
+                    Total Charged: <b class="text-white">₱{{ "{:,.2f}".format(treasury.total_cc_charges) }}</b>
+                    &nbsp;|&nbsp;
+                    Paid: <b class="text-success">₱{{ "{:,.2f}".format(treasury.total_cc_paid) }}</b>
+                </div>
+            </div>
+            <div class="d-flex gap-2 mt-3 flex-wrap">
+                <button type="button" class="btn btn-sm btn-danger fw-bold px-3" data-bs-toggle="modal" data-bs-target="#payCreditCardModal" onclick="initPayCreditCardModal()">
+                    Pay CC Bill (via Maya)
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-light fw-bold px-3" data-bs-toggle="modal" data-bs-target="#ccStatementModal">
+                    Statement &amp; History
+                </button>
+            </div>
+        </div>
+
+        <!-- RIGHT: DIGITAL & CASH WALLET BALANCES + GCASH -> MAYA TRANSFER -->
+        <div class="treasury-card d-flex flex-column justify-content-between" style="border-top: 4px solid #0ea5e9;">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <div class="kpi-title m-0" style="color: #7dd3fc;">Live Wallet Balances &amp; Net Cash After CC</div>
+                    <div class="small font-monospace">
+                        <span class="high-contrast-muted">Liquid Total:</span>
+                        <b class="text-white">₱{{ "{:,.2f}".format(treasury.total_liquid_cash) }}</b>
+                        &nbsp;|&nbsp;
+                        <span class="high-contrast-muted">Net After CC Bill:</span>
+                        <b class="{{ 'text-success' if treasury.net_cash_after_cc >= 0 else 'text-danger' }}">₱{{ "{:,.2f}".format(treasury.net_cash_after_cc) }}</b>
+                    </div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-info text-dark fw-bold px-3" data-bs-toggle="modal" data-bs-target="#transferFundsModal" onclick="initTransferFundsModal()">
+                        Transfer Funds (GCash &rarr; Maya)
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-bold px-2" data-bs-toggle="modal" data-bs-target="#openingBalancesModal" title="Set starting wallet or prior CC balances">
+                        Starting Balances
+                    </button>
+                </div>
+            </div>
+
+            <div class="wallet-mini-grid">
+                {% set g_w = treasury.wallets['GCash'] %}
+                <div class="wallet-pill" style="border-left: 3px solid #3b82f6;">
+                    <div class="wallet-pill-label" style="color: #60a5fa;">GCash</div>
+                    <div class="wallet-pill-val {{ 'text-white' if g_w.balance >= 0 else 'text-danger' }}">₱{{ "{:,.2f}".format(g_w.balance) }}</div>
+                    <div class="wallet-pill-sub">In: {{ "{:,.0f}".format(g_w.inflow + g_w.transfer_in) }} | Out: {{ "{:,.0f}".format(g_w.outflow + g_w.transfer_out + g_w.cc_paid) }}</div>
+                </div>
+
+                {% set m_w = treasury.wallets['Maya'] %}
+                <div class="wallet-pill" style="border-left: 3px solid #10b981;">
+                    <div class="wallet-pill-label" style="color: #34d399;">Maya</div>
+                    <div class="wallet-pill-val {{ 'text-white' if m_w.balance >= 0 else 'text-danger' }}">₱{{ "{:,.2f}".format(m_w.balance) }}</div>
+                    <div class="wallet-pill-sub">Trf In: {{ "{:,.0f}".format(m_w.transfer_in) }} | CC Paid: {{ "{:,.0f}".format(m_w.cc_paid) }}</div>
+                </div>
+
+                {% set c_w = treasury.wallets['Cash'] %}
+                <div class="wallet-pill" style="border-left: 3px solid #f59e0b;">
+                    <div class="wallet-pill-label" style="color: #fbbf24;">Cash</div>
+                    <div class="wallet-pill-val {{ 'text-white' if c_w.balance >= 0 else 'text-danger' }}">₱{{ "{:,.2f}".format(c_w.balance) }}</div>
+                    <div class="wallet-pill-sub">In: {{ "{:,.0f}".format(c_w.inflow + c_w.transfer_in) }} | Out: {{ "{:,.0f}".format(c_w.outflow + c_w.transfer_out + c_w.cc_paid) }}</div>
+                </div>
+
+                {% set b_w = treasury.wallets['Bank Transfer'] %}
+                <div class="wallet-pill" style="border-left: 3px solid #a855f7;">
+                    <div class="wallet-pill-label" style="color: #c084fc;">Bank</div>
+                    <div class="wallet-pill-val {{ 'text-white' if b_w.balance >= 0 else 'text-danger' }}">₱{{ "{:,.2f}".format(b_w.balance) }}</div>
+                    <div class="wallet-pill-sub">In: {{ "{:,.0f}".format(b_w.inflow + b_w.transfer_in) }} | Out: {{ "{:,.0f}".format(b_w.outflow + b_w.transfer_out + b_w.cc_paid) }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
     <!-- MIDDLE SPLIT ROW: VOLUME DISTRIBUTION LINE GRAPH vs MENU ENGINEERING PANEL -->
     <div class="dashboard-split-row">
@@ -243,9 +357,468 @@
 
 </div>
 
-<!-- GRAPH INTEGRATION SCRIPTS -->
+<!-- ==========================================================================
+     TREASURY MODAL 1: TRANSFER FUNDS BETWEEN WALLETS (E.G. GCASH -> MAYA + FEE)
+     ========================================================================== -->
+{% if treasury is defined and treasury %}
+<div class="modal fade" id="transferFundsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg" style="border-color: #0ea5e9;">
+            <form method="post" action="/portal/{{ username }}/treasury">
+                <input type="hidden" name="action_type" value="transfer_funds">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center" style="background: #142030;">
+                    <div>
+                        <h5 class="fw-bold m-0 text-info">Transfer Funds Between Wallets</h5>
+                        <small class="high-contrast-muted">Move cash (e.g. GCash &rarr; Maya to fund CC bill) &amp; auto-log transfer fee.</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-info">From Wallet (Source):</label>
+                            <select name="from_wallet" id="trfFromSelect" class="form-select bg-dark text-white border-info fw-bold" onchange="recalcTransferPreview()">
+                                {% for w in treasury_wallets %}
+                                <option value="{{ w }}" {% if w == 'GCash' %}selected{% endif %}>{{ w }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-success">To Wallet (Destination):</label>
+                            <select name="to_wallet" id="trfToSelect" class="form-select bg-dark text-white border-success fw-bold" onchange="recalcTransferPreview()">
+                                {% for w in treasury_wallets %}
+                                <option value="{{ w }}" {% if w == 'Maya' %}selected{% endif %}>{{ w }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Transfer Amount (PHP) *:</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-secondary border-secondary text-white fw-bold">&#8369;</span>
+                                <input type="number" step="0.01" min="0.01" name="amount" id="trfAmountInput" required placeholder="0.00" class="form-control bg-dark text-white border-info font-monospace fw-bold" oninput="recalcTransferPreview()">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-warning">Transfer / InstaPay Fee (PHP):</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-secondary border-secondary text-white fw-bold">&#8369;</span>
+                                <input type="number" step="0.01" min="0" name="transfer_fee" id="trfFeeInput" value="15.00" class="form-control bg-dark text-warning border-warning font-monospace fw-bold" oninput="recalcTransferPreview()">
+                            </div>
+                            <div class="d-flex gap-1 mt-1">
+                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 10.5px;" onclick="setTrfQuickFee(0)">&#8369;0</button>
+                                <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" style="font-size: 10.5px;" onclick="setTrfQuickFee(10)">&#8369;10</button>
+                                <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" style="font-size: 10.5px;" onclick="setTrfQuickFee(15)">&#8369;15</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-2 px-3 rounded mb-3 font-monospace small" style="background: #161622; border: 1px solid #3f3f46;">
+                        <div class="d-flex justify-content-between">
+                            <span class="high-contrast-muted">Total Deducted from <b id="trfPreviewFrom" class="text-info">GCash</b>:</span>
+                            <b class="text-warning" id="trfPreviewDeducted">₱0.00</b>
+                        </div>
+                        <div class="d-flex justify-content-between mt-1">
+                            <span class="high-contrast-muted">Added to <b id="trfPreviewTo" class="text-success">Maya</b>:</span>
+                            <b class="text-success" id="trfPreviewCredited">₱0.00</b>
+                        </div>
+                        <div class="d-flex justify-content-between mt-1 border-top border-secondary pt-1">
+                            <span class="high-contrast-muted">Auto-Logged Expense (Bank &amp; Transfer Fees):</span>
+                            <b class="text-danger" id="trfPreviewFee">₱15.00</b>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-2">
+                        <div class="col-md-5">
+                            <label class="form-label-custom">Transfer Date:</label>
+                            <input type="date" name="transfer_date" value="{{ today_str }}" required class="form-control form-control-sm bg-dark text-white border-secondary font-monospace">
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label-custom">Reference #:</label>
+                            <input type="text" name="reference_no" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. InstaPay Ref #">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label-custom">Notes (Optional):</label>
+                        <input type="text" name="notes" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. Fund Maya for Credit Card bill payment">
+                    </div>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-info text-dark fw-bold px-4">Record Transfer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
+     TREASURY MODAL 2: PAY CREDIT CARD BILL (DEFAULT PAID FROM MAYA)
+     ========================================================================== -->
+<div class="modal fade" id="payCreditCardModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg" style="border-color: #f43f5e;">
+            <form method="post" action="/portal/{{ username }}/treasury">
+                <input type="hidden" name="action_type" value="pay_credit_card">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center" style="background: #2b141c;">
+                    <div>
+                        <h5 class="fw-bold m-0" style="color: #fda4af;">Pay Credit Card Bill</h5>
+                        <small class="high-contrast-muted">Current Unpaid CC Bill: <b class="text-warning font-monospace">₱{{ "{:,.2f}".format(treasury.unpaid_cc_bill) }}</b></small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-danger">CC Payment Amount (PHP) *:</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-secondary border-secondary text-white fw-bold">&#8369;</span>
+                                <input type="number" step="0.01" min="0.01" name="amount" id="ccPayAmountInput" required value="{{ '%.2f'|format(treasury.unpaid_cc_bill if treasury.unpaid_cc_bill > 0 else 0) }}" class="form-control bg-dark text-white border-danger font-monospace fw-bold" oninput="recalcCcPayPreview()">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-success">Paid From Wallet:</label>
+                            <select name="paid_from" id="ccPayFromSelect" class="form-select bg-dark text-white border-success fw-bold" onchange="recalcCcPayPreview()">
+                                {% for w in treasury_wallets %}
+                                <option value="{{ w }}" {% if w == 'Maya' %}selected{% endif %}>{{ w }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Payment Date:</label>
+                            <input type="date" name="payment_date" value="{{ today_str }}" required class="form-control bg-dark text-white border-secondary font-monospace">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-warning">Payment / Bills Fee (Optional):</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-secondary border-secondary text-white fw-bold">&#8369;</span>
+                                <input type="number" step="0.01" min="0" name="transfer_fee" id="ccPayFeeInput" value="0.00" class="form-control bg-dark text-warning border-secondary font-monospace fw-bold" oninput="recalcCcPayPreview()">
+                            </div>
+                            <div class="d-flex gap-1 mt-1">
+                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 10.5px;" onclick="setCcQuickFee(0)">&#8369;0</button>
+                                <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" style="font-size: 10.5px;" onclick="setCcQuickFee(10)">&#8369;10</button>
+                                <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" style="font-size: 10.5px;" onclick="setCcQuickFee(15)">&#8369;15</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-2 px-3 rounded mb-3 font-monospace small" style="background: #161622; border: 1px solid #3f3f46;">
+                        <div class="d-flex justify-content-between">
+                            <span class="high-contrast-muted">Deducted from <b id="ccPreviewWallet" class="text-success">Maya</b>:</span>
+                            <b class="text-warning" id="ccPreviewTotalOut">₱0.00</b>
+                        </div>
+                        <div class="d-flex justify-content-between mt-1">
+                            <span class="high-contrast-muted">Remaining CC Bill After Payment:</span>
+                            <b class="text-info" id="ccPreviewRemaining">₱0.00</b>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Reference #:</label>
+                            <input type="text" name="reference_no" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. Maya Bills Ref #">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Notes:</label>
+                            <input type="text" name="notes" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. Dec Statement Settlement">
+                        </div>
+                    </div>
+                    <small class="high-contrast-muted d-block" style="font-size: 11px;">
+                        Zero double-counting: Your stock purchases were already expensed when bought on Credit Card. Paying the CC bill only lowers your Maya balance and Unpaid CC Bill (only an optional payment fee logs to Expenses).
+                    </small>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-danger fw-bold px-4">Confirm CC Payment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
+     TREASURY MODAL 3: CREDIT CARD STATEMENT, PAYMENTS & WALLET TRANSFERS HISTORY
+     ========================================================================== -->
+<div class="modal fade" id="ccStatementModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg">
+            <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="fw-bold m-0 text-white">Credit Card Statement &amp; Wallet Transfer Ledger</h5>
+                    <small class="high-contrast-muted">
+                        Total CC Charged: <b class="text-white">₱{{ "{:,.2f}".format(treasury.total_cc_charges) }}</b> |
+                        Total CC Paid: <b class="text-success">₱{{ "{:,.2f}".format(treasury.total_cc_paid) }}</b> |
+                        Unpaid Balance: <b class="{{ 'text-danger' if treasury.unpaid_cc_bill > 0.01 else 'text-success' }}">₱{{ "{:,.2f}".format(treasury.unpaid_cc_bill) }}</b>
+                    </small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
+                <ul class="nav nav-tabs border-secondary mb-3" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active bg-dark text-white border-secondary fw-bold" data-bs-toggle="tab" data-bs-target="#tabCcCharges" type="button">
+                            CC Charges ({{ treasury.cc_charges_list|length }})
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link bg-dark text-light border-secondary fw-bold" data-bs-toggle="tab" data-bs-target="#tabCcPayments" type="button">
+                            CC Bill Payments ({{ treasury.cc_payments_list|length }})
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link bg-dark text-light border-secondary fw-bold" data-bs-toggle="tab" data-bs-target="#tabWalletTransfers" type="button">
+                            Wallet Transfers ({{ treasury.transfers_list|length }})
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- TAB 1: CC CHARGES -->
+                    <div class="tab-pane fade show active" id="tabCcCharges">
+                        <div class="table-responsive">
+                            <table class="table table-dark table-sm table-hover m-0">
+                                <thead>
+                                    <tr class="small text-uppercase high-contrast-muted">
+                                        <th>Date</th>
+                                        <th>Source</th>
+                                        <th>Category</th>
+                                        <th>Description</th>
+                                        <th class="text-end">Amount (PHP)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for c in treasury.cc_charges_list %}
+                                    <tr>
+                                        <td class="font-monospace small">{{ c.date or '—' }}</td>
+                                        <td><span class="badge bg-secondary" style="font-size: 10px;">{{ c.source }}</span></td>
+                                        <td class="small text-info">{{ c.category }}</td>
+                                        <td class="small">{{ c.description }}</td>
+                                        <td class="text-end font-monospace fw-bold text-warning">₱{{ "{:,.2f}".format(c.amount) }}</td>
+                                    </tr>
+                                    {% else %}
+                                    <tr><td colspan="5" class="text-center high-contrast-muted py-4">No credit card purchases logged yet.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: CC BILL PAYMENTS -->
+                    <div class="tab-pane fade" id="tabCcPayments">
+                        <div class="table-responsive">
+                            <table class="table table-dark table-sm table-hover m-0">
+                                <thead>
+                                    <tr class="small text-uppercase high-contrast-muted">
+                                        <th>ID / Date</th>
+                                        <th>Paid From</th>
+                                        <th>Ref # / Notes</th>
+                                        <th class="text-end">Fee</th>
+                                        <th class="text-end">Amount Paid</th>
+                                        <th class="text-end">Undo</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for p in treasury.cc_payments_list %}
+                                    <tr>
+                                        <td class="font-monospace small"><span class="text-info">{{ p.CC_Pay_ID }}</span><div class="high-contrast-muted">{{ p.Payment_Date }}</div></td>
+                                        <td><span class="badge bg-success">{{ p.Paid_From }}</span></td>
+                                        <td class="small">{{ p.Reference_No or '—' }}{% if p.Notes %}<div class="high-contrast-muted">{{ p.Notes }}</div>{% endif %}</td>
+                                        <td class="text-end font-monospace small text-warning">₱{{ "{:,.2f}".format(p.Transfer_Fee) }}</td>
+                                        <td class="text-end font-monospace fw-bold text-success">₱{{ "{:,.2f}".format(p.Amount) }}</td>
+                                        <td class="text-end">
+                                            <form method="post" action="/portal/{{ username }}/treasury" class="d-inline" onsubmit="return confirm('Remove CC payment {{ p.CC_Pay_ID }}? Your Maya balance and Unpaid CC Bill will revert.');">
+                                                <input type="hidden" name="action_type" value="delete_cc_payment">
+                                                <input type="hidden" name="cc_pay_id" value="{{ p.CC_Pay_ID }}">
+                                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2">X</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    {% else %}
+                                    <tr><td colspan="6" class="text-center high-contrast-muted py-4">No credit card bill payments recorded yet.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: WALLET TRANSFERS -->
+                    <div class="tab-pane fade" id="tabWalletTransfers">
+                        <div class="table-responsive">
+                            <table class="table table-dark table-sm table-hover m-0">
+                                <thead>
+                                    <tr class="small text-uppercase high-contrast-muted">
+                                        <th>ID / Date</th>
+                                        <th>Route</th>
+                                        <th>Ref # / Notes</th>
+                                        <th class="text-end">Transfer Fee</th>
+                                        <th class="text-end">Amount Moved</th>
+                                        <th class="text-end">Undo</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for t in treasury.transfers_list %}
+                                    <tr>
+                                        <td class="font-monospace small"><span class="text-info">{{ t.Transfer_ID }}</span><div class="high-contrast-muted">{{ t.Transfer_Date }}</div></td>
+                                        <td class="fw-bold small"><span class="text-info">{{ t.From_Wallet }}</span> &rarr; <span class="text-success">{{ t.To_Wallet }}</span></td>
+                                        <td class="small">{{ t.Reference_No or '—' }}{% if t.Notes %}<div class="high-contrast-muted">{{ t.Notes }}</div>{% endif %}</td>
+                                        <td class="text-end font-monospace small text-warning">₱{{ "{:,.2f}".format(t.Transfer_Fee) }}</td>
+                                        <td class="text-end font-monospace fw-bold text-white">₱{{ "{:,.2f}".format(t.Amount) }}</td>
+                                        <td class="text-end">
+                                            <form method="post" action="/portal/{{ username }}/treasury" class="d-inline" onsubmit="return confirm('Remove wallet transfer {{ t.Transfer_ID }}? Any linked transfer fee expense will also be voided.');">
+                                                <input type="hidden" name="action_type" value="delete_transfer">
+                                                <input type="hidden" name="transfer_id" value="{{ t.Transfer_ID }}">
+                                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2">X</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    {% else %}
+                                    <tr><td colspan="6" class="text-center high-contrast-muted py-4">No wallet-to-wallet transfers logged yet.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-custom-footer text-end">
+                <button type="button" class="btn btn-sm btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
+     TREASURY MODAL 4: STARTING / OPENING WALLET & PRIOR CC BALANCES
+     ========================================================================== -->
+<div class="modal fade" id="openingBalancesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg">
+            <form method="post" action="/portal/{{ username }}/treasury">
+                <input type="hidden" name="action_type" value="save_opening_balances">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold m-0 text-white">Set Starting Wallet &amp; Prior CC Balances</h5>
+                        <small class="high-contrast-muted">Optional: Enter balances you already held before tracking in this app.</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-info">Starting GCash (PHP):</label>
+                            <input type="number" step="0.01" name="open_gcash" value="{{ '%.2f'|format(treasury.opening_balances['GCash']) }}" class="form-control bg-dark text-white border-secondary font-monospace">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-success">Starting Maya (PHP):</label>
+                            <input type="number" step="0.01" name="open_maya" value="{{ '%.2f'|format(treasury.opening_balances['Maya']) }}" class="form-control bg-dark text-white border-secondary font-monospace">
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom text-warning">Starting Cash (PHP):</label>
+                            <input type="number" step="0.01" name="open_cash" value="{{ '%.2f'|format(treasury.opening_balances['Cash']) }}" class="form-control bg-dark text-white border-secondary font-monospace">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom" style="color: #c084fc;">Starting Bank Balance (PHP):</label>
+                            <input type="number" step="0.01" name="open_bank" value="{{ '%.2f'|format(treasury.opening_balances['Bank Transfer']) }}" class="form-control bg-dark text-white border-secondary font-monospace">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label-custom text-danger">Prior Unpaid Credit Card Balance (PHP):</label>
+                        <input type="number" step="0.01" min="0" name="open_cc" value="{{ '%.2f'|format(treasury.opening_balances['Credit Card']) }}" class="form-control bg-dark text-white border-danger font-monospace">
+                    </div>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">Save Starting Balances</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- GRAPH & TREASURY INTEGRATION SCRIPTS -->
 <script>
+const DASHBOARD_UNPAID_CC = {{ (treasury.unpaid_cc_bill if treasury is defined and treasury else 0.0)|tojson }};
+
+function setTrfQuickFee(val) {
+    const el = document.getElementById('trfFeeInput');
+    if (el) {
+        el.value = Number(val || 0).toFixed(2);
+        recalcTransferPreview();
+    }
+}
+
+function initTransferFundsModal() {
+    const amtEl = document.getElementById('trfAmountInput');
+    if (amtEl && !amtEl.value && DASHBOARD_UNPAID_CC > 0) {
+        amtEl.value = Number(DASHBOARD_UNPAID_CC).toFixed(2);
+    }
+    recalcTransferPreview();
+}
+
+function recalcTransferPreview() {
+    const fromW = document.getElementById('trfFromSelect')?.value || 'GCash';
+    const toW = document.getElementById('trfToSelect')?.value || 'Maya';
+    const amt = Math.max(0, parseFloat(document.getElementById('trfAmountInput')?.value || '0') || 0);
+    const fee = Math.max(0, parseFloat(document.getElementById('trfFeeInput')?.value || '0') || 0);
+    const fmt = v => '₱' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const elFrom = document.getElementById('trfPreviewFrom');
+    const elTo = document.getElementById('trfPreviewTo');
+    const elDed = document.getElementById('trfPreviewDeducted');
+    const elCred = document.getElementById('trfPreviewCredited');
+    const elFee = document.getElementById('trfPreviewFee');
+
+    if (elFrom) elFrom.textContent = fromW;
+    if (elTo) elTo.textContent = toW;
+    if (elDed) elDed.textContent = fmt(amt + fee);
+    if (elCred) elCred.textContent = fmt(amt);
+    if (elFee) elFee.textContent = fmt(fee);
+}
+
+function setCcQuickFee(val) {
+    const el = document.getElementById('ccPayFeeInput');
+    if (el) {
+        el.value = Number(val || 0).toFixed(2);
+        recalcCcPayPreview();
+    }
+}
+
+function initPayCreditCardModal() {
+    const amtEl = document.getElementById('ccPayAmountInput');
+    if (amtEl && DASHBOARD_UNPAID_CC > 0) {
+        amtEl.value = Number(DASHBOARD_UNPAID_CC).toFixed(2);
+    }
+    recalcCcPayPreview();
+}
+
+function recalcCcPayPreview() {
+    const wallet = document.getElementById('ccPayFromSelect')?.value || 'Maya';
+    const amt = Math.max(0, parseFloat(document.getElementById('ccPayAmountInput')?.value || '0') || 0);
+    const fee = Math.max(0, parseFloat(document.getElementById('ccPayFeeInput')?.value || '0') || 0);
+    const rem = Math.max(0, Number(DASHBOARD_UNPAID_CC || 0) - amt);
+    const fmt = v => '₱' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const elW = document.getElementById('ccPreviewWallet');
+    const elOut = document.getElementById('ccPreviewTotalOut');
+    const elRem = document.getElementById('ccPreviewRemaining');
+
+    if (elW) elW.textContent = wallet;
+    if (elOut) elOut.textContent = fmt(amt + fee);
+    if (elRem) elRem.textContent = fmt(rem);
+}
+
 document.addEventListener("DOMContentLoaded", function() {
+    recalcTransferPreview();
+    recalcCcPayPreview();
+
     // CHART A: INTRADAY SALES LINE WAVE DISTRIBUTIONS
     const lineCanvas = document.getElementById('loyverseInspiredVolumeChart');
     if (lineCanvas) {

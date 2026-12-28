@@ -1,6 +1,7 @@
 # routes/expenses.py - Advanced Business Analytics & Anti-Fraud Security Governance Engine
 from flask import Blueprint, request, redirect, session, render_template
 from modules.database import InventoryDB
+from urllib.parse import quote
 from datetime import datetime, timedelta
 import pandas as pd
 import sqlite3
@@ -15,6 +16,8 @@ STANDARD_FNB_EXPENSE_CATEGORIES = [
     "Equipment Maintenance",
     "Store Supplies",
     "Logistics & Delivery",
+    "Shipping & Delivery Fees",
+    "Bank & Transfer Fees",
     "Marketing & Promo",
     "Permits & Taxes",
     "Misc Overhead"
@@ -204,7 +207,7 @@ def web_expenses_tab(username):
                 if not security_pin:
                     conn.close()
                     feedback_msg = "Security Policy Block: Crew accounts cannot edit historical expenses without Master Security PIN or Manager authorization."
-                    return redirect(f"/portal/{username}/expenses?msg={feedback_msg}&alert_type={alert_type}")
+                    return redirect(f"/portal/{username}/expenses?msg={quote(feedback_msg)}&alert_type=danger")
                 
                 is_valid, label = verify_supervisor_pin(conn, security_pin)
                 if is_valid:
@@ -213,7 +216,7 @@ def web_expenses_tab(username):
                 else:
                     conn.close()
                     feedback_msg = f"Security Violation: {label} Edit modification rejected."
-                    return redirect(f"/portal/{username}/expenses?msg={feedback_msg}&alert_type={alert_type}")
+                    return redirect(f"/portal/{username}/expenses?msg={quote(feedback_msg)}&alert_type=danger")
 
             try:
                 amount = float(amount_str)
@@ -259,7 +262,7 @@ def web_expenses_tab(username):
 
             if not void_reason or len(void_reason) < 4:
                 feedback_msg = "Compliance Error: A descriptive mandatory void explanation note is required."
-                return redirect(f"/portal/{username}/expenses?msg={feedback_msg}&alert_type={alert_type}")
+                return redirect(f"/portal/{username}/expenses?msg={quote(feedback_msg)}&alert_type=danger")
 
             conn = sqlite3.connect(client_db_path, timeout=20.0)
 
@@ -270,11 +273,10 @@ def web_expenses_tab(username):
                 authorized = True
                 auth_label = f"{active_role} ({logged_user})"
             else:
-                # Crew MUST supply Master PIN or Manager PIN
                 if not security_pin:
                     conn.close()
                     feedback_msg = "Security Policy Block: Crew accounts cannot void expenses without Master Security PIN or Manager authorization."
-                    return redirect(f"/portal/{username}/expenses?msg={feedback_msg}&alert_type={alert_type}")
+                    return redirect(f"/portal/{username}/expenses?msg={quote(feedback_msg)}&alert_type=danger")
 
                 is_valid, label = verify_supervisor_pin(conn, security_pin)
                 if is_valid:
@@ -283,7 +285,7 @@ def web_expenses_tab(username):
                 else:
                     conn.close()
                     feedback_msg = f"Security Violation: {label} Void neutralization attempt rejected."
-                    return redirect(f"/portal/{username}/expenses?msg={feedback_msg}&alert_type={alert_type}")
+                    return redirect(f"/portal/{username}/expenses?msg={quote(feedback_msg)}&alert_type=danger")
 
             if expense_rowid or expense_id:
                 try:
@@ -313,7 +315,7 @@ def web_expenses_tab(username):
                 finally:
                     conn.close()
 
-        return redirect(f"/portal/{username}/expenses?msg={feedback_msg}&alert_type={alert_type}")
+        return redirect(f"/portal/{username}/expenses?msg={quote(str(feedback_msg or ''))}&alert_type={quote(str(alert_type))}")
 
     # ==========================================
     # 2. GET METHOD: DATA RECOVERY & ANALYTICS
@@ -324,7 +326,6 @@ def web_expenses_tab(username):
         feedback_msg = url_msg
         alert_type = url_alert
 
-    # Dual-layer failsafe fetching with explicit primary rowid
     expenses_df = pd.DataFrame()
     try:
         conn = sqlite3.connect(client_db_path, timeout=20.0)
@@ -366,18 +367,13 @@ def web_expenses_tab(username):
             db_categories = expenses_df['Category'].dropna().unique().tolist()
             categories_list = sorted(list(set(categories_list + [str(c).strip() for c in db_categories if str(c).strip()])))
         
-        # Exclude voided entries from analytics
         is_voided_series = expenses_df['Description'].astype(str).str.contains(r'\[VOIDED\]', case=False, na=False)
         active_expenses_df = expenses_df[~is_voided_series & (expenses_df['Amount'] > 0)].copy()
 
-        # Monthly KPI Outflow calculation (Month-to-Date)
         this_month_mask = (active_expenses_df['Expense_Date'].dt.year == current_year) & (active_expenses_df['Expense_Date'].dt.month == current_month)
         this_month_df = active_expenses_df[this_month_mask]
         total_this_month = float(this_month_df['Amount'].sum())
 
-        # ==========================================
-        # 3. DATE RANGE & ADVANCED FILTER ENGINE
-        # ==========================================
         today_start = now.date()
         start_bound = None
         end_bound = None
@@ -423,7 +419,6 @@ def web_expenses_tab(username):
                 filtered_df['Notes'].astype(str).str.lower().str.contains(search_query)
             ]
 
-        # Analytics on active items in filtered scope
         active_filtered = filtered_df[~filtered_df['Description'].astype(str).str.contains(r'\[VOIDED\]', case=False, na=False) & (filtered_df['Amount'] > 0)]
         filtered_total = float(active_filtered['Amount'].sum())
 
@@ -435,7 +430,6 @@ def web_expenses_tab(username):
                 top_burning_category = f"{top_cat_name} (PHP {top_cat_sum:,.2f})"
                 top_burn_pct_str = f"{(top_cat_sum / filtered_total * 100):.1f}%" if filtered_total > 0 else "0.0%"
 
-            # Payment Channel Ratios
             pm_series = active_filtered['Payment_Method'].astype(str).str.lower()
             cash_tot = active_filtered[pm_series.str.contains('petty|cash') & ~pm_series.str.contains('card')]['Amount'].sum()
             digital_tot = active_filtered[~pm_series.str.contains('petty|cash') | pm_series.str.contains('card')]['Amount'].sum()

@@ -1,6 +1,6 @@
 # routes/distribution.py - Modular Hybrid Distribution & Wholesale Controller
 # Features: Client Directory, Wholesale Orders (Create + Atomic Edit), Brand & Dual-Tier (Piece + Case) Catalog,
-# Per-Line Warehouse vs. Dropship Fulfillment, Supplier Payment Tracker + Auto Bank/Transfer Fee Expense,
+# Per-Line Warehouse vs. Dropship Fulfillment, Supplier Payment Tracker + Auto Bank/Transfer Fee Expense + Credit Card Support,
 # Atomic Stock Deduction/Reversal, Accounts Receivable & In-Place Payment Editing,
 # Client Contract Prices, Price History, Printable DR / Invoice
 from flask import Blueprint, request, redirect, session, render_template, flash
@@ -25,7 +25,7 @@ PAYMENT_TERM_DAYS = {
 }
 
 ALLOWED_ORDER_STATUSES = {'Draft', 'Confirmed', 'Delivered', 'Cancelled'}
-ALLOWED_PAYMENT_METHODS = {'Cash', 'Bank Transfer', 'GCash', 'Maya', 'Check', 'Other'}
+ALLOWED_PAYMENT_METHODS = {'Cash', 'Bank Transfer', 'GCash', 'Maya', 'Credit Card', 'Check', 'Other'}
 ALLOWED_FULFILLMENT_TYPES = {'WAREHOUSE', 'DROPSHIP'}
 
 
@@ -384,11 +384,6 @@ def _resolve_access(username):
 # DATA LOADERS (DEFENSIVE, DIRECT SQL)
 # ==============================================================================
 def _load_catalog_items(cursor):
-    """
-    Loads active Ingredients enriched with optional Brand display name,
-    Single/Piece (DIST_) and Bulk/Case (DIST_CASE_) selling presets,
-    pack info, WAC cost, and station tags.
-    """
     ing_cols = _table_columns(cursor, 'Ingredients')
     if not ing_cols:
         return [], []
@@ -396,7 +391,6 @@ def _load_catalog_items(cursor):
     has_brand = 'Brand' in ing_cols
     station_map = _get_station_map(cursor)
 
-    # 1. Lookup recipe stock deductions for all DIST_ / DIST_CASE_ products
     recipe_deduct_map = {}
     rec_cols = _table_columns(cursor, 'Recipes')
     if rec_cols and {'Product_ID', 'Quantity_Required'}.issubset(rec_cols):
@@ -405,7 +399,6 @@ def _load_catalog_items(cursor):
             pid = str(rrow['Product_ID'])
             recipe_deduct_map[pid] = _safe_float(rrow['Quantity_Required'], 0.0)
 
-    # 2. Strictly separate Tier 1 (DIST_<id>) and Tier 2 (DIST_CASE_<id>) links in Products
     dist_map = {}
     bulk_map = {}
     prod_cols = _table_columns(cursor, 'Products')
@@ -463,7 +456,6 @@ def _load_catalog_items(cursor):
         if latest_pack_cost <= 0:
             latest_pack_cost = round(wac_cost_per_base * pack_size, 2)
 
-        # Tier 1: Single / Piece Preset
         dist_info = dist_map.get(iid)
         if dist_info:
             fallback_single_deduct = 1.0 if (is_count_unit or is_prepped) else pack_size
@@ -487,7 +479,6 @@ def _load_catalog_items(cursor):
 
         single_cogs = round(wac_cost_per_base * single_deduct, 4)
 
-        # Tier 2: Bulk / Case Preset
         bulk_info = bulk_map.get(iid)
         if bulk_info:
             bulk_pos_linked = True
@@ -553,7 +544,6 @@ def _load_catalog_items(cursor):
 
 
 def _recalc_order_payment_status(cursor, order_id):
-    """Recomputes Amount_Paid, Balance_Due, and Payment_Status straight from Dist_Payments."""
     cursor.execute("SELECT Grand_Total, Status FROM Dist_Orders WHERE Order_ID = ?", (order_id,))
     ord_row = cursor.fetchone()
     if not ord_row:
@@ -587,11 +577,6 @@ def _recalc_order_payment_status(cursor, order_id):
 
 
 def _deduct_order_stock(cursor, order_id, client_name, allow_negative=False):
-    """
-    Atomically deducts Ingredients.Current_Stock for WAREHOUSE inventory-linked items in an order.
-    DROPSHIP lines are skipped completely so local warehouse stock is untouched.
-    Returns (ok, error_message).
-    """
     cursor.execute("SELECT * FROM Dist_Order_Items WHERE Order_ID = ?", (order_id,))
     items = [dict(r) for r in cursor.fetchall()]
 
@@ -665,7 +650,6 @@ def _deduct_order_stock(cursor, order_id, client_name, allow_negative=False):
 
 
 def _restore_order_stock(cursor, order_id, client_name, change_type='WHOLESALE_CANCEL_RESTORE', audit_prefix='DSR', reason_prefix='Cancelled DR'):
-    """Restores Ingredients.Current_Stock for WAREHOUSE items only when a deducted order is cancelled or edited."""
     cursor.execute("SELECT * FROM Dist_Order_Items WHERE Order_ID = ?", (order_id,))
     items = [dict(r) for r in cursor.fetchall()]
     ing_cols = _table_columns(cursor, 'Ingredients')
@@ -721,7 +705,6 @@ def _restore_order_stock(cursor, order_id, client_name, change_type='WHOLESALE_C
 
 
 def _parse_order_lines_from_form(cursor, form, brand_select, existing_rows_by_id=None):
-    """Parses submitted order line arrays into normalized line dicts, preserving Dropship supplier payment metadata on edits."""
     existing_rows_by_id = existing_rows_by_id or {}
 
     row_ids = form.getlist('item_row_id[]')
@@ -809,7 +792,6 @@ def _parse_order_lines_from_form(cursor, form, brand_select, existing_rows_by_id
         if not i_name:
             continue
 
-        # Preserve prior Dropship supplier payment status & transfer fee when editing an existing Dropship row
         sup_paid = 0
         sup_pay_date = ''
         sup_pay_method = ''
@@ -877,9 +859,6 @@ def web_distribution_tab(username):
     if active_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
         active_tab = 'orders'
 
-    # ==========================================================================
-    # POST ACTIONS (ALL ATOMIC, PARAMETERIZED SQL)
-    # ==========================================================================
     if request.method == 'POST':
         action = _clean_text(request.form.get('action_type'), '')
         now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -896,7 +875,6 @@ def web_distribution_tab(username):
             ing_cols = _table_columns(cursor, 'Ingredients')
             brand_select = "Brand" if 'Brand' in ing_cols else "'' AS Brand"
 
-            # 1. ADD CLIENT
             if action == 'add_client':
                 c_name = _clean_text(request.form.get('client_name'), '')
                 if not c_name:
@@ -933,7 +911,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, 'clients', msg=f"Client '{c_name}' added ({client_id}).")
 
-            # 2. EDIT CLIENT
             elif action == 'edit_client':
                 client_id = _clean_text(request.form.get('client_id'), '')
                 c_name = _clean_text(request.form.get('client_name'), '')
@@ -968,7 +945,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, 'clients', msg=f"Updated client '{c_name}'.")
 
-            # 3. CREATE WHOLESALE ORDER / DR (SUPPORTS MIXED WAREHOUSE + DROPSHIP LINES)
             elif action == 'create_order':
                 client_id = _clean_text(request.form.get('client_id'), '')
                 client_name = _clean_text(request.form.get('client_name'), '')
@@ -989,7 +965,6 @@ def web_distribution_tab(username):
                 terms_days = _safe_int(terms_raw, PAYMENT_TERM_DAYS.get(payment_terms, 0)) if terms_raw != '' else PAYMENT_TERM_DAYS.get(payment_terms, 0)
                 terms_days = max(0, terms_days)
 
-                # Fill missing client metadata from Dist_Clients when a saved client is picked
                 if client_id:
                     cursor.execute("SELECT * FROM Dist_Clients WHERE Client_ID = ?", (client_id,))
                     c_row = cursor.fetchone()
@@ -1060,7 +1035,6 @@ def web_distribution_tab(username):
                         ln['Supplier_Payment_Ref'], ln['Supplier_Transfer_Fee'], ln['Notes']
                     ))
 
-                    # Optional: persist overridden unit price as this client's contract price
                     if save_contract_prices and client_id and ln['Ingredient_ID'] and ln['Unit_Price'] > 0:
                         cursor.execute(
                             "SELECT Custom_Price FROM Dist_Client_Prices WHERE Client_ID = ? AND Ingredient_ID = ?",
@@ -1091,7 +1065,6 @@ def web_distribution_tab(username):
                 )
                 dropship_count = sum(1 for ln in parsed_lines if ln['Fulfillment_Type'] == 'DROPSHIP')
 
-                # Deduct warehouse stock immediately if Confirmed/Delivered and there are warehouse-stocked lines
                 stock_note = 'Draft saved (stock not deducted yet).'
                 if status in ('Confirmed', 'Delivered'):
                     if has_wh_stock_lines:
@@ -1109,7 +1082,6 @@ def web_distribution_tab(username):
                     else:
                         stock_note = 'Custom order logged (no inventory stock deducted).'
 
-                # Optional initial payment at order creation (e.g. COD collected right away)
                 init_paid = max(0.0, _safe_float(request.form.get('initial_payment'), 0.0))
                 if init_paid > 0:
                     init_method = _clean_text(request.form.get('initial_payment_method'), 'Cash')
@@ -1135,7 +1107,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, 'orders', msg=f"Created {order_id} for {client_name} (PHP {grand_total:,.2f}). {stock_note}")
 
-            # 3B. EDIT EXISTING WHOLESALE ORDER / DR (ATOMIC STOCK REVERSAL & RE-DEDUCTION)
             elif action == 'edit_order':
                 order_id = _clean_text(request.form.get('order_id'), '')
                 return_tab = _clean_text(request.form.get('return_tab'), 'orders')
@@ -1214,7 +1185,6 @@ def web_distribution_tab(username):
                 grand_total = round(max(0.0, subtotal - discount_amount + delivery_fee), 2)
                 gross_profit = round((subtotal - discount_amount) - total_cogs, 2)
 
-                # Step 1: Reverse previously deducted warehouse stock (if any) before writing updated items
                 if old_stock_deducted == 1:
                     _restore_order_stock(
                         cursor,
@@ -1225,7 +1195,6 @@ def web_distribution_tab(username):
                         reason_prefix='Edited DR'
                     )
 
-                # Step 2: Replace Dist_Order_Items with the updated line items
                 cursor.execute("DELETE FROM Dist_Order_Items WHERE Order_ID = ?", (order_id,))
                 for ln in parsed_lines:
                     cursor.execute("""
@@ -1270,7 +1239,6 @@ def web_distribution_tab(username):
                                 f"Updated via edit of DR {order_id}", actor, now_str
                             ))
 
-                # Step 3: Update Dist_Orders header (Stock_Deducted reset to 0 pending re-deduction check)
                 cursor.execute("""
                     UPDATE Dist_Orders
                     SET Client_ID = ?, Client_Name = ?, Contact_Person = ?, Phone = ?, Delivery_Address = ?,
@@ -1292,7 +1260,6 @@ def web_distribution_tab(username):
                 )
                 dropship_count = sum(1 for ln in parsed_lines if ln['Fulfillment_Type'] == 'DROPSHIP')
 
-                # Step 4: Re-deduct warehouse stock if order is Confirmed / Delivered
                 if status in ('Confirmed', 'Delivered'):
                     if has_wh_stock_lines:
                         ok, err_msg = _deduct_order_stock(cursor, order_id, client_name, allow_negative=allow_negative)
@@ -1308,7 +1275,6 @@ def web_distribution_tab(username):
                 else:
                     stock_note = 'Draft updated (prior stock restored to warehouse).' if old_stock_deducted == 1 else 'Draft updated (stock not deducted).'
 
-                # Step 5: Sync client payments & balance due against new Grand_Total
                 _recalc_order_payment_status(cursor, order_id)
 
                 _log_audit_sql(
@@ -1318,7 +1284,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, return_tab, msg=f"Updated {order_id} for {client_name} (PHP {grand_total:,.2f}). {stock_note}")
 
-            # 4. UPDATE ORDER STATUS (CONFIRM / DELIVER / CANCEL + AUTO STOCK SYNC FOR WAREHOUSE LINES ONLY)
             elif action == 'update_order_status':
                 order_id = _clean_text(request.form.get('order_id'), '')
                 new_status = _clean_text(request.form.get('new_status'), '')
@@ -1363,7 +1328,6 @@ def web_distribution_tab(username):
                     )
 
                     if stock_deducted == 0 and (old_status == 'Draft' or has_wh_items):
-                        # Refresh unit COGS snapshot ONLY for Warehouse items; preserve Supplier Net Cost on Dropship lines
                         total_cogs_new = 0.0
                         for item_d in ord_items:
                             f_type = _clean_text(item_d.get('Fulfillment_Type'), 'WAREHOUSE').upper()
@@ -1439,7 +1403,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, return_tab, msg=msg_text, alert_type=a_type)
 
-            # 5. RECORD CLIENT PAYMENT (PARTIAL OR FULL)
             elif action == 'record_payment':
                 order_id = _clean_text(request.form.get('order_id'), '')
                 return_tab = _clean_text(request.form.get('return_tab'), 'receivables')
@@ -1483,7 +1446,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, return_tab, msg=f"Recorded PHP {pay_amount:,.2f} payment ({pay_id}) for {order_id}.")
 
-            # 5B. EDIT RECORDED CLIENT PAYMENT (METHOD, DATE, AMOUNT, REF, NOTES)
             elif action == 'edit_payment':
                 payment_id = _clean_text(request.form.get('payment_id'), '')
                 return_tab = _clean_text(request.form.get('return_tab'), 'receivables')
@@ -1531,7 +1493,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, return_tab, msg=f"Updated payment {payment_id} on {order_id} (PHP {pay_amount:,.2f} via {method}).")
 
-            # 6. DELETE CLIENT PAYMENT (CORRECTION)
             elif action == 'delete_payment':
                 payment_id = _clean_text(request.form.get('payment_id'), '')
                 return_tab = _clean_text(request.form.get('return_tab'), 'receivables')
@@ -1549,7 +1510,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, return_tab, msg=f"Removed payment {payment_id} (PHP {amt:,.2f}) from {order_id}.", alert_type='warning')
 
-            # 7. SAVE / UPDATE CLIENT CONTRACT PRICE
             elif action == 'save_client_price':
                 client_id = _clean_text(request.form.get('client_id'), '')
                 ing_id = _clean_text(request.form.get('ingredient_id'), '')
@@ -1602,7 +1562,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, 'prices', msg=f"Saved contract price for {item_name}: PHP {custom_price:,.2f} / {sell_unit}.")
 
-            # 8. DELETE CLIENT CONTRACT PRICE
             elif action == 'delete_client_price':
                 client_id = _clean_text(request.form.get('client_id'), '')
                 ing_id = _clean_text(request.form.get('ingredient_id'), '')
@@ -1611,7 +1570,6 @@ def web_distribution_tab(username):
                 conn.execute("COMMIT")
                 return _redir(username, 'prices', msg='Contract price override removed.', alert_type='warning')
 
-            # 9. UPDATE DROPSHIP SUPPLIER PAYMENT STATUS + OPTIONAL AUTO BANK/TRANSFER FEE EXPENSE
             elif action == 'update_supplier_payment':
                 order_id = _clean_text(request.form.get('order_id'), '')
                 item_row_id_raw = _clean_text(request.form.get('item_row_id'), '')
@@ -1716,7 +1674,6 @@ def web_distribution_tab(username):
                         conn.execute("ROLLBACK")
                         return _redir(username, return_tab, error='No matching dropship items found to update.')
 
-                    # Attach transfer_fee to the first updated row only so multi-line batch settlements never multiply the fee
                     sup_names_found = []
                     for idx_r, tr_row in enumerate(target_rows):
                         row_fee = transfer_fee if (is_paid and idx_r == 0) else 0.0
@@ -1784,9 +1741,6 @@ def web_distribution_tab(username):
                 except Exception:
                     pass
 
-    # ==========================================================================
-    # GET DATA LOAD (CLIENTS, ORDERS, ITEMS, PAYMENTS, DROPSHIP, PRICES, KPIS)
-    # ==========================================================================
     today_str = datetime.now().strftime('%Y-%m-%d')
     month_prefix = datetime.now().strftime('%Y-%m')
 
@@ -1795,7 +1749,6 @@ def web_distribution_tab(username):
     try:
         cursor = conn.cursor()
 
-        # Clients + per-client open balance
         cursor.execute("SELECT * FROM Dist_Clients ORDER BY Active DESC, Client_Name ASC")
         clients = [dict(r) for r in cursor.fetchall()]
 
@@ -1816,7 +1769,6 @@ def web_distribution_tab(username):
 
         active_clients = [c for c in clients if _clean_text(c.get('Active', 'Yes'), 'Yes').upper() != 'NO']
 
-        # Orders + line items + payments (wrapped in _OrderDict so o.items works safely in Jinja)
         cursor.execute("SELECT * FROM Dist_Orders ORDER BY Order_Date DESC, Order_ID DESC")
         orders = [_OrderDict(r) for r in cursor.fetchall()]
 
@@ -1919,7 +1871,6 @@ def web_distribution_tab(username):
             if _clean_text(o.get('Status'), '') != 'Cancelled' and _safe_float(o.get('Balance_Due'), 0.0) > 0.01
         ]
 
-        # Catalog + Client Contract Prices + Price History
         catalog, catalog_categories = _load_catalog_items(cursor)
         catalog_by_id = {c['id']: c for c in catalog}
 
@@ -2012,9 +1963,6 @@ def web_distribution_tab(username):
     )
 
 
-# ==============================================================================
-# PRINTABLE DELIVERY RECEIPT (DR) / WHOLESALE BILLING INVOICE
-# ==============================================================================
 @distribution_bp.route('/portal/<username>/distribution/order/<order_id>/print', methods=['GET'])
 def print_distribution_dr(username, order_id):
     username = _clean_text(username, '').lower()
