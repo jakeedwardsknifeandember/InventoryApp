@@ -383,6 +383,8 @@ def _format_admin_handles():
 
 
 def _is_developer_admin(partner):
+    if (partner or {}).get('is_super_admin'):
+        return True
     cur_u = _clean_text((partner or {}).get('username'), '').lower()
     return bool(cur_u and cur_u in DEVELOPER_ADMIN_USERNAMES)
 
@@ -745,7 +747,7 @@ def _compute_scope_snapshot(cur, scope_key):
 
 def register_fund_routes(bp):
     """Mounts all Phase 2B Partner Fund Tracker & Multi-Ledger routes onto consultancy_bp."""
-    from routes.consultancy import get_hq_connection, ensure_consultancy_tables, _current_partner
+    from routes.consultancy import get_hq_connection, ensure_consultancy_tables, _current_partner, _partner_has_perm
 
     @bp.route('/funds', methods=['GET', 'POST'])
     def consultancy_funds_page():
@@ -753,6 +755,8 @@ def register_fund_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'funds'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Partner Fund Tracker.')
 
         if request.method == 'POST':
             active_scope = _clean_text(request.form.get('ledger_scope') or request.args.get('scope'), 'KE_SHARED').upper()
@@ -1357,6 +1361,8 @@ def register_fund_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'funds'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Partner Fund Tracker.')
 
         scope_key = _clean_text(request.args.get('scope'), 'KE_SHARED').upper()
         if scope_key not in LEDGER_SCOPE_MAP:
@@ -1443,6 +1449,8 @@ def register_fund_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'funds'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Partner Fund Tracker.')
 
         scope_key = _clean_text(request.args.get('scope'), 'KE_SHARED').upper()
         if scope_key not in LEDGER_SCOPE_MAP:

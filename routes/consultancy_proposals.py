@@ -956,7 +956,7 @@ def _build_legal_articles(prop):
 
 def register_proposal_routes(bp):
     """Mounts all Phase 2A Proposal & Agreement Builder routes onto the existing consultancy_bp Blueprint."""
-    from routes.consultancy import get_hq_connection, ensure_consultancy_tables, _current_partner, _list_available_clients
+    from routes.consultancy import get_hq_connection, ensure_consultancy_tables, _current_partner, _partner_has_perm, _list_available_clients
 
     # ==========================================================================
     # MAIN PROPOSALS & SERVICE CATALOG WORKSPACE
@@ -967,6 +967,8 @@ def register_proposal_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'proposals'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Proposals & Contracts.')
 
         if request.method == 'POST':
             action = _clean_text(request.form.get('action_type'), '')
@@ -1457,6 +1459,8 @@ def register_proposal_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'proposals'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Proposals & Contracts.')
 
         action = _clean_text(request.form.get('action_type'), '')
         now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -1538,6 +1542,8 @@ def register_proposal_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'proposals'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Proposals & Contracts.')
 
         doc_mode = _clean_text(request.args.get('doc'), 'proposal').lower()
         if doc_mode not in ('proposal', 'agreement'):

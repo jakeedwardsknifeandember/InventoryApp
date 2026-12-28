@@ -1,17 +1,21 @@
 # routes/admin.py - Master SaaS Platform Controller, Client Provisioning & Multi-Tenant Orchestrator
+# Upgraded: Database-backed hashed Platform_Admins credentials (editable/rotatable from Partner HQ Super Admin),
+# per-account Can_Delete_Tenants guardrail for hired support staff, zero plaintext secrets required in code.
 from flask import Blueprint, render_template, request, redirect, session, flash, send_file
+from werkzeug.security import generate_password_hash, check_password_hash
 from modules.database import InventoryDB
+from datetime import datetime
 import pandas as pd
 import sqlite3
 import os
-import io
 
 admin_bp = Blueprint('admin', __name__)
 USER_DB_PATH = "data/users.db"
 
-# Master Platform Admin Credentials
-ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "KnifeAndEmberAdmin2026!"
+# Initial bootstrap defaults used ONLY once when Platform_Admins table is empty.
+# After first boot, manage/rotate usernames & passwords inside Partner HQ -> Client Stores -> /admin Support Logins.
+DEFAULT_BOOTSTRAP_ADMIN_USERNAME = os.environ.get("KE_ADMIN_USERNAME", "admin").strip().lower() or "admin"
+DEFAULT_BOOTSTRAP_ADMIN_PASSWORD = os.environ.get("KE_ADMIN_PASSWORD", "KnifeAndEmberAdmin2026!")
 
 VALID_BUSINESS_MODES = ('cafe', 'distribution', 'hybrid')
 
@@ -32,6 +36,42 @@ def normalize_business_mode(val, default='hybrid'):
     return default
 
 
+def ensure_platform_admins_table(conn):
+    """Creates and idempotently seeds hashed Platform_Admins credentials inside data/users.db."""
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS Platform_Admins (
+            Admin_ID TEXT PRIMARY KEY,
+            Username TEXT UNIQUE NOT NULL,
+            Display_Name TEXT NOT NULL,
+            Role_Label TEXT DEFAULT 'Support Admin',
+            Password_Hash TEXT NOT NULL,
+            Can_Delete_Tenants INTEGER DEFAULT 0,
+            Active TEXT DEFAULT 'Yes',
+            Last_Login TEXT DEFAULT '',
+            Created_At TEXT DEFAULT '',
+            Updated_At TEXT DEFAULT ''
+        )
+    """)
+    cursor.execute("SELECT COUNT(*) FROM Platform_Admins")
+    if cursor.fetchone()[0] == 0:
+        now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        cursor.execute("""
+            INSERT INTO Platform_Admins (
+                Admin_ID, Username, Display_Name, Role_Label, Password_Hash,
+                Can_Delete_Tenants, Active, Last_Login, Created_At, Updated_At
+            ) VALUES (?, ?, ?, ?, ?, 1, 'Yes', '', ?, ?)
+        """, (
+            'ADM-001',
+            DEFAULT_BOOTSTRAP_ADMIN_USERNAME,
+            'Master Platform Admin',
+            'Root Console Admin',
+            generate_password_hash(DEFAULT_BOOTSTRAP_ADMIN_PASSWORD),
+            now_str,
+            now_str
+        ))
+
+
 def get_users_db_connection():
     os.makedirs("data", exist_ok=True)
     conn = sqlite3.connect(USER_DB_PATH, timeout=20.0)
@@ -49,8 +89,44 @@ def get_users_db_connection():
     cols = {row[1] for row in cursor.fetchall()}
     if 'business_mode' not in cols:
         cursor.execute("ALTER TABLE users ADD COLUMN business_mode TEXT NOT NULL DEFAULT 'hybrid'")
+    ensure_platform_admins_table(conn)
     conn.commit()
     return conn
+
+
+def _get_active_admin_session():
+    """
+    Validates current standalone /admin session live against Platform_Admins in users.db.
+    Ensures disabling an account or revoking Can_Delete_Tenants from Partner HQ takes effect immediately.
+    """
+    if not session.get('is_admin'):
+        return None
+    admin_id = str(session.get('admin_id') or '').strip()
+    if not admin_id:
+        session.pop('is_admin', None)
+        return None
+
+    conn = get_users_db_connection()
+    conn.row_factory = sqlite3.Row
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM Platform_Admins WHERE Admin_ID = ?", (admin_id,))
+        row = cur.fetchone()
+    finally:
+        conn.close()
+
+    if not row or str(row['Active'] or 'Yes').strip().upper() != 'YES':
+        session.pop('is_admin', None)
+        session.pop('admin_id', None)
+        session.pop('admin_username', None)
+        session.pop('admin_display_name', None)
+        session.pop('admin_can_delete', None)
+        return None
+
+    session['admin_username'] = row['Username']
+    session['admin_display_name'] = row['Display_Name']
+    session['admin_can_delete'] = bool(int(row['Can_Delete_Tenants'] or 0))
+    return dict(row)
 
 
 def get_tenant_business_mode(username):
@@ -259,31 +335,52 @@ def seed_client_database(db_path, username, business_mode='hybrid'):
     conn.commit()
     conn.close()
 
-# Resolves the 404 error when navigating directly to /admin
+
 @admin_bp.route('/admin', methods=['GET'])
 def admin_root():
-    if session.get('is_admin'):
+    if _get_active_admin_session():
         return redirect('/admin/dashboard')
     return redirect('/admin/login')
 
+
 @admin_bp.route('/admin/login', methods=['GET', 'POST'])
 def admin_login():
+    if _get_active_admin_session():
+        return redirect('/admin/dashboard')
+
     error = None
     if request.method == 'POST':
-        username = request.form.get('username', '').strip()
-        password = request.form.get('password', '').strip()
+        username = request.form.get('username', '').strip().lower()
+        password = request.form.get('password', '')
 
-        if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
-            session['is_admin'] = True
-            return redirect('/admin/dashboard')
-        else:
-            error = "Invalid master platform credentials."
+        conn = get_users_db_connection()
+        conn.row_factory = sqlite3.Row
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM Platform_Admins WHERE LOWER(Username) = ?", (username,))
+            row = cur.fetchone()
+            if row and str(row['Active'] or 'Yes').strip().upper() == 'YES' and check_password_hash(row['Password_Hash'], password):
+                now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                cur.execute("UPDATE Platform_Admins SET Last_Login = ? WHERE Admin_ID = ?", (now_str, row['Admin_ID']))
+                conn.commit()
+                session['is_admin'] = True
+                session['admin_id'] = row['Admin_ID']
+                session['admin_username'] = row['Username']
+                session['admin_display_name'] = row['Display_Name']
+                session['admin_can_delete'] = bool(int(row['Can_Delete_Tenants'] or 0))
+                return redirect('/admin/dashboard')
+            else:
+                error = "Invalid platform admin credentials or account disabled."
+        finally:
+            conn.close()
 
     return render_template('admin_login.html', error=error)
 
+
 @admin_bp.route('/admin/dashboard')
 def admin_dashboard():
-    if not session.get('is_admin'):
+    active_admin = _get_active_admin_session()
+    if not active_admin:
         return redirect('/admin/login')
 
     conn = get_users_db_connection()
@@ -336,12 +433,15 @@ def admin_dashboard():
         users=users,
         total_tenants=len(users),
         active_tenants=active_tenants,
-        total_storage_mb=total_storage_mb
+        total_storage_mb=total_storage_mb,
+        admin_user=active_admin,
+        can_delete_tenants=bool(int(active_admin.get('Can_Delete_Tenants') or 0))
     )
+
 
 @admin_bp.route('/admin/create_client', methods=['POST'])
 def create_client():
-    if not session.get('is_admin'):
+    if not _get_active_admin_session():
         return redirect('/admin/login')
 
     raw_username = request.form.get('username', '').lower().strip()
@@ -368,10 +468,12 @@ def create_client():
 
     return redirect('/admin/dashboard')
 
+
 @admin_bp.route('/admin/impersonate/<username>')
 def impersonate_client(username):
-    """One-click consultant access: logs master admin directly into the client portal."""
-    if not session.get('is_admin'):
+    """One-click support access: logs platform admin directly into the client portal."""
+    active_admin = _get_active_admin_session()
+    if not active_admin:
         return redirect('/admin/login')
 
     username = username.lower().strip()
@@ -384,17 +486,18 @@ def impersonate_client(username):
     if row:
         session['logged_in_user'] = username
         session['staff_role'] = 'Platform Owner Admin'
-        session['staff_username'] = f"Admin ({username.title()})"
+        session['staff_username'] = f"{active_admin.get('Display_Name', 'Admin')} ({username.title()})"
         session['business_mode'] = normalize_business_mode(row[1], 'hybrid')
         return redirect(f"/portal/{username}")
-    
+
     flash("Tenant not found.", "danger")
     return redirect('/admin/dashboard')
 
+
 @admin_bp.route('/admin/download_db/<username>')
 def download_client_db(username):
-    """Allows the consultant to download a client's active SQLite database for local auditing."""
-    if not session.get('is_admin'):
+    """Allows platform admin to download a client's active SQLite database for local auditing."""
+    if not _get_active_admin_session():
         return redirect('/admin/login')
 
     username = username.lower().strip()
@@ -405,9 +508,10 @@ def download_client_db(username):
     flash("Client database file does not exist.", "danger")
     return redirect('/admin/dashboard')
 
+
 @admin_bp.route('/admin/update_client', methods=['POST'])
 def update_client():
-    if not session.get('is_admin'):
+    if not _get_active_admin_session():
         return redirect('/admin/login')
 
     username = request.form.get('username', '').lower().strip()
@@ -443,10 +547,16 @@ def update_client():
 
     return redirect('/admin/dashboard')
 
+
 @admin_bp.route('/admin/delete_client', methods=['POST'])
 def delete_client():
-    if not session.get('is_admin'):
+    active_admin = _get_active_admin_session()
+    if not active_admin:
         return redirect('/admin/login')
+
+    if not int(active_admin.get('Can_Delete_Tenants') or 0):
+        flash("Permission Denied: Your support admin account cannot permanently delete client databases. Contact a Partner HQ Super Admin.", "danger")
+        return redirect('/admin/dashboard')
 
     username = request.form.get('username', '').lower().strip()
     if username == 'bakery':
@@ -471,45 +581,61 @@ def delete_client():
     flash(f"Tenant client '{username}' and its database have been purged.", 'warning')
     return redirect('/admin/dashboard')
 
+
 @admin_bp.route('/admin/logout')
 def admin_logout():
     session.pop('is_admin', None)
+    session.pop('admin_id', None)
+    session.pop('admin_username', None)
+    session.pop('admin_display_name', None)
+    session.pop('admin_can_delete', None)
     return redirect('/admin/login')
+
 
 @admin_bp.route('/portal/<username>/audit-logs', methods=['GET'])
 def web_audit_logs_tab(username):
     username = username.lower().strip()
-    
-    if session.get('logged_in_user') != username and not session.get('is_admin'): 
+
+    is_partner_allowed = False
+    if session.get('consultancy_partner_id'):
+        try:
+            from routes.consultancy import _current_partner, _partner_has_perm
+            p = _current_partner()
+            if p and _partner_has_perm(p, 'clients_view'):
+                is_partner_allowed = True
+        except Exception:
+            pass
+
+    if session.get('logged_in_user') != username and not _get_active_admin_session() and not is_partner_allowed:
         return redirect('/login')
-    
+
     db = InventoryDB(f"data/client_{username}.db")
     selected_module = request.args.get('module', 'All')
     selected_user = request.args.get('user', 'All')
-    
+
     df_logs = db.get_audit_logs(limit=300, module=selected_module, username=selected_user)
-    
+
     logs_list = []
     modules_list = []
     users_list = []
     total_count = 0
-    
+
     df_all_logs = db.read_tab('Audit_Logs')
     if not df_all_logs.empty:
         if 'Module' in df_all_logs.columns:
             modules_list = sorted([m for m in df_all_logs['Module'].dropna().unique() if m])
         if 'Username' in df_all_logs.columns:
             users_list = sorted([u for u in df_all_logs['Username'].dropna().unique() if u])
-            
+
     if not df_logs.empty:
         if 'Timestamp' in df_logs.columns:
             df_logs['Timestamp_Str'] = pd.to_datetime(df_logs['Timestamp'], errors='coerce').dt.strftime('%Y-%m-%d %I:%M:%S %p')
         else:
             df_logs['Timestamp_Str'] = ''
-            
+
         total_count = len(df_logs)
         logs_list = df_logs.to_dict('records')
-        
+
     return render_template(
         'audit_logs.html',
         username=username,

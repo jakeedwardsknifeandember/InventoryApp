@@ -58,6 +58,89 @@ DEFAULT_PANTRY_CATEGORIES = [
 
 DEFAULT_UNITS = ['g', 'ml', 'pcs', 'oz', 'shot', 'tbsp', 'tsp', 'kg', 'L']
 
+# ==============================================================================
+# PARTNER HQ ROLE-BASED ACCESS CONTROL (RBAC) PRESETS & PERMISSION KEYS
+# ==============================================================================
+PARTNER_PERMISSION_DEFS = [
+    ('recipes', 'Master Recipes, Pantry & Client Cloning'),
+    ('proposals', 'Proposals & Contracts'),
+    ('funds', 'Partner Fund Tracker'),
+    ('checklists', 'Project Checklists'),
+    ('calendar', 'Shared Calendar'),
+    ('clients_view', 'Client Stores & 1-Click Store Access'),
+    ('clients_manage', 'Provision/Edit Client Stores & /admin Logins'),
+    ('clients_delete', 'Purge Client Databases (Destructive)'),
+    ('manage_partners', 'Partner Accounts, Roles & HQ Backup/Restore'),
+]
+ALL_PERM_KEYS = [k for k, _ in PARTNER_PERMISSION_DEFS]
+
+ROLE_TIER_PRESETS = {
+    'SUPER_ADMIN': {
+        'label': 'Super Admin',
+        'description': 'Full command over all Consultancy HQ modules, Client Stores, /admin support logins, backups, and Partner RBAC.',
+        'perms': {k: True for k in ALL_PERM_KEYS},
+    },
+    'MANAGING_PARTNER': {
+        'label': 'Managing Partner',
+        'description': 'Full consultancy operations (Recipes, Proposals, Funds, Checklists, Calendar) + 1-click client store access.',
+        'perms': {
+            'recipes': True,
+            'proposals': True,
+            'funds': True,
+            'checklists': True,
+            'calendar': True,
+            'clients_view': True,
+            'clients_manage': False,
+            'clients_delete': False,
+            'manage_partners': False,
+        },
+    },
+    'CONSULTANT_TRAINER': {
+        'label': 'Consultant / Trainer',
+        'description': 'Field operations only: Master Recipes, Project Checklists, and Shared Calendar. Finance, Proposals & SaaS Admin hidden.',
+        'perms': {
+            'recipes': True,
+            'proposals': False,
+            'funds': False,
+            'checklists': True,
+            'calendar': True,
+            'clients_view': False,
+            'clients_manage': False,
+            'clients_delete': False,
+            'manage_partners': False,
+        },
+    },
+}
+
+
+def _resolve_partner_permissions(role_tier, raw_perms_json):
+    """Normalizes role_tier and merges saved custom permission toggles cleanly."""
+    tier = _clean_text(role_tier, 'MANAGING_PARTNER').upper()
+    if tier not in ROLE_TIER_PRESETS:
+        tier = 'MANAGING_PARTNER'
+    base = dict(ROLE_TIER_PRESETS[tier]['perms'])
+    if tier == 'SUPER_ADMIN':
+        return tier, {k: True for k in ALL_PERM_KEYS}
+    try:
+        parsed = json.loads(raw_perms_json or '{}')
+        if isinstance(parsed, dict) and parsed:
+            for k in ALL_PERM_KEYS:
+                if k in parsed:
+                    base[k] = bool(parsed[k])
+    except Exception:
+        pass
+    return tier, base
+
+
+def _partner_has_perm(partner, perm_key):
+    """Checks whether an active partner dict holds a given RBAC permission."""
+    if not partner:
+        return False
+    if partner.get('is_super_admin'):
+        return True
+    perms = partner.get('permissions') or {}
+    return bool(perms.get(perm_key, False))
+
 
 # ==============================================================================
 # DEFENSIVE HELPERS
@@ -274,6 +357,8 @@ def ensure_consultancy_tables():
                 Username TEXT UNIQUE NOT NULL,
                 Display_Name TEXT NOT NULL,
                 Role TEXT DEFAULT 'Managing Partner',
+                Role_Tier TEXT DEFAULT 'MANAGING_PARTNER',
+                Permissions_JSON TEXT DEFAULT '{}',
                 Password_Hash TEXT NOT NULL,
                 Active TEXT DEFAULT 'Yes',
                 Created_At TEXT DEFAULT ''
@@ -419,20 +504,62 @@ def ensure_consultancy_tables():
             for (p_val,) in cursor.fetchall():
                 _register_master_category(cursor, p_val, 'PANTRY', now_str)
 
+        # Non-destructive RBAC column migration for existing Partner_Users tables
+        pu_cols = _table_info_map(cursor, 'Partner_Users')
+        if 'Role_Tier' not in pu_cols:
+            cursor.execute("ALTER TABLE Partner_Users ADD COLUMN Role_Tier TEXT DEFAULT ''")
+        if 'Permissions_JSON' not in pu_cols:
+            cursor.execute("ALTER TABLE Partner_Users ADD COLUMN Permissions_JSON TEXT DEFAULT ''")
+
         cursor.execute("SELECT COUNT(*) FROM Partner_Users")
         if cursor.fetchone()[0] == 0:
             cursor.execute("""
-                INSERT INTO Partner_Users (Partner_ID, Username, Display_Name, Role, Password_Hash, Active, Created_At)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO Partner_Users (
+                    Partner_ID, Username, Display_Name, Role, Role_Tier, Permissions_JSON, Password_Hash, Active, Created_At
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 'PRT-001',
                 'partner',
                 'Founding Partner',
-                'Managing Partner',
+                'Super Admin',
+                'SUPER_ADMIN',
+                json.dumps(ROLE_TIER_PRESETS['SUPER_ADMIN']['perms']),
                 generate_password_hash('ember2026'),
                 'Yes',
                 now_str
             ))
+        else:
+            cursor.execute("SELECT COUNT(*) FROM Partner_Users WHERE UPPER(COALESCE(Role_Tier, '')) = 'SUPER_ADMIN' AND UPPER(COALESCE(Active, 'Yes')) = 'YES'")
+            if int(cursor.fetchone()[0] or 0) == 0:
+                cursor.execute("SELECT Partner_ID FROM Partner_Users WHERE Partner_ID = 'PRT-001' OR LOWER(Username) = 'partner' ORDER BY Partner_ID ASC LIMIT 1")
+                founder = cursor.fetchone()
+                if not founder:
+                    cursor.execute("SELECT Partner_ID FROM Partner_Users WHERE UPPER(COALESCE(Active, 'Yes')) = 'YES' ORDER BY Partner_ID ASC LIMIT 1")
+                    founder = cursor.fetchone()
+                if founder:
+                    cursor.execute(
+                        "UPDATE Partner_Users SET Role_Tier = 'SUPER_ADMIN', Permissions_JSON = ? WHERE Partner_ID = ?",
+                        (json.dumps(ROLE_TIER_PRESETS['SUPER_ADMIN']['perms']), founder[0])
+                    )
+            cursor.execute("SELECT Partner_ID, Role, Role_Tier, Permissions_JSON FROM Partner_Users")
+            for pr_id, pr_role, pr_tier, pr_pjson in cursor.fetchall():
+                t_clean = _clean_text(pr_tier, '').upper()
+                if t_clean not in ROLE_TIER_PRESETS:
+                    rl_low = _clean_text(pr_role, '').lower()
+                    if 'super' in rl_low or 'founder' in rl_low:
+                        t_clean = 'SUPER_ADMIN'
+                    elif 'trainer' in rl_low or 'consultant' in rl_low:
+                        t_clean = 'CONSULTANT_TRAINER'
+                    else:
+                        t_clean = 'MANAGING_PARTNER'
+                p_clean = _clean_text(pr_pjson, '')
+                if not p_clean or p_clean == '{}':
+                    p_clean = json.dumps(ROLE_TIER_PRESETS[t_clean]['perms'])
+                if t_clean != _clean_text(pr_tier, '').upper() or p_clean != _clean_text(pr_pjson, ''):
+                    cursor.execute(
+                        "UPDATE Partner_Users SET Role_Tier = ?, Permissions_JSON = ? WHERE Partner_ID = ?",
+                        (t_clean, p_clean, pr_id)
+                    )
         try:
             from routes.consultancy_proposals import ensure_proposal_tables
             ensure_proposal_tables(conn)
@@ -605,12 +732,48 @@ def _current_partner():
     pid = session.get('consultancy_partner_id')
     if not pid:
         return None
-    return {
-        'partner_id': pid,
-        'username': session.get('consultancy_username', ''),
-        'display_name': session.get('consultancy_name', 'Partner'),
-        'role': session.get('consultancy_role', 'Partner'),
-    }
+    try:
+        conn = get_hq_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT Partner_ID, Username, Display_Name, Role, Role_Tier, Permissions_JSON, Active FROM Partner_Users WHERE Partner_ID = ?",
+                (pid,)
+            )
+            row = cur.fetchone()
+        finally:
+            conn.close()
+        if not row or _clean_text(row['Active'], 'Yes').upper() != 'YES':
+            session.pop('consultancy_partner_id', None)
+            session.pop('consultancy_username', None)
+            session.pop('consultancy_name', None)
+            session.pop('consultancy_role', None)
+            return None
+        tier, perms = _resolve_partner_permissions(row['Role_Tier'], row['Permissions_JSON'])
+        session['consultancy_username'] = row['Username']
+        session['consultancy_name'] = row['Display_Name']
+        session['consultancy_role'] = row['Role']
+        return {
+            'partner_id': row['Partner_ID'],
+            'username': row['Username'],
+            'display_name': row['Display_Name'],
+            'role': row['Role'],
+            'role_tier': tier,
+            'role_label': ROLE_TIER_PRESETS[tier]['label'],
+            'is_super_admin': (tier == 'SUPER_ADMIN'),
+            'permissions': perms,
+        }
+    except Exception:
+        return {
+            'partner_id': pid,
+            'username': session.get('consultancy_username', ''),
+            'display_name': session.get('consultancy_name', 'Partner'),
+            'role': session.get('consultancy_role', 'Partner'),
+            'role_tier': 'MANAGING_PARTNER',
+            'role_label': 'Managing Partner',
+            'is_super_admin': False,
+            'permissions': dict(ROLE_TIER_PRESETS['MANAGING_PARTNER']['perms']),
+        }
 
 
 def _list_available_clients():
@@ -1213,8 +1376,15 @@ def consultancy_home():
         cur.execute("SELECT * FROM Master_Clone_History ORDER BY Clone_ID DESC LIMIT 15")
         recent_clones = [dict(r) for r in cur.fetchall()]
 
-        cur.execute("SELECT Partner_ID, Username, Display_Name, Role, Active, Created_At FROM Partner_Users ORDER BY Partner_ID ASC")
-        partners = [dict(r) for r in cur.fetchall()]
+        cur.execute("SELECT Partner_ID, Username, Display_Name, Role, Role_Tier, Permissions_JSON, Active, Created_At FROM Partner_Users ORDER BY Partner_ID ASC")
+        partners = []
+        for _pr in cur.fetchall():
+            _d = dict(_pr)
+            _t, _pm = _resolve_partner_permissions(_d.get('Role_Tier'), _d.get('Permissions_JSON'))
+            _d['role_tier'] = _t
+            _d['role_label'] = ROLE_TIER_PRESETS[_t]['label']
+            _d['permissions'] = _pm
+            partners.append(_d)
 
         cur.execute("SELECT COUNT(*) FROM Master_Clone_History")
         total_clones = cur.fetchone()[0]
@@ -1363,7 +1533,7 @@ def consultancy_home():
         # ------------------------------------------------------------------
         try:
             from routes.consultancy_calendar import _collect_calendar_events
-            raw_7d = _collect_calendar_events(cur, today_dt, next7_dt, include_pdc=True)
+            raw_7d = _collect_calendar_events(cur, today_dt, next7_dt, include_pdc=_partner_has_perm(partner, 'funds'))
             for ev in raw_7d:
                 if ev.get('status') == 'Cancelled':
                     continue
@@ -1393,6 +1563,20 @@ def consultancy_home():
             pass
     finally:
         conn.close()
+
+    filtered_alerts = []
+    for _al in hq_alerts:
+        _lnk = _al.get('link', '')
+        if '/consultancy/funds' in _lnk and not _partner_has_perm(partner, 'funds'):
+            continue
+        if '/consultancy/proposals' in _lnk and not _partner_has_perm(partner, 'proposals'):
+            continue
+        if '/consultancy/checklists' in _lnk and not _partner_has_perm(partner, 'checklists'):
+            continue
+        if '/consultancy/calendar' in _lnk and not _partner_has_perm(partner, 'calendar'):
+            continue
+        filtered_alerts.append(_al)
+    hq_alerts = filtered_alerts
 
     # Sort alerts: danger -> warning -> info
     sev_rank = {'danger': 0, 'warning': 1, 'info': 2}
@@ -1433,6 +1617,9 @@ def consultancy_home():
         recent_recipes=recipes[:6],
         recent_clones=recent_clones,
         partners=partners,
+        partners_map={p['Partner_ID']: p for p in partners},
+        role_presets=ROLE_TIER_PRESETS,
+        permission_defs=PARTNER_PERMISSION_DEFS,
         clients=clients,
         today_iso=today_iso,
         today_month=today_dt.strftime('%Y-%m'),
@@ -1451,9 +1638,22 @@ def manage_partners():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'manage_partners'):
+        return _hq_redir('/consultancy', error='Permission Denied: Managing Partner accounts & roles requires Super Admin permission.')
 
     action = _clean_text(request.form.get('action_type'), '')
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+    def _collect_form_perms(role_tier_val):
+        tier_c = _clean_text(role_tier_val, 'MANAGING_PARTNER').upper()
+        if tier_c not in ROLE_TIER_PRESETS:
+            tier_c = 'MANAGING_PARTNER'
+        if tier_c == 'SUPER_ADMIN':
+            return tier_c, {k: True for k in ALL_PERM_KEYS}
+        checked = set(request.form.getlist('perms[]'))
+        if checked or request.form.get('custom_perms_submitted') == 'yes':
+            return tier_c, {k: (k in checked) for k in ALL_PERM_KEYS}
+        return tier_c, dict(ROLE_TIER_PRESETS[tier_c]['perms'])
 
     conn = get_hq_connection()
     try:
@@ -1462,7 +1662,8 @@ def manage_partners():
         if action == 'add_partner':
             uname = _clean_text(request.form.get('username'), '').lower()
             dname = _clean_text(request.form.get('display_name'), '')
-            role = _clean_text(request.form.get('role'), 'Partner') or 'Partner'
+            role_tier, perms_dict = _collect_form_perms(request.form.get('role_tier', 'MANAGING_PARTNER'))
+            role = _clean_text(request.form.get('role'), '') or ROLE_TIER_PRESETS[role_tier]['label']
             pwd = request.form.get('password') or ''
 
             if not uname or not dname or len(pwd) < 6:
@@ -1474,11 +1675,36 @@ def manage_partners():
 
             pid = _next_seq_id(cur, 'Partner_Users', 'Partner_ID', 'PRT-', pad=3)
             cur.execute("""
-                INSERT INTO Partner_Users (Partner_ID, Username, Display_Name, Role, Password_Hash, Active, Created_At)
-                VALUES (?, ?, ?, ?, ?, 'Yes', ?)
-            """, (pid, uname, dname, role, generate_password_hash(pwd), now_str))
+                INSERT INTO Partner_Users (
+                    Partner_ID, Username, Display_Name, Role, Role_Tier, Permissions_JSON, Password_Hash, Active, Created_At
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Yes', ?)
+            """, (pid, uname, dname, role, role_tier, json.dumps(perms_dict), generate_password_hash(pwd), now_str))
             conn.commit()
-            return _hq_redir('/consultancy', msg=f"Added partner account '{dname}' ({uname}).")
+            return _hq_redir('/consultancy', msg=f"Added partner account '{dname}' (@{uname}) as {ROLE_TIER_PRESETS[role_tier]['label']}.")
+
+        elif action == 'edit_partner_permissions':
+            target_pid = _clean_text(request.form.get('partner_id'), '')
+            dname = _clean_text(request.form.get('display_name'), '')
+            role_tier, perms_dict = _collect_form_perms(request.form.get('role_tier', 'MANAGING_PARTNER'))
+            role = _clean_text(request.form.get('role'), '') or ROLE_TIER_PRESETS[role_tier]['label']
+
+            cur.execute("SELECT Partner_ID, Display_Name, Role_Tier, Active FROM Partner_Users WHERE Partner_ID = ?", (target_pid,))
+            row = cur.fetchone()
+            if not row:
+                return _hq_redir('/consultancy', error='Partner account not found.')
+
+            if _clean_text(row['Role_Tier'], '').upper() == 'SUPER_ADMIN' and role_tier != 'SUPER_ADMIN':
+                cur.execute("SELECT COUNT(*) FROM Partner_Users WHERE UPPER(Role_Tier) = 'SUPER_ADMIN' AND UPPER(Active) = 'YES' AND Partner_ID != ?", (target_pid,))
+                if int(cur.fetchone()[0] or 0) == 0:
+                    return _hq_redir('/consultancy', error='System Protection: You cannot demote the last active Super Admin account.')
+
+            cur.execute("""
+                UPDATE Partner_Users
+                SET Display_Name = ?, Role = ?, Role_Tier = ?, Permissions_JSON = ?
+                WHERE Partner_ID = ?
+            """, (dname or row['Display_Name'], role, role_tier, json.dumps(perms_dict), target_pid))
+            conn.commit()
+            return _hq_redir('/consultancy', msg=f"Updated role & module permissions for '{dname or row['Display_Name']}' ({ROLE_TIER_PRESETS[role_tier]['label']}).")
 
         elif action == 'change_password':
             target_pid = _clean_text(request.form.get('partner_id'), '')
@@ -1498,12 +1724,17 @@ def manage_partners():
             if target_pid == partner['partner_id']:
                 return _hq_redir('/consultancy', error='You cannot deactivate your own active partner account.')
 
-            cur.execute("SELECT Active, Display_Name FROM Partner_Users WHERE Partner_ID = ?", (target_pid,))
+            cur.execute("SELECT Active, Display_Name, Role_Tier FROM Partner_Users WHERE Partner_ID = ?", (target_pid,))
             row = cur.fetchone()
             if not row:
                 return _hq_redir('/consultancy', error='Partner account not found.')
 
             new_state = 'No' if _clean_text(row['Active'], 'Yes').upper() == 'YES' else 'Yes'
+            if new_state == 'No' and _clean_text(row['Role_Tier'], '').upper() == 'SUPER_ADMIN':
+                cur.execute("SELECT COUNT(*) FROM Partner_Users WHERE UPPER(Role_Tier) = 'SUPER_ADMIN' AND UPPER(Active) = 'YES' AND Partner_ID != ?", (target_pid,))
+                if int(cur.fetchone()[0] or 0) == 0:
+                    return _hq_redir('/consultancy', error='System Protection: Cannot disable the last active Super Admin account.')
+
             cur.execute("UPDATE Partner_Users SET Active = ? WHERE Partner_ID = ?", (new_state, target_pid))
             conn.commit()
             return _hq_redir('/consultancy', msg=f"Updated '{row['Display_Name']}' status to {'Active' if new_state == 'Yes' else 'Disabled'}.", alert_type='warning')
@@ -1522,6 +1753,8 @@ def manage_master_categories():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Master Recipes permission required.')
 
     action = _clean_text(request.form.get('action_type'), '')
     return_view = _clean_text(request.form.get('return_view'), 'recipes').lower()
@@ -1620,6 +1853,8 @@ def manage_master_pantry():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Master Recipes permission required.')
 
     action = _clean_text(request.form.get('action_type'), '')
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -1804,6 +2039,8 @@ def export_master_excel():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Master Recipes permission required.')
 
     export_target = _clean_text(request.form.get('export_target'), 'ingredients').lower()
     if export_target not in ('ingredients', 'products', 'recipes', 'prep_recipes'):
@@ -2075,6 +2312,8 @@ def import_master_excel():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Master Recipes permission required.')
 
     import_target = _clean_text(request.form.get('import_target'), 'ingredients').lower()
     dup_policy = _clean_text(request.form.get('duplicate_policy'), 'update_existing').lower()
@@ -2644,6 +2883,8 @@ def master_recipes_page():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Master Recipes.')
 
     if request.method == 'POST':
         action = _clean_text(request.form.get('action_type'), '')
@@ -3184,6 +3425,8 @@ def print_master_recipe(recipe_id):
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Master Recipes permission required.')
 
     scale_mult = max(0.1, min(100.0, _safe_float(request.args.get('scale'), 1.0)))
     req_mode = _clean_text(request.args.get('mode'), '').lower()
@@ -3321,8 +3564,11 @@ def print_master_recipe(recipe_id):
 @consultancy_bp.route('/recipes/<recipe_id>/preview-clone')
 def preview_clone_recipe(recipe_id):
     ensure_consultancy_tables()
-    if not _current_partner():
+    partner = _current_partner()
+    if not partner:
         return jsonify({'ok': False, 'error': 'Partner session expired. Please log in again.'}), 401
+    if not _partner_has_perm(partner, 'recipes'):
+        return jsonify({'ok': False, 'error': 'Access Denied: Master Recipes permission required.'}), 403
 
     target_client = _clean_text(request.args.get('client'), '').lower()
     target_db_path = _resolve_client_db_path(target_client)
@@ -3432,6 +3678,8 @@ def clone_recipe_to_client(recipe_id):
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Master Recipes permission required.')
 
     target_client = _clean_text(request.form.get('target_client'), '').lower()
     target_db_path = _resolve_client_db_path(target_client)
@@ -3532,8 +3780,11 @@ def clone_recipe_to_client(recipe_id):
 @consultancy_bp.route('/recipes/preview-bulk-clone', methods=['POST'])
 def preview_bulk_clone():
     ensure_consultancy_tables()
-    if not _current_partner():
+    partner = _current_partner()
+    if not partner:
         return jsonify({'ok': False, 'error': 'Partner session expired.'}), 401
+    if not _partner_has_perm(partner, 'recipes'):
+        return jsonify({'ok': False, 'error': 'Access Denied: Master Recipes permission required.'}), 403
 
     payload = request.get_json(silent=True) or {}
     target_client = _clean_text(payload.get('target_client'), '').lower()
@@ -3634,6 +3885,8 @@ def bulk_clone_recipes():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Master Recipes permission required.')
 
     target_client = _clean_text(request.form.get('target_client'), '').lower()
     recipe_ids = [str(x).strip() for x in request.form.getlist('recipe_ids[]') if str(x).strip()]
@@ -3753,6 +4006,8 @@ def download_hq_backup():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'manage_partners'):
+        return _hq_redir('/consultancy', error='Permission Denied: Downloading Consultancy HQ database backups requires Super Admin permission.')
 
     import tempfile
     ts_tag = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -3797,6 +4052,8 @@ def restore_hq_backup():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'manage_partners'):
+        return _hq_redir('/consultancy', error='Permission Denied: Restoring Consultancy HQ database backups requires Super Admin permission.')
 
     confirm_token = _clean_text(request.form.get('confirm_restore_token'), '').upper()
     if confirm_token != 'RESTORE':
@@ -3935,6 +4192,8 @@ def print_menu_costing_summary():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Master Recipes permission required.')
 
     if request.method == 'POST':
         selected_ids = [str(x).strip() for x in request.form.getlist('selected_ids[]') if str(x).strip()]
@@ -4077,8 +4336,11 @@ def print_menu_costing_summary():
 @consultancy_bp.route('/recipes/list-client-items')
 def list_client_items_for_pull():
     ensure_consultancy_tables()
-    if not _current_partner():
+    partner = _current_partner()
+    if not partner:
         return jsonify({'ok': False, 'error': 'Partner session expired. Please log in again.'}), 401
+    if not _partner_has_perm(partner, 'recipes'):
+        return jsonify({'ok': False, 'error': 'Access Denied: Master Recipes permission required.'}), 403
 
     source_client = _clean_text(request.args.get('client'), '').lower()
     source_db_path = _resolve_client_db_path(source_client)
@@ -4511,6 +4773,8 @@ def pull_recipes_from_client():
     partner = _current_partner()
     if not partner:
         return redirect('/consultancy/login')
+    if not _partner_has_perm(partner, 'recipes'):
+        return _hq_redir('/consultancy', error='Access Denied: Master Recipes permission required.')
 
     source_client = _clean_text(request.form.get('source_client'), '').lower()
     pull_keys = [str(x).strip() for x in request.form.getlist('pull_keys[]') if str(x).strip()]
@@ -4620,3 +4884,6 @@ register_checklist_routes(consultancy_bp)
 # Mount Phase 3B: Shared Client Visit & Training Calendar routes onto consultancy_bp (zero changes to app.py)
 from routes.consultancy_calendar import register_calendar_routes
 register_calendar_routes(consultancy_bp)
+# Mount Super-Super Admin Client Stores & /admin Credential Manager routes onto consultancy_bp (zero changes to app.py)
+from routes.consultancy_clients import register_client_admin_routes
+register_client_admin_routes(consultancy_bp)

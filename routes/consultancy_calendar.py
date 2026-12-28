@@ -500,7 +500,7 @@ def _ics_escape(txt):
 
 def register_calendar_routes(bp):
     """Mounts Phase 3B Shared Client Visit & Training Calendar routes onto consultancy_bp."""
-    from routes.consultancy import get_hq_connection, ensure_consultancy_tables, _current_partner
+    from routes.consultancy import get_hq_connection, ensure_consultancy_tables, _current_partner, _partner_has_perm
 
     @bp.route('/calendar', methods=['GET', 'POST'])
     def consultancy_calendar_page():
@@ -508,6 +508,8 @@ def register_calendar_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'calendar'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Shared Calendar.')
 
         active_month = _clean_text(request.form.get('return_month') or request.args.get('month'), date.today().strftime('%Y-%m'))
         year, month = _parse_month_param(active_month)
@@ -517,7 +519,7 @@ def register_calendar_routes(bp):
         if active_view not in ('month', 'agenda'):
             active_view = 'month'
 
-        show_pdc = (_clean_text(request.form.get('return_pdc') or request.args.get('pdc'), 'no').lower() == 'yes')
+        show_pdc = (_clean_text(request.form.get('return_pdc') or request.args.get('pdc'), 'no').lower() == 'yes') and _partner_has_perm(partner, 'funds')
 
         conn = get_hq_connection()
         if request.method == 'POST':
@@ -803,10 +805,12 @@ def register_calendar_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'calendar'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Shared Calendar.')
 
         year, month = _parse_month_param(request.args.get('month'))
         month_iso = f"{year:04d}-{month:02d}"
-        show_pdc = (_clean_text(request.args.get('pdc'), 'no').lower() == 'yes')
+        show_pdc = (_clean_text(request.args.get('pdc'), 'no').lower() == 'yes') and _partner_has_perm(partner, 'funds')
         partner_filter = _clean_text(request.args.get('partner_filter'), 'ALL')
         client_safe = (_clean_text(request.args.get('client_safe'), 'no').lower() == 'yes')
 
@@ -851,10 +855,12 @@ def register_calendar_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'calendar'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Shared Calendar.')
 
         year, month = _parse_month_param(request.args.get('month'))
         month_iso = f"{year:04d}-{month:02d}"
-        show_pdc = (_clean_text(request.args.get('pdc'), 'no').lower() == 'yes')
+        show_pdc = (_clean_text(request.args.get('pdc'), 'no').lower() == 'yes') and _partner_has_perm(partner, 'funds')
 
         first_day = date(year, month, 1)
         last_day = date(year, month, pycal.monthrange(year, month)[1])

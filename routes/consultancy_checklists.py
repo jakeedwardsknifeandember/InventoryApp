@@ -584,7 +584,7 @@ def _normalize_stage_sort_orders(cur, project_id):
 
 def register_checklist_routes(bp):
     """Mounts all Phase 3 Project Checklist & Module Library routes onto consultancy_bp."""
-    from routes.consultancy import get_hq_connection, ensure_consultancy_tables, _current_partner, _list_available_clients
+    from routes.consultancy import get_hq_connection, ensure_consultancy_tables, _current_partner, _partner_has_perm, _list_available_clients
 
     # ==========================================================================
     # MAIN CHECKLISTS DASHBOARD + REUSABLE MODULE LIBRARY
@@ -595,6 +595,8 @@ def register_checklist_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'checklists'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Project Checklists.')
 
         active_view = _clean_text(request.form.get('return_view') or request.args.get('view'), 'projects').lower()
         if active_view not in ('projects', 'modules'):
@@ -920,6 +922,8 @@ def register_checklist_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'checklists'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Project Checklists.')
 
         conn = get_hq_connection()
         if request.method == 'POST':
@@ -1245,6 +1249,8 @@ def register_checklist_routes(bp):
         partner = _current_partner()
         if not partner:
             return redirect('/consultancy/login')
+        if not _partner_has_perm(partner, 'checklists'):
+            return _redir('/consultancy', error='Access Denied: Your Partner HQ role does not include Project Checklists.')
 
         doc_mode = _clean_text(request.args.get('doc'), 'checklist').lower()
         if doc_mode not in ('checklist', 'handover'):

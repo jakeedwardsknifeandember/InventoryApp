@@ -595,25 +595,43 @@
             </div>
         </div>
 
+        {% set p_perms = partner.get('permissions', {}) if partner else {} %}
+        {% set is_sa = partner.get('is_super_admin', False) if partner else False %}
         <div class="hq-nav-label">Command Modules</div>
         <a href="/consultancy" class="{{ 'active' if active_nav == 'overview' else '' }}">
             <span>HQ Overview</span>
         </a>
+        {% if is_sa or p_perms.get('recipes') %}
         <a href="/consultancy/recipes" class="{{ 'active' if active_nav == 'recipes' else '' }}">
             <span>Master Recipes</span>
         </a>
+        {% endif %}
+        {% if is_sa or p_perms.get('proposals') %}
         <a href="/consultancy/proposals" class="{{ 'active' if active_nav == 'proposals' else '' }}">
             <span>Proposals &amp; Contracts</span>
         </a>
+        {% endif %}
+        {% if is_sa or p_perms.get('funds') %}
         <a href="/consultancy/funds" class="{{ 'active' if active_nav == 'funds' else '' }}">
             <span>Fund Tracker</span>
         </a>
+        {% endif %}
+        {% if is_sa or p_perms.get('checklists') %}
         <a href="/consultancy/checklists" class="{{ 'active' if active_nav == 'checklists' else '' }}">
             <span>Project Checklists</span>
         </a>
+        {% endif %}
+        {% if is_sa or p_perms.get('calendar') %}
         <a href="/consultancy/calendar" class="{{ 'active' if active_nav == 'calendar' else '' }}">
             <span>Shared Calendar</span>
         </a>
+        {% endif %}
+        {% if is_sa or p_perms.get('clients_view') or p_perms.get('clients_manage') %}
+        <div class="hq-nav-label mt-2">Platform Admin</div>
+        <a href="/consultancy/clients" class="{{ 'active' if active_nav == 'clients' else '' }}">
+            <span>Client Stores</span>
+        </a>
+        {% endif %}
 
         <div class="hq-sidebar-footer">
             <a href="/consultancy/logout" class="hq-exit-btn">Sign Out</a>

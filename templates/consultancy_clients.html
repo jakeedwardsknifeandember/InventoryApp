@@ -1,0 +1,571 @@
+{% extends "consultancy_base.html" %}
+{% block title %}Client Stores &amp; Platform Admins | Knife &amp; Ember Consultancy{% endblock %}
+
+{% block styles %}
+<style>
+    .ke-subtabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        border-bottom: 1px solid #262830;
+        margin-bottom: 18px;
+        padding-bottom: 10px;
+    }
+    .ke-subtab {
+        padding: 8px 15px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.7px;
+        text-transform: uppercase;
+        text-decoration: none;
+        color: #9ca3af;
+        background-color: #131418;
+        border: 1px solid #262830;
+    }
+    .ke-subtab:hover { color: #ffffff; }
+    .ke-subtab.active {
+        background-color: rgba(153, 27, 27, 0.24);
+        border-color: #991b1b;
+        color: #fca5a5;
+    }
+    .ke-badge-amber {
+        background-color: rgba(245, 158, 11, 0.16);
+        border: 1px solid rgba(245, 158, 11, 0.5);
+        color: #fcd34d;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    .ke-badge-blue {
+        background-color: rgba(59, 130, 246, 0.16);
+        border: 1px solid rgba(59, 130, 246, 0.45);
+        color: #93c5fd;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid #262830;">
+    <div>
+        <div style="font-size: 10px; font-weight: 700; letter-spacing: 2.2px; color: #b02a2e; text-transform: uppercase; margin-bottom: 4px;">
+            Knife &amp; Ember SaaS Platform Control
+        </div>
+        <h1 class="ke-page-title">Client Stores &amp; Support Admins</h1>
+        <div class="ke-page-subtitle">Provision client stores, 1-click open store portals without leaving Partner HQ, manage subscriptions &amp; rotate standalone <code>/admin</code> support logins.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if can_manage %}
+            <button type="button" class="btn btn-ke-primary" data-bs-toggle="modal" data-bs-target="#provisionClientModal">
+                + Provision Client Store
+            </button>
+            {% if active_tab == 'admins' %}
+            <button type="button" class="btn btn-ke-outline" onclick="openAdminModal('add')">
+                + New /admin Support Login
+            </button>
+            {% endif %}
+        {% endif %}
+        <a href="/admin/login" target="_blank" class="btn btn-ke-outline" title="Open standalone /admin console in new tab">Standalone /admin &nearr;</a>
+    </div>
+</div>
+
+<!-- SUB-TABS -->
+<div class="ke-subtabs">
+    <a href="/consultancy/clients?tab=stores" class="ke-subtab {{ 'active' if active_tab == 'stores' else '' }}">
+        1. Client Stores ({{ tenants|length }})
+    </a>
+    {% if can_manage %}
+    <a href="/consultancy/clients?tab=admins" class="ke-subtab {{ 'active' if active_tab == 'admins' else '' }}">
+        2. Standalone /admin Support Logins ({{ platform_admins|length }})
+    </a>
+    {% endif %}
+</div>
+
+<!-- KPI ROW -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Total Client Stores</div>
+            <div class="hq-kpi-value">{{ kpis.total_tenants }}</div>
+            <div class="hq-kpi-foot">{{ kpis.active_tenants }} Active subscription(s)</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Client DB Footprint</div>
+            <div class="hq-kpi-value">{{ "%.2f"|format(kpis.total_storage_mb) }} MB</div>
+            <div class="hq-kpi-foot">Isolated SQLite store databases</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Standalone /admin Logins</div>
+            <div class="hq-kpi-value">{{ kpis.active_platform_admins }}</div>
+            <div class="hq-kpi-foot">{{ kpis.total_platform_admins }} total support account(s)</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Your Access Level</div>
+            <div class="hq-kpi-value" style="font-size: 18px; color: {{ '#6ee7b7' if can_delete else ('#fcd34d' if can_manage else '#93c5fd') }};">
+                {{ 'Full Super Admin' if can_delete else ('Manage & Support' if can_manage else 'Store Access Only') }}
+            </div>
+            <div class="hq-kpi-foot">{{ partner.role_label }}</div>
+        </div>
+    </div>
+</div>
+
+{% if active_tab == 'stores' %}
+<!-- ====================================================================== -->
+<!-- TAB 1: CLIENT STORES & TENANT PROVISIONING                             -->
+<!-- ====================================================================== -->
+<div class="hq-card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-5">
+            <input type="text" id="tenantSearch" class="form-control form-control-sm ke-input" placeholder="Live search store slug, mode, subscription status..." oninput="filterTenants()">
+        </div>
+        <div class="col-6 col-md-2">
+            <select id="tenantStatusFilter" class="form-select form-select-sm ke-select" onchange="filterTenants()">
+                <option value="ALL">All Statuses</option>
+                {% for st in subscription_statuses %}
+                    <option value="{{ st }}">{{ st }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <select id="tenantModeFilter" class="form-select form-select-sm ke-select" onchange="filterTenants()">
+                <option value="ALL">All Modes</option>
+                {% for mk, ml in business_modes %}
+                    <option value="{{ mk }}">{{ mk|upper }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3 text-md-end small ke-muted" id="tenantCountLbl">
+            Showing {{ tenants|length }} client store(s)
+        </div>
+    </div>
+</div>
+
+<div class="hq-card p-3">
+    <div class="table-responsive">
+        <table class="table table-hq m-0">
+            <thead>
+                <tr>
+                    <th>Client Store</th>
+                    <th>Business Mode</th>
+                    <th>Subscription</th>
+                    <th class="text-center">Catalog &amp; Staff</th>
+                    <th class="text-end">DB Size</th>
+                    <th class="text-end" style="width: 310px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="tenantsTbody">
+                {% for t in tenants %}
+                <tr class="tenant-row"
+                    data-search="{{ t.search_text|e }}"
+                    data-status="{{ t.status }}"
+                    data-mode="{{ t.business_mode }}">
+                    <td>
+                        <div class="fw-bold text-white text-uppercase" style="letter-spacing: 0.5px;">{{ t.username }}</div>
+                        <small class="font-monospace ke-muted">{{ t.database_file }}{% if not t.db_exists %} <span class="ke-crimson-accent">(File Missing)</span>{% endif %}</small>
+                    </td>
+                    <td>
+                        <span class="ke-badge-blue">{{ t.business_mode|upper }}</span>
+                    </td>
+                    <td>
+                        <span class="{{ 'ke-badge-ok' if t.status == 'Active' else ('ke-badge-amber' if t.status == 'Trial' else 'ke-badge-crimson') }}">
+                            {{ t.status }}
+                        </span>
+                    </td>
+                    <td class="text-center small font-monospace ke-muted">
+                        <b class="text-white">{{ t.product_count }}</b> Prod &bull;
+                        <b class="text-white">{{ t.ingredient_count }}</b> Ing &bull;
+                        <b class="text-white">{{ t.staff_count }}</b> Staff
+                    </td>
+                    <td class="text-end font-monospace small ke-muted">{{ "%.1f"|format(t.size_kb) }} KB</td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                            <a href="/consultancy/clients/impersonate/{{ t.username }}" target="_blank" class="btn btn-ke-primary btn-ke-sm" title="1-click open client store portal in new tab">
+                                Open Store &nearr;
+                            </a>
+                            {% if can_manage %}
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEditClientModal('{{ t.username }}')">Edit</button>
+                                <a href="/consultancy/clients/download-db/{{ t.username }}" class="btn btn-ke-outline btn-ke-sm" title="Download SQLite audit copy">.db</a>
+                            {% endif %}
+                            {% if can_delete and t.username != 'bakery' %}
+                                <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm" onclick="openDeleteClientModal('{{ t.username }}')">Purge</button>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center ke-muted py-5">No client stores provisioned yet. Click <b>+ Provision Client Store</b> to create one.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+<!-- ====================================================================== -->
+<!-- TAB 2: STANDALONE /admin SUPPORT CREDENTIALS (DB-BACKED HASHED AUTH)   -->
+<!-- ====================================================================== -->
+<div class="hq-card mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h5 class="ke-section-title m-0">Standalone <code>/admin</code> Support Staff Accounts</h5>
+            <small class="ke-muted">
+                These logins grant access <b>only</b> to the standalone <code>/admin</code> Client Store Support Console — they have <b>zero access</b> to Partner HQ (Recipes, Proposals, Fund Tracker, Checklists, or Calendar). Passwords are stored securely hashed in <code>data/users.db</code>.
+            </small>
+        </div>
+        <button type="button" class="btn btn-ke-primary btn-ke-sm" onclick="openAdminModal('add')">+ Add Support Login</button>
+    </div>
+</div>
+
+<div class="hq-card p-3">
+    <div class="table-responsive">
+        <table class="table table-hq m-0">
+            <thead>
+                <tr>
+                    <th>ID / Login</th>
+                    <th>Display Name &amp; Role</th>
+                    <th>Tenant Delete Guardrail</th>
+                    <th>Status</th>
+                    <th>Last Login</th>
+                    <th class="text-end" style="width: 225px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in platform_admins %}
+                <tr>
+                    <td>
+                        <div class="font-monospace fw-bold text-white">@{{ a.Username }}</div>
+                        <small class="font-monospace ke-muted">{{ a.Admin_ID }}</small>
+                    </td>
+                    <td>
+                        <div class="fw-bold text-white">{{ a.Display_Name }}</div>
+                        <small class="ke-muted">{{ a.Role_Label }}</small>
+                    </td>
+                    <td>
+                        {% if a.Can_Delete_Tenants %}
+                            <span class="ke-badge-crimson">Can Delete Tenants</span>
+                        {% else %}
+                            <span class="ke-badge-ok">Safe Mode (No Delete)</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="{{ 'ke-badge-ok' if a.Active == 'Yes' else 'ke-badge-crimson' }}">
+                            {{ 'Active' if a.Active == 'Yes' else 'Disabled' }}
+                        </span>
+                    </td>
+                    <td class="font-monospace small ke-muted">{{ a.Last_Login or 'Never' }}</td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openAdminModal('edit', '{{ a.Admin_ID }}')">Edit / Rotate</button>
+                            <form method="post" action="/consultancy/clients" class="d-inline">
+                                <input type="hidden" name="action_type" value="toggle_platform_admin">
+                                <input type="hidden" name="return_tab" value="admins">
+                                <input type="hidden" name="admin_id" value="{{ a.Admin_ID }}">
+                                <button type="submit" class="btn btn-ke-outline btn-ke-sm">{{ 'Disable' if a.Active == 'Yes' else 'Enable' }}</button>
+                            </form>
+                            <form method="post" action="/consultancy/clients" class="d-inline" onsubmit="return confirm('Delete standalone /admin login @{{ a.Username }}?');">
+                                <input type="hidden" name="action_type" value="delete_platform_admin">
+                                <input type="hidden" name="return_tab" value="admins">
+                                <input type="hidden" name="admin_id" value="{{ a.Admin_ID }}">
+                                <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Del</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center ke-muted py-4">No standalone /admin accounts exist. You still have full control right here inside Partner HQ.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if can_manage %}
+<!-- ====================================================================== -->
+<!-- MODAL 1: PROVISION NEW CLIENT STORE                                    -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="provisionClientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/clients">
+                <input type="hidden" name="action_type" value="create_client">
+                <input type="hidden" name="return_tab" value="stores">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0">Provision New Client Store</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label-hq">Store Slug / Tenant Username *</label>
+                        <input type="text" name="username" required placeholder="e.g. anesi or rivacafe (lowercase, no spaces)" class="form-control ke-input font-monospace">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-hq">Initial Owner Password *</label>
+                        <input type="text" name="password" required minlength="4" placeholder="Enter client owner password" class="form-control ke-input">
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Business Mode</label>
+                            <select name="business_mode" class="form-select ke-select">
+                                {% for mk, ml in business_modes %}
+                                    <option value="{{ mk }}">{{ ml }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Subscription Status</label>
+                            <select name="status" class="form-select ke-select">
+                                {% for st in subscription_statuses %}
+                                    <option value="{{ st }}">{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Provision Store DB</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: EDIT CLIENT STORE SETTINGS                                    -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="editClientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/clients">
+                <input type="hidden" name="action_type" value="update_client">
+                <input type="hidden" name="return_tab" value="stores">
+                <input type="hidden" name="username" id="ecUsername">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" id="ecTitle">Edit Client Store</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label-hq">Reset Owner Password (Optional)</label>
+                        <input type="text" name="new_password" id="ecPassword" placeholder="Leave blank to keep existing password" class="form-control ke-input">
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Business Mode</label>
+                            <select name="new_business_mode" id="ecMode" class="form-select ke-select">
+                                {% for mk, ml in business_modes %}
+                                    <option value="{{ mk }}">{{ ml }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Subscription Status</label>
+                            <select name="new_status" id="ecStatus" class="form-select ke-select">
+                                {% for st in subscription_statuses %}
+                                    <option value="{{ st }}">{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 3: ADD / EDIT STANDALONE /admin SUPPORT ACCOUNT                  -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="platformAdminModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/clients">
+                <input type="hidden" name="action_type" id="paActionType" value="add_platform_admin">
+                <input type="hidden" name="return_tab" value="admins">
+                <input type="hidden" name="admin_id" id="paAdminId" value="">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" id="paModalTitle">Add Standalone /admin Support Login</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Login Username *</label>
+                            <input type="text" name="admin_username" id="paUsername" required placeholder="e.g. support_juan" class="form-control ke-input font-monospace">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Display Name *</label>
+                            <input type="text" name="display_name" id="paDisplayName" required placeholder="e.g. Juan Support" class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Role Label</label>
+                            <input type="text" name="role_label" id="paRoleLabel" value="Client Support Staff" class="form-control ke-input">
+                        </div>
+                        <div class="col-12" id="paAddPwdWrap">
+                            <label class="form-label-hq">Initial Password (min 6 chars) *</label>
+                            <input type="password" name="password" id="paAddPwd" minlength="6" placeholder="Strong password for /admin/login" class="form-control ke-input">
+                        </div>
+                        <div class="col-12 d-none" id="paEditPwdWrap">
+                            <label class="form-label-hq">Rotate Password (Optional — leave blank to keep current)</label>
+                            <input type="password" name="new_password" id="paEditPwd" minlength="6" placeholder="Enter new password to rotate" class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="can_delete_tenants" value="yes" id="paCanDelete">
+                                <label class="form-check-label small text-white" for="paCanDelete">
+                                    Allow Permanent Client Database Deletion <span class="ke-muted">(Leave OFF for hired support staff)</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="paSubmitBtn">Save /admin Login</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if can_delete %}
+<!-- ====================================================================== -->
+<!-- MODAL 4: SAFE CONFIRMATION DELETE CLIENT STORE                         -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="deleteClientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/clients">
+                <input type="hidden" name="action_type" value="delete_client">
+                <input type="hidden" name="return_tab" value="stores">
+                <input type="hidden" name="username" id="dcUsername">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" style="color: #fca5a5;">Purge Client Store Database</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="p-3 rounded mb-3 small" style="background: rgba(153, 27, 27, 0.18); border: 1px solid #991b1b; color: #fecaca;">
+                        <b>Destructive Action:</b> This permanently deletes <b id="dcStoreLabel"></b>'s SQLite database and removes the tenant from <code>users.db</code>. Download a <code>.db</code> backup first if needed.
+                    </div>
+                    <label class="form-label-hq">Type the exact store username to confirm *</label>
+                    <input type="text" name="confirm_username" id="dcConfirmInput" required autocomplete="off" class="form-control ke-input font-monospace fw-bold">
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Permanently Purge Store</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const tenantsMap = {{ tenants_map|tojson }};
+const adminsMap = {{ admins_map|tojson }};
+
+function filterTenants() {
+    const q = (document.getElementById('tenantSearch')?.value || '').trim().toLowerCase();
+    const st = document.getElementById('tenantStatusFilter')?.value || 'ALL';
+    const md = document.getElementById('tenantModeFilter')?.value || 'ALL';
+    let vis = 0;
+    document.querySelectorAll('#tenantsTbody tr.tenant-row').forEach(tr => {
+        let ok = true;
+        if (q && !(tr.getAttribute('data-search') || '').includes(q)) ok = false;
+        if (ok && st !== 'ALL' && tr.getAttribute('data-status') !== st) ok = false;
+        if (ok && md !== 'ALL' && tr.getAttribute('data-mode') !== md) ok = false;
+        tr.classList.toggle('d-none', !ok);
+        if (ok) vis++;
+    });
+    const lbl = document.getElementById('tenantCountLbl');
+    if (lbl) lbl.textContent = `Showing ${vis} client store(s)`;
+}
+
+function openEditClientModal(uname) {
+    const t = tenantsMap[uname];
+    if (!t) return;
+    document.getElementById('ecUsername').value = t.username;
+    document.getElementById('ecTitle').textContent = `Edit Client Store — ${t.username.toUpperCase()}`;
+    document.getElementById('ecPassword').value = '';
+    document.getElementById('ecMode').value = t.business_mode || 'hybrid';
+    document.getElementById('ecStatus').value = t.status || 'Active';
+    new bootstrap.Modal(document.getElementById('editClientModal')).show();
+}
+
+function openDeleteClientModal(uname) {
+    document.getElementById('dcUsername').value = uname;
+    document.getElementById('dcStoreLabel').textContent = uname.toUpperCase();
+    document.getElementById('dcConfirmInput').value = '';
+    document.getElementById('dcConfirmInput').placeholder = `Type ${uname}`;
+    new bootstrap.Modal(document.getElementById('deleteClientModal')).show();
+}
+
+function openAdminModal(mode, adminId = '') {
+    const addWrap = document.getElementById('paAddPwdWrap');
+    const editWrap = document.getElementById('paEditPwdWrap');
+    const addPwd = document.getElementById('paAddPwd');
+    const editPwd = document.getElementById('paEditPwd');
+
+    if (mode === 'edit' && adminsMap[adminId]) {
+        const a = adminsMap[adminId];
+        document.getElementById('paActionType').value = 'edit_platform_admin';
+        document.getElementById('paAdminId').value = a.Admin_ID;
+        document.getElementById('paModalTitle').textContent = `Edit / Rotate /admin Login (${a.Admin_ID})`;
+        document.getElementById('paSubmitBtn').textContent = 'Save & Update Login';
+        document.getElementById('paUsername').value = a.Username || '';
+        document.getElementById('paDisplayName').value = a.Display_Name || '';
+        document.getElementById('paRoleLabel').value = a.Role_Label || 'Client Support Staff';
+        document.getElementById('paCanDelete').checked = !!Number(a.Can_Delete_Tenants || 0);
+        addWrap.classList.add('d-none');
+        editWrap.classList.remove('d-none');
+        addPwd.required = false;
+        addPwd.value = '';
+        editPwd.value = '';
+    } else {
+        document.getElementById('paActionType').value = 'add_platform_admin';
+        document.getElementById('paAdminId').value = '';
+        document.getElementById('paModalTitle').textContent = 'Add Standalone /admin Support Login';
+        document.getElementById('paSubmitBtn').textContent = 'Create /admin Login';
+        document.getElementById('paUsername').value = '';
+        document.getElementById('paDisplayName').value = '';
+        document.getElementById('paRoleLabel').value = 'Client Support Staff';
+        document.getElementById('paCanDelete').checked = false;
+        addWrap.classList.remove('d-none');
+        editWrap.classList.add('d-none');
+        addPwd.required = true;
+        addPwd.value = '';
+        editPwd.value = '';
+    }
+    new bootstrap.Modal(document.getElementById('platformAdminModal')).show();
+}
+</script>
+{% endblock %}

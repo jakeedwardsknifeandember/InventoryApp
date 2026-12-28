@@ -115,21 +115,38 @@
         <h1 class="ke-page-title">Consultancy HQ Overview</h1>
         <div class="ke-page-subtitle">Live executive telemetry across KE Shared Fund, Proposals &amp; Retainers, Project Checklists, Shared Calendar &amp; Master Recipes.</div>
     </div>
+    {% set p_perms = partner.get('permissions', {}) %}
+    {% set is_sa = partner.get('is_super_admin', False) %}
     <div class="d-flex gap-2 flex-wrap">
-        <a href="/consultancy/proposals" class="btn btn-ke-primary">+ Proposals</a>
-        <a href="/consultancy/funds?scope=KE_SHARED" class="btn btn-ke-outline">Fund Tracker</a>
-        <a href="/consultancy/checklists" class="btn btn-ke-outline">Checklists</a>
-        <a href="/consultancy/calendar" class="btn btn-ke-outline">Calendar</a>
-        <a href="/consultancy/recipes" class="btn btn-ke-outline">Master Recipes</a>
-        <a href="/consultancy/backup" class="btn btn-ke-outline" title="Download a full SQLite backup of data/consultancy_hq.db">Backup (.db)</a>
-        <button type="button" class="btn btn-ke-crimson-outline" data-bs-toggle="modal" data-bs-target="#restoreHqModal" title="Upload a Consultancy HQ .db backup to restore or sync data">Restore (.db)</button>
-        <button type="button" class="btn btn-ke-outline" data-bs-toggle="modal" data-bs-target="#partnersModal">Partners ({{ partners|length }})</button>
+        {% if is_sa or p_perms.get('clients_view') or p_perms.get('clients_manage') %}
+            <a href="/consultancy/clients" class="btn btn-ke-primary">Client Stores</a>
+        {% endif %}
+        {% if is_sa or p_perms.get('proposals') %}
+            <a href="/consultancy/proposals" class="btn btn-ke-outline">Proposals</a>
+        {% endif %}
+        {% if is_sa or p_perms.get('funds') %}
+            <a href="/consultancy/funds?scope=KE_SHARED" class="btn btn-ke-outline">Fund Tracker</a>
+        {% endif %}
+        {% if is_sa or p_perms.get('checklists') %}
+            <a href="/consultancy/checklists" class="btn btn-ke-outline">Checklists</a>
+        {% endif %}
+        {% if is_sa or p_perms.get('calendar') %}
+            <a href="/consultancy/calendar" class="btn btn-ke-outline">Calendar</a>
+        {% endif %}
+        {% if is_sa or p_perms.get('recipes') %}
+            <a href="/consultancy/recipes" class="btn btn-ke-outline">Master Recipes</a>
+        {% endif %}
+        {% if is_sa or p_perms.get('manage_partners') %}
+            <a href="/consultancy/backup" class="btn btn-ke-outline" title="Download a full SQLite backup of data/consultancy_hq.db">Backup (.db)</a>
+            <button type="button" class="btn btn-ke-crimson-outline" data-bs-toggle="modal" data-bs-target="#restoreHqModal" title="Upload a Consultancy HQ .db backup to restore or sync data">Restore (.db)</button>
+            <button type="button" class="btn btn-ke-outline" data-bs-toggle="modal" data-bs-target="#partnersModal">Partners &amp; Roles ({{ partners|length }})</button>
+        {% endif %}
     </div>
 </div>
 
 <!-- LIVE CROSS-MODULE EXECUTIVE KPI ROW -->
 <div class="row g-3 mb-3">
-    <!-- 1. KE SHARED FUND CASH POOL -->
+    {% if is_sa or p_perms.get('funds') %}
     <div class="col-6 col-lg-3">
         <a href="/consultancy/funds?scope=KE_SHARED" class="hq-kpi-link">
             <div class="hq-kpi-card accent-emerald">
@@ -142,8 +159,8 @@
             </div>
         </a>
     </div>
-
-    <!-- 2. PROPOSALS & RETAINERS -->
+    {% endif %}
+    {% if is_sa or p_perms.get('proposals') %}
     <div class="col-6 col-lg-3">
         <a href="/consultancy/proposals" class="hq-kpi-link">
             <div class="hq-kpi-card">
@@ -156,8 +173,8 @@
             </div>
         </a>
     </div>
-
-    <!-- 3. ACTIVE PROJECT CHECKLISTS -->
+    {% endif %}
+    {% if is_sa or p_perms.get('checklists') %}
     <div class="col-6 col-lg-3">
         <a href="/consultancy/checklists" class="hq-kpi-link">
             <div class="hq-kpi-card accent-amber">
@@ -172,21 +189,23 @@
             </div>
         </a>
     </div>
-
-    <!-- 4. NEXT 7 DAYS SHARED CALENDAR -->
+    {% endif %}
+    {% if is_sa or p_perms.get('calendar') %}
     <div class="col-6 col-lg-3">
         <a href="/consultancy/calendar?month={{ today_month }}&view=agenda" class="hq-kpi-link">
             <div class="hq-kpi-card accent-blue">
                 <div class="hq-kpi-label">Next 7 Days Schedule</div>
                 <div class="hq-kpi-value" style="font-size: 24px;">{{ next_7_total }}</div>
                 <div class="hq-kpi-foot">
-                    Training days, retainer audits, visits &amp; KE PDCs
+                    Training days, retainer audits, visits &amp; milestones
                 </div>
             </div>
         </a>
     </div>
+    {% endif %}
 </div>
 
+{% if is_sa or p_perms.get('recipes') %}
 <!-- COMPACT MASTER RECIPES & CLIENT STORE TELEMETRY STRIP -->
 <div class="mini-stat-strip">
     <div class="d-flex flex-wrap gap-3 align-items-center small">
@@ -200,6 +219,7 @@
         <a href="/consultancy/recipes/costing-summary" target="_blank" class="btn btn-ke-outline btn-ke-sm">Menu Costing Summary</a>
     </div>
 </div>
+{% endif %}
 
 <!-- ====================================================================== -->
 <!-- LIVE UPCOMING ALERTS & PRIORITY ACTION FEED                            -->
@@ -243,6 +263,7 @@
 <!-- NEXT 7 DAYS CALENDAR + ACTIVE PROJECT CHECKLISTS                       -->
 <!-- ====================================================================== -->
 <div class="row g-4">
+    {% if is_sa or p_perms.get('calendar') %}
     <!-- NEXT 7 DAYS SHARED CALENDAR -->
     <div class="col-lg-6">
         <div class="hq-card h-100">
@@ -286,6 +307,9 @@
         </div>
     </div>
 
+    {% endif %}
+
+    {% if is_sa or p_perms.get('checklists') or p_perms.get('proposals') %}
     <!-- ACTIVE PROJECT CHECKLISTS & RECENT PROPOSALS -->
     <div class="col-lg-6">
         <div class="hq-card h-100">
@@ -339,6 +363,7 @@
             </div>
             {% endif %}
 
+            {% if is_sa or p_perms.get('proposals') %}
             <!-- RECENT PROPOSALS SNAPSHOT -->
             <div class="pt-3" style="border-top: 1px solid #262830;">
                 <div class="d-flex justify-content-between align-items-center mb-2">
@@ -360,10 +385,13 @@
                 <div class="small ke-muted">No proposals drafted yet.</div>
                 {% endfor %}
             </div>
+            {% endif %}
         </div>
     </div>
+    {% endif %}
 </div>
 
+{% if is_sa or p_perms.get('recipes') %}
 <!-- ====================================================================== -->
 <!-- MASTER RECIPE LEDGER + RECENT CLIENT DEPLOYMENTS                       -->
 <!-- ====================================================================== -->
@@ -456,11 +484,19 @@
     </div>
 </div>
 
+{% endif %}
+
+{% if is_sa or p_perms.get('clients_view') or p_perms.get('clients_manage') or p_perms.get('recipes') %}
 <!-- CONNECTED CLIENT STORES -->
 <div class="hq-card">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <h5 class="ke-section-title">Connected Client Stores (Clone &amp; Pull Targets)</h5>
-        <span class="small ke-muted">Client portals remain isolated at <span class="font-monospace text-white">/login</span></span>
+        <div>
+            <h5 class="ke-section-title m-0">Connected Client Stores</h5>
+            <small class="ke-muted">Isolated tenant portals — 1-click open store portals or manage SaaS provisioning &amp; standalone <code>/admin</code> support logins.</small>
+        </div>
+        {% if is_sa or p_perms.get('clients_view') or p_perms.get('clients_manage') %}
+            <a href="/consultancy/clients" class="btn btn-ke-outline btn-ke-sm">Manage Client Stores &rarr;</a>
+        {% endif %}
     </div>
     <div class="d-flex flex-wrap gap-2">
         {% for c in clients %}
@@ -468,6 +504,9 @@
             <span class="fw-bold text-white text-uppercase small" style="letter-spacing: 0.6px;">{{ c.username }}</span>
             <span class="ke-badge-dark">{{ c.business_mode|upper }}</span>
             <span class="{{ 'ke-badge-ok' if c.status == 'Active' else 'ke-badge-crimson' }}">{{ c.status }}</span>
+            {% if is_sa or p_perms.get('clients_view') or p_perms.get('clients_manage') %}
+                <a href="/consultancy/clients/impersonate/{{ c.username }}" target="_blank" class="btn btn-ke-primary btn-ke-sm ms-1" style="padding: 2px 8px !important; font-size: 9.5px !important;">Open &nearr;</a>
+            {% endif %}
         </div>
         {% else %}
         <span class="ke-muted small">No active client databases detected in data/.</span>
@@ -475,30 +514,55 @@
     </div>
 </div>
 
-<!-- MANAGE PARTNER ACCOUNTS MODAL -->
+{% endif %}
+
+{% if is_sa or p_perms.get('manage_partners') %}
+<!-- MANAGE PARTNER ACCOUNTS & ROLE-BASED PERMISSIONS MODAL -->
 <div class="modal fade" id="partnersModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content modal-hq-content">
             <div class="modal-hq-header d-flex justify-content-between align-items-center">
-                <h5 class="ke-section-title m-0">Manage Partner HQ Accounts</h5>
+                <div>
+                    <h5 class="ke-section-title m-0">Partner HQ Accounts &amp; Role-Based Permissions</h5>
+                    <small class="ke-muted">Assign Role Presets (Super Admin, Managing Partner, Consultant / Trainer) or customize module checkboxes per partner.</small>
+                </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
                 <div class="mb-4 p-3 rounded" style="background: #0b0c0f; border: 1px solid #262830;">
-                    <div class="form-label-hq mb-2" style="color: #fca5a5;">Add New Partner Login</div>
+                    <div class="form-label-hq mb-2" style="color: #fca5a5;">Add New Partner HQ Login</div>
                     <form method="post" action="/consultancy/partners" class="row g-2">
                         <input type="hidden" name="action_type" value="add_partner">
+                        <input type="hidden" name="custom_perms_submitted" value="yes">
                         <div class="col-md-3">
-                            <input type="text" name="username" required placeholder="Username" class="form-control form-control-sm ke-input">
+                            <input type="text" name="username" required placeholder="Username (e.g. myrvyne)" class="form-control form-control-sm ke-input">
                         </div>
                         <div class="col-md-3">
                             <input type="text" name="display_name" required placeholder="Full Name" class="form-control form-control-sm ke-input">
                         </div>
                         <div class="col-md-3">
-                            <input type="text" name="role" value="Managing Partner" placeholder="Role" class="form-control form-control-sm ke-input">
+                            <select name="role_tier" id="addPartnerRoleTier" class="form-select form-select-sm ke-select fw-bold" onchange="applyRolePresetChecks('add')">
+                                {% for rk, rv in role_presets.items() %}
+                                    <option value="{{ rk }}" {% if rk == 'MANAGING_PARTNER' %}selected{% endif %}>{{ rv.label }}</option>
+                                {% endfor %}
+                            </select>
                         </div>
                         <div class="col-md-3">
                             <input type="password" name="password" required minlength="6" placeholder="Password (min 6)" class="form-control form-control-sm ke-input">
+                        </div>
+                        <div class="col-12 mt-2">
+                            <div class="small ke-muted mb-1">Module Permissions (auto-filled by preset — customize as needed):</div>
+                            <div class="row g-1" id="addPartnerPermsBox">
+                                {% for pk, plbl in permission_defs %}
+                                <div class="col-md-4">
+                                    <label class="small text-white d-flex align-items-center gap-2" style="cursor:pointer;">
+                                        <input type="checkbox" name="perms[]" value="{{ pk }}" class="form-check-input add-perm-chk"
+                                               {% if role_presets['MANAGING_PARTNER'].perms[pk] %}checked{% endif %}>
+                                        <span>{{ plbl }}</span>
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
                         </div>
                         <div class="col-12 text-end mt-2">
                             <button type="submit" class="btn btn-ke-primary btn-ke-sm">+ Add Partner Account</button>
@@ -512,9 +576,9 @@
                             <tr>
                                 <th>ID</th>
                                 <th>Partner</th>
-                                <th>Role</th>
+                                <th>Role Tier &amp; Modules</th>
                                 <th>Status</th>
-                                <th class="text-end">Security Actions</th>
+                                <th class="text-end" style="width: 340px;">Security &amp; RBAC Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -525,17 +589,29 @@
                                     <div class="fw-bold text-white">{{ p.Display_Name }}</div>
                                     <small class="ke-muted">@{{ p.Username }}</small>
                                 </td>
-                                <td class="ke-muted">{{ p.Role }}</td>
+                                <td>
+                                    <span class="{{ 'ke-badge-crimson' if p.role_tier == 'SUPER_ADMIN' else ('ke-badge-blue' if p.role_tier == 'MANAGING_PARTNER' else 'ke-badge-amber') }}">
+                                        {{ p.role_label }}
+                                    </span>
+                                    <div class="small ke-muted mt-1" style="font-size: 10.5px;">
+                                        {% set enabled_mods = [] %}
+                                        {% for pk, plbl in permission_defs %}
+                                            {% if p.permissions.get(pk) %}{% set _ = enabled_mods.append(pk) %}{% endif %}
+                                        {% endfor %}
+                                        {{ enabled_mods|length }}/{{ permission_defs|length }} permissions active
+                                    </div>
+                                </td>
                                 <td>
                                     <span class="{{ 'ke-badge-ok' if p.Active == 'Yes' else 'ke-badge-crimson' }}">
                                         {{ 'Active' if p.Active == 'Yes' else 'Disabled' }}
                                     </span>
                                 </td>
                                 <td class="text-end">
+                                    <button type="button" class="btn btn-ke-outline btn-ke-sm me-1" onclick="openEditPartnerRoleModal('{{ p.Partner_ID }}')">Roles / Perms</button>
                                     <form method="post" action="/consultancy/partners" class="d-inline-flex gap-1 align-items-center">
                                         <input type="hidden" name="action_type" value="change_password">
                                         <input type="hidden" name="partner_id" value="{{ p.Partner_ID }}">
-                                        <input type="password" name="new_password" required minlength="6" placeholder="New password" class="form-control form-control-sm ke-input" style="width: 130px;">
+                                        <input type="password" name="new_password" required minlength="6" placeholder="New pwd" class="form-control form-control-sm ke-input" style="width: 105px;">
                                         <button type="submit" class="btn btn-ke-outline btn-ke-sm">Reset</button>
                                     </form>
                                     {% if p.Partner_ID != partner.partner_id %}
@@ -558,6 +634,58 @@
     </div>
 </div>
 
+<!-- EDIT PARTNER ROLE & MODULE PERMISSIONS MODAL -->
+<div class="modal fade" id="editPartnerRoleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/partners">
+                <input type="hidden" name="action_type" value="edit_partner_permissions">
+                <input type="hidden" name="custom_perms_submitted" value="yes">
+                <input type="hidden" name="partner_id" id="epPartnerId">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" id="epModalTitle">Edit Partner Role &amp; Permissions</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Display Name *</label>
+                            <input type="text" name="display_name" id="epDisplayName" required class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Role Preset *</label>
+                            <select name="role_tier" id="epRoleTier" class="form-select ke-select fw-bold" onchange="applyRolePresetChecks('edit')">
+                                {% for rk, rv in role_presets.items() %}
+                                    <option value="{{ rk }}">{{ rv.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="p-3 rounded" style="background: #0b0c0f; border: 1px solid #262830;">
+                        <div class="form-label-hq mb-2">Module &amp; Platform Permissions</div>
+                        <div class="row g-2">
+                            {% for pk, plbl in permission_defs %}
+                            <div class="col-md-6">
+                                <label class="small text-white d-flex align-items-center gap-2" style="cursor:pointer;">
+                                    <input type="checkbox" name="perms[]" value="{{ pk }}" class="form-check-input edit-perm-chk" data-perm="{{ pk }}">
+                                    <span>{{ plbl }}</span>
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Save Role &amp; Permissions</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if is_sa or p_perms.get('manage_partners') %}
 <!-- RESTORE CONSULTANCY HQ BACKUP MODAL -->
 <div class="modal fade" id="restoreHqModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -594,4 +722,44 @@
         </div>
     </div>
 </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if partner.get('is_super_admin') or partner.get('permissions', {}).get('manage_partners') %}
+<script>
+const rolePresetsMap = {{ role_presets|tojson }};
+const partnersMap = {{ partners_map|tojson }};
+
+function applyRolePresetChecks(mode) {
+    const selId = mode === 'edit' ? 'epRoleTier' : 'addPartnerRoleTier';
+    const chkCls = mode === 'edit' ? '.edit-perm-chk' : '.add-perm-chk';
+    const tier = document.getElementById(selId)?.value || 'MANAGING_PARTNER';
+    const preset = rolePresetsMap[tier];
+    if (!preset) return;
+    document.querySelectorAll(chkCls).forEach(cb => {
+        cb.checked = !!preset.perms[cb.value];
+        cb.disabled = (tier === 'SUPER_ADMIN');
+    });
+}
+
+function openEditPartnerRoleModal(pid) {
+    const p = partnersMap[pid];
+    if (!p) return;
+    document.getElementById('epPartnerId').value = p.Partner_ID;
+    document.getElementById('epModalTitle').textContent = `Edit Permissions — ${p.Display_Name} (@${p.Username})`;
+    document.getElementById('epDisplayName').value = p.Display_Name || '';
+    const tier = p.role_tier || 'MANAGING_PARTNER';
+    document.getElementById('epRoleTier').value = tier;
+    document.querySelectorAll('.edit-perm-chk').forEach(cb => {
+        cb.checked = !!(p.permissions && p.permissions[cb.value]);
+        cb.disabled = (tier === 'SUPER_ADMIN');
+    });
+    const pmEl = document.getElementById('partnersModal');
+    const pmInst = bootstrap.Modal.getInstance(pmEl);
+    if (pmInst) pmInst.hide();
+    new bootstrap.Modal(document.getElementById('editPartnerRoleModal')).show();
+}
+</script>
+{% endif %}
 {% endblock %}
