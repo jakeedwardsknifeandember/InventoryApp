@@ -1,6 +1,111 @@
 {% extends "consultancy_base.html" %}
 {% block title %}HQ Overview | Knife &amp; Ember Consultancy{% endblock %}
 
+{% block styles %}
+<style>
+    .hq-kpi-link {
+        text-decoration: none;
+        display: block;
+        height: 100%;
+    }
+    .hq-kpi-link .hq-kpi-card {
+        transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+    .hq-kpi-link:hover .hq-kpi-card {
+        border-color: #991b1b;
+        transform: translateY(-1px);
+    }
+    .hq-kpi-card.accent-emerald { border-top-color: #10b981; }
+    .hq-kpi-card.accent-amber { border-top-color: #f59e0b; }
+    .hq-kpi-card.accent-blue { border-top-color: #3b82f6; }
+    .alert-row-card {
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-left: 4px solid #991b1b;
+        border-radius: 8px;
+        padding: 11px 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .alert-row-card.sev-danger {
+        border-left-color: #ef4444;
+        background-color: rgba(153, 27, 27, 0.12);
+    }
+    .alert-row-card.sev-warning {
+        border-left-color: #f59e0b;
+        background-color: rgba(245, 158, 11, 0.08);
+    }
+    .alert-row-card.sev-info {
+        border-left-color: #3b82f6;
+        background-color: rgba(59, 130, 246, 0.08);
+    }
+    .ke-badge-amber {
+        background-color: rgba(245, 158, 11, 0.16);
+        border: 1px solid rgba(245, 158, 11, 0.5);
+        color: #fcd34d;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    .ke-badge-blue {
+        background-color: rgba(59, 130, 246, 0.16);
+        border: 1px solid rgba(59, 130, 246, 0.45);
+        color: #93c5fd;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    .ke-progress-track {
+        background-color: #1d1f27;
+        border-radius: 4px;
+        height: 6px;
+        overflow: hidden;
+    }
+    .ke-progress-fill {
+        height: 100%;
+        background-color: #991b1b;
+    }
+    .ke-progress-fill.ok {
+        background-color: #10b981;
+    }
+    .cal-mini-row {
+        background-color: #0b0c0f;
+        border: 1px solid #22242c;
+        border-left: 3px solid #991b1b;
+        border-radius: 7px;
+        padding: 10px 12px;
+    }
+    .cal-mini-row.c-emerald { border-left-color: #10b981; }
+    .cal-mini-row.c-amber { border-left-color: #f59e0b; }
+    .cal-mini-row.c-blue { border-left-color: #3b82f6; }
+    .cal-mini-row.c-purple { border-left-color: #a855f7; }
+    .cal-mini-row.c-slate { border-left-color: #9ca3af; }
+    .mini-stat-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-radius: 8px;
+        padding: 10px 14px;
+        margin-bottom: 22px;
+        align-items: center;
+        justify-content: space-between;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex justify-content-between align-items-end mb-4 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid #262830;">
     <div>
@@ -8,60 +113,261 @@
             Knife &amp; Ember Command Center
         </div>
         <h1 class="ke-page-title">Consultancy HQ Overview</h1>
-        <div class="ke-page-subtitle">Partner command console for standardized master recipes, costing templates, and client store deployments.</div>
+        <div class="ke-page-subtitle">Live executive telemetry across KE Shared Fund, Proposals &amp; Retainers, Project Checklists, Shared Calendar &amp; Master Recipes.</div>
     </div>
     <div class="d-flex gap-2 flex-wrap">
-        <a href="/consultancy/recipes" class="btn btn-ke-primary">
-            Open Master Recipes
-        </a>
-        <a href="/consultancy/recipes/costing-summary" target="_blank" class="btn btn-ke-outline">
-            Menu Costing Summary
-        </a>
-        <a href="/consultancy/backup" class="btn btn-ke-outline" title="Download a full SQLite backup of data/consultancy_hq.db">
-            Download HQ Backup (.db)
-        </a>
-        <button type="button" class="btn btn-ke-crimson-outline" data-bs-toggle="modal" data-bs-target="#restoreHqModal" title="Upload a Consultancy HQ .db backup to restore or sync data">
-            Restore HQ Backup (.db)
-        </button>
-        <button type="button" class="btn btn-ke-outline" data-bs-toggle="modal" data-bs-target="#partnersModal">
-            Partner Accounts ({{ partners|length }})
-        </button>
+        <a href="/consultancy/proposals" class="btn btn-ke-primary">+ Proposals</a>
+        <a href="/consultancy/funds?scope=KE_SHARED" class="btn btn-ke-outline">Fund Tracker</a>
+        <a href="/consultancy/checklists" class="btn btn-ke-outline">Checklists</a>
+        <a href="/consultancy/calendar" class="btn btn-ke-outline">Calendar</a>
+        <a href="/consultancy/recipes" class="btn btn-ke-outline">Master Recipes</a>
+        <a href="/consultancy/backup" class="btn btn-ke-outline" title="Download a full SQLite backup of data/consultancy_hq.db">Backup (.db)</a>
+        <button type="button" class="btn btn-ke-crimson-outline" data-bs-toggle="modal" data-bs-target="#restoreHqModal" title="Upload a Consultancy HQ .db backup to restore or sync data">Restore (.db)</button>
+        <button type="button" class="btn btn-ke-outline" data-bs-toggle="modal" data-bs-target="#partnersModal">Partners ({{ partners|length }})</button>
     </div>
 </div>
 
-<!-- KPI SUMMARY ROW -->
-<div class="row g-3 mb-4">
-    <div class="col-md-3">
-        <div class="hq-kpi-card">
-            <div class="hq-kpi-label">Master Recipes Stored</div>
-            <div class="hq-kpi-value">{{ kpis.total_recipes }}</div>
-            <div class="hq-kpi-foot">{{ kpis.menu_count }} Menu Items &bull; {{ kpis.sub_count }} Sub-Recipes &bull; {{ kpis.pantry_count }} Pantry</div>
-        </div>
+<!-- LIVE CROSS-MODULE EXECUTIVE KPI ROW -->
+<div class="row g-3 mb-3">
+    <!-- 1. KE SHARED FUND CASH POOL -->
+    <div class="col-6 col-lg-3">
+        <a href="/consultancy/funds?scope=KE_SHARED" class="hq-kpi-link">
+            <div class="hq-kpi-card accent-emerald">
+                <div class="hq-kpi-label">KE Shared Cash Pool</div>
+                <div class="hq-kpi-value" style="font-size: 22px;">PHP {{ "{:,.2f}".format(fund_summary.total_cash) }}</div>
+                <div class="hq-kpi-foot">
+                    Free: <b style="color: {{ '#6ee7b7' if fund_summary.free_cash >= 0 else '#fca5a5' }};">PHP {{ "{:,.2f}".format(fund_summary.free_cash) }}</b>
+                    &bull; AR: PHP {{ "{:,.0f}".format(fund_summary.ar_pending) }}
+                </div>
+            </div>
+        </a>
     </div>
-    <div class="col-md-3">
-        <div class="hq-kpi-card">
-            <div class="hq-kpi-label">Avg Target Food Cost</div>
-            <div class="hq-kpi-value">{{ "%.1f"|format(kpis.avg_food_cost_pct) }}%</div>
-            <div class="hq-kpi-foot">Across priced master templates</div>
-        </div>
+
+    <!-- 2. PROPOSALS & RETAINERS -->
+    <div class="col-6 col-lg-3">
+        <a href="/consultancy/proposals" class="hq-kpi-link">
+            <div class="hq-kpi-card">
+                <div class="hq-kpi-label">Signed &amp; Active Contracts</div>
+                <div class="hq-kpi-value" style="font-size: 22px;">PHP {{ "{:,.0f}".format(proposal_summary.active_signed_value) }}</div>
+                <div class="hq-kpi-foot">
+                    {{ proposal_summary.active_signed_count }} Active ({{ proposal_summary.active_retainers }} Retainer)
+                    &bull; {{ proposal_summary.open_count }} Open Quotes
+                </div>
+            </div>
+        </a>
     </div>
-    <div class="col-md-3">
-        <div class="hq-kpi-card">
-            <div class="hq-kpi-label">Client Store Clones</div>
-            <div class="hq-kpi-value">{{ kpis.total_clones }}</div>
-            <div class="hq-kpi-foot">Templates deployed to client DBs</div>
-        </div>
+
+    <!-- 3. ACTIVE PROJECT CHECKLISTS -->
+    <div class="col-6 col-lg-3">
+        <a href="/consultancy/checklists" class="hq-kpi-link">
+            <div class="hq-kpi-card accent-amber">
+                <div class="hq-kpi-label">Active Store Openings</div>
+                <div class="hq-kpi-value" style="font-size: 24px;">{{ checklist_summary.active_count }}</div>
+                <div class="hq-kpi-foot">
+                    {% if checklist_summary.blocked_tasks > 0 %}
+                        <span style="color: #fca5a5; font-weight: 700;">{{ checklist_summary.blocked_tasks }} Blocked</span> &bull;
+                    {% endif %}
+                    {{ checklist_summary.crit_preopen_open }} Critical Gate Open &bull; {{ checklist_summary.completed_count }} Done
+                </div>
+            </div>
+        </a>
     </div>
-    <div class="col-md-3">
-        <div class="hq-kpi-card">
-            <div class="hq-kpi-label">Connected Client Stores</div>
-            <div class="hq-kpi-value">{{ kpis.active_clients }}</div>
-            <div class="hq-kpi-foot">Ready targets for 1-click clone &amp; pull</div>
-        </div>
+
+    <!-- 4. NEXT 7 DAYS SHARED CALENDAR -->
+    <div class="col-6 col-lg-3">
+        <a href="/consultancy/calendar?month={{ today_month }}&view=agenda" class="hq-kpi-link">
+            <div class="hq-kpi-card accent-blue">
+                <div class="hq-kpi-label">Next 7 Days Schedule</div>
+                <div class="hq-kpi-value" style="font-size: 24px;">{{ next_7_total }}</div>
+                <div class="hq-kpi-foot">
+                    Training days, retainer audits, visits &amp; KE PDCs
+                </div>
+            </div>
+        </a>
     </div>
 </div>
 
+<!-- COMPACT MASTER RECIPES & CLIENT STORE TELEMETRY STRIP -->
+<div class="mini-stat-strip">
+    <div class="d-flex flex-wrap gap-3 align-items-center small">
+        <span class="ke-muted"><b class="text-white">{{ kpis.total_recipes }}</b> Master Recipes ({{ kpis.menu_count }} Menu &bull; {{ kpis.sub_count }} Sub &bull; {{ kpis.pantry_count }} Pantry)</span>
+        <span class="ke-muted">&bull;</span>
+        <span class="ke-muted">Avg FC: <b class="text-white font-monospace">{{ "%.1f"|format(kpis.avg_food_cost_pct) }}%</b></span>
+        <span class="ke-muted">&bull;</span>
+        <span class="ke-muted"><b class="text-white">{{ kpis.total_clones }}</b> Client Clones across <b class="text-white">{{ kpis.active_clients }}</b> Connected Store(s)</span>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/consultancy/recipes/costing-summary" target="_blank" class="btn btn-ke-outline btn-ke-sm">Menu Costing Summary</a>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- LIVE UPCOMING ALERTS & PRIORITY ACTION FEED                            -->
+<!-- ====================================================================== -->
+<div class="hq-card">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h5 class="ke-section-title m-0">Priority Alerts &amp; Action Radar</h5>
+            <small class="ke-muted">Live flags from KE Shared Fund receivables, expiring quotes, blocked store-opening tasks, and today's calendar.</small>
+        </div>
+        <span class="{{ 'ke-badge-crimson' if hq_alerts_total > 0 else 'ke-badge-ok' }}">
+            {{ hq_alerts_total ~ ' Active Alert(s)' if hq_alerts_total > 0 else 'All Clear' }}
+        </span>
+    </div>
+
+    {% if hq_alerts %}
+    <div class="d-flex flex-column gap-2">
+        {% for al in hq_alerts %}
+        <div class="alert-row-card sev-{{ al.severity }}">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                    <span class="{{ 'ke-badge-crimson' if al.severity == 'danger' else ('ke-badge-amber' if al.severity == 'warning' else 'ke-badge-blue') }}">
+                        {{ al.badge }}
+                    </span>
+                    <span class="fw-bold text-white small">{{ al.title }}</span>
+                </div>
+                <div class="small ke-muted">{{ al.detail }}</div>
+            </div>
+            <a href="{{ al.link }}" class="btn btn-ke-outline btn-ke-sm">{{ al.link_label }} &rarr;</a>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="p-3 rounded text-center small ke-muted" style="background: #0b0c0f; border: 1px solid #22242c;">
+        No urgent alerts right now — no overdue KE Shared receivables, no blocked checklist tasks, and no expiring sent quotes.
+    </div>
+    {% endif %}
+</div>
+
+<!-- ====================================================================== -->
+<!-- NEXT 7 DAYS CALENDAR + ACTIVE PROJECT CHECKLISTS                       -->
+<!-- ====================================================================== -->
 <div class="row g-4">
+    <!-- NEXT 7 DAYS SHARED CALENDAR -->
+    <div class="col-lg-6">
+        <div class="hq-card h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div>
+                    <h5 class="ke-section-title m-0">Next 7 Days — Shared Calendar</h5>
+                    <small class="ke-muted">Auto-synced training days, launches, retainers &amp; visits ({{ today_iso }})</small>
+                </div>
+                <a href="/consultancy/calendar?month={{ today_month }}" class="btn btn-ke-outline btn-ke-sm">Open Calendar &rarr;</a>
+            </div>
+
+            {% if next_7_events %}
+            <div class="d-flex flex-column gap-2" style="max-height: 360px; overflow-y: auto;">
+                {% for ev in next_7_events %}
+                <div class="cal-mini-row c-{{ ev.color_key }}">
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                        <div>
+                            <span class="{{ 'ke-badge-ok' if ev.day_tag == 'TODAY' else ('ke-badge-amber' if ev.day_tag == 'TOMORROW' else 'ke-badge-dark') }}">{{ ev.day_tag }}</span>
+                            <span class="small ke-muted ms-2 font-monospace">{{ ev.time_label }}</span>
+                        </div>
+                        <span class="small ke-muted">{{ ev.source_label }}</span>
+                    </div>
+                    <div class="fw-bold text-white small">{{ ev.title }}</div>
+                    <div class="d-flex justify-content-between align-items-center mt-1 flex-wrap gap-2">
+                        <span class="small ke-muted" style="font-size: 11px;">
+                            {% if ev.location %}{{ ev.location }} &bull; {% endif %}{{ ev.assigned_partner }}
+                        </span>
+                        {% if ev.link_url %}
+                            <a href="{{ ev.link_url }}" class="small text-decoration-none fw-bold" style="color: #fca5a5;">{{ ev.link_label }} &rarr;</a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center ke-muted small py-5 rounded" style="background: #0b0c0f; border: 1px solid #22242c;">
+                No events scheduled over the next 7 days.
+                <div class="mt-2"><a href="/consultancy/calendar" class="btn btn-ke-outline btn-ke-sm">+ Schedule Visit / Call</a></div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ACTIVE PROJECT CHECKLISTS & RECENT PROPOSALS -->
+    <div class="col-lg-6">
+        <div class="hq-card h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div>
+                    <h5 class="ke-section-title m-0">Active Project Checklists</h5>
+                    <small class="ke-muted">Live Pre-Opening Go/No-Go gates &amp; on-site training progress</small>
+                </div>
+                <a href="/consultancy/checklists" class="btn btn-ke-outline btn-ke-sm">All Checklists &rarr;</a>
+            </div>
+
+            {% if active_checklists %}
+            <div class="d-flex flex-column gap-2 mb-3">
+                {% for cp in active_checklists %}
+                <div class="p-3 rounded" style="background: #0b0c0f; border: 1px solid #262830; border-left: 3px solid {{ '#ef4444' if cp.stats.blocked_items > 0 else ('#10b981' if cp.stats.site_go else '#f59e0b') }};">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <div>
+                            <div class="fw-bold text-white small">{{ cp.Client_Name }} &mdash; {{ cp.Project_Title }}</div>
+                            <div class="small ke-muted" style="font-size: 11px;">
+                                {{ cp.Project_Code }} &bull; {{ cp.stats.training_days_actual }}d
+                                {% if cp.Target_Launch_Date %} &bull; Launch: <span class="font-monospace text-white">{{ cp.Target_Launch_Date }}</span>{% endif %}
+                            </div>
+                        </div>
+                        <a href="/consultancy/checklists/{{ cp.Project_ID }}" class="btn btn-ke-outline btn-ke-sm">Open</a>
+                    </div>
+                    <div class="ke-progress-track my-2">
+                        <div class="ke-progress-fill {{ 'ok' if cp.stats.progress_pct >= 99.9 else '' }}" style="width: {{ cp.stats.progress_pct }}%;"></div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 small">
+                        <span class="ke-muted font-monospace">{{ cp.stats.done_items }}/{{ cp.stats.total_items }} ({{ "%.0f"|format(cp.stats.progress_pct) }}%)</span>
+                        <div class="d-flex gap-1 flex-wrap">
+                            {% if cp.stats.pre_open_total > 0 %}
+                                {% if cp.stats.site_go %}
+                                    <span class="ke-badge-ok">Gate: GO</span>
+                                {% else %}
+                                    <span class="ke-badge-amber">{{ cp.stats.pre_open_crit_open }} Gate Open</span>
+                                {% endif %}
+                            {% endif %}
+                            {% if cp.stats.blocked_items > 0 %}
+                                <span class="ke-badge-crimson">{{ cp.stats.blocked_items }} Blocked</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center ke-muted small py-4 rounded mb-3" style="background: #0b0c0f; border: 1px solid #22242c;">
+                No active store opening checklists right now.
+                <div class="mt-2"><a href="/consultancy/checklists" class="btn btn-ke-outline btn-ke-sm">+ Start Project Checklist</a></div>
+            </div>
+            {% endif %}
+
+            <!-- RECENT PROPOSALS SNAPSHOT -->
+            <div class="pt-3" style="border-top: 1px solid #262830;">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="form-label-hq m-0">Recent Proposals &amp; Retainers</span>
+                    <a href="/consultancy/proposals" class="small text-decoration-none" style="color: #fca5a5;">View All &rarr;</a>
+                </div>
+                {% for pr in recent_proposals[:3] %}
+                <div class="d-flex justify-content-between align-items-center py-2 small" style="border-bottom: 1px solid #1e2028;">
+                    <div>
+                        <span class="fw-bold text-white">{{ pr.Client_Company }}</span>
+                        <span class="ke-muted ms-1 font-monospace" style="font-size: 10.5px;">{{ pr.Proposal_Code }}</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="font-monospace text-white">PHP {{ "{:,.0f}".format(pr.Total_Contract_Value or 0.0) }}</span>
+                        <span class="{{ 'ke-badge-ok' if pr.Status in ('Signed', 'Active', 'Completed') else ('ke-badge-amber' if pr.Status == 'Sent' else 'ke-badge-dark') }}">{{ pr.Status }}</span>
+                    </div>
+                </div>
+                {% else %}
+                <div class="small ke-muted">No proposals drafted yet.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MASTER RECIPE LEDGER + RECENT CLIENT DEPLOYMENTS                       -->
+<!-- ====================================================================== -->
+<div class="row g-4 mt-1">
     <!-- RECENT MASTER RECIPES -->
     <div class="col-lg-7">
         <div class="hq-card">
@@ -111,7 +417,7 @@
                         {% else %}
                         <tr>
                             <td colspan="5" class="text-center ke-muted py-5">
-                                No master recipes saved yet. Click <b class="text-white">Open Master Recipes</b> to build your first standardized template.
+                                No master recipes saved yet. Click <b class="text-white">Master Recipes</b> to build your first standardized template.
                             </td>
                         </tr>
                         {% endfor %}
@@ -251,6 +557,7 @@
         </div>
     </div>
 </div>
+
 <!-- RESTORE CONSULTANCY HQ BACKUP MODAL -->
 <div class="modal fade" id="restoreHqModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -265,13 +572,13 @@
                 </div>
                 <div class="modal-body p-4">
                     <div class="p-3 rounded mb-3 small" style="background: rgba(153, 27, 27, 0.16); border: 1px solid #7f1d1d; color: #fecaca;">
-                        <b>Safety Check:</b> This replaces your live <b>Consultancy HQ</b> database (Master Recipes, Master Pantry, Categories, Clone History, and Partner Logins). Client store databases are <b>never</b> touched, and a rolling pre-restore snapshot is saved automatically before overwriting.
+                        <b>Safety Check:</b> This replaces your live <b>Consultancy HQ</b> database (Master Recipes, Proposals, Fund Tracker, Checklists, Calendar, and Partner Logins). Client store databases are <b>never</b> touched, and a rolling pre-restore snapshot is saved automatically before overwriting.
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label-hq" for="hqBackupFileInput">1. Select Consultancy HQ Backup File (.db) *</label>
                         <input type="file" id="hqBackupFileInput" name="backup_file" accept=".db" required class="form-control ke-input">
-                        <small class="ke-muted d-block mt-1">Accepts files downloaded via <b>Download HQ Backup (.db)</b> or renamed <code>consultancy_hq.db</code> snapshots. Client store databases are automatically blocked.</small>
+                        <small class="ke-muted d-block mt-1">Accepts files downloaded via <b>Backup (.db)</b> or renamed <code>consultancy_hq.db</code> snapshots. Client store databases are automatically blocked.</small>
                     </div>
 
                     <div class="mb-1">

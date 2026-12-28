@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Knife & Ember - Platform Master Console</title>
+    <title>Knife &amp; Ember Command Center — Platform Master Console</title>
+    <link rel="icon" type="image/png" href="/static/logo.png">
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * {
@@ -69,6 +70,7 @@
             color: #f3f4f6;
             margin-bottom: 6px;
             text-transform: uppercase;
+            white-space: nowrap;
         }
 
         .brand-subtitle {
@@ -88,16 +90,47 @@
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
         }
 
+        .role-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: #09090b;
+            padding: 4px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            margin-bottom: 22px;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: #a1a1aa;
+            padding: 10px 12px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+        }
+
+        .tab-btn.active {
+            background: #8f1519;
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(143, 21, 25, 0.4);
+        }
+
         .alert-box {
             background: rgba(185, 28, 28, 0.18);
             border: 1px solid #991b1b;
             color: #fca5a5;
             font-size: 0.78rem;
+            font-weight: 600;
             padding: 10px 12px;
             border-radius: 6px;
             margin-bottom: 18px;
             text-align: center;
-            font-weight: 600;
         }
 
         .form-group {
@@ -206,23 +239,71 @@
         .footer-link:hover {
             color: #d1d5db;
         }
+
+        /* Discreet Lower-Right Portal Switcher */
+        .corner-portals {
+            position: fixed;
+            right: 18px;
+            bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            z-index: 20;
+        }
+
+        .corner-portal-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 11px;
+            background: rgba(17, 17, 19, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            color: #71717a;
+            font-size: 0.66rem;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            text-decoration: none;
+            backdrop-filter: blur(6px);
+            transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+        }
+
+        .corner-portal-btn:hover {
+            color: #fca5a5;
+            border-color: #8f1519;
+            background: rgba(143, 21, 25, 0.2);
+        }
+
+        @media (max-width: 600px) {
+            body {
+                flex-direction: column;
+            }
+            .brand-title {
+                white-space: normal;
+                font-size: 1.05rem;
+            }
+            .corner-portals {
+                position: static;
+                margin-top: 20px;
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+        }
     </style>
 </head>
 <body>
 
     <div class="login-container">
-        <!-- Header & Branding -->
         <div class="brand-header">
             <div class="brand-logo-wrapper">
-                <img src="{{ url_for('static', filename='logo.png') }}" alt="Knife & Ember Logo" class="brand-logo" onerror="this.src='/static/logo.png'">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="Knife &amp; Ember Logo" class="brand-logo" onerror="this.src='/static/logo.png'">
             </div>
-            <h1 class="brand-title">Knife & Ember</h1>
+            <h1 class="brand-title">Knife &amp; Ember Command Center</h1>
             <span class="brand-subtitle">Platform Master Console</span>
         </div>
 
-        <!-- Card Container -->
         <div class="login-card">
-            
             {% if error %}
                 <div class="alert-box">{{ error }}</div>
             {% endif %}
@@ -267,6 +348,19 @@
                 </div>
             </form>
         </div>
+    </div>
+
+    <div class="corner-portals" aria-label="Internal portal shortcuts">
+        <a href="/consultancy/login" class="corner-portal-btn" title="Knife &amp; Ember Consultancy Partner HQ">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+            </svg>
+            Partner HQ
+        </a>
+        <a href="/login" class="corner-portal-btn" title="Client Store &amp; POS Login">
+            Store Login
+        </a>
     </div>
 
     <script>

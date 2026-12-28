@@ -1164,6 +1164,46 @@ def consultancy_home():
     if not partner:
         return redirect('/consultancy/login')
 
+    from datetime import date as _date, timedelta as _timedelta
+    today_dt = _date.today()
+    today_iso = today_dt.strftime('%Y-%m-%d')
+    tomorrow_iso = (today_dt + _timedelta(days=1)).strftime('%Y-%m-%d')
+    next7_dt = today_dt + _timedelta(days=7)
+    next7_iso = next7_dt.strftime('%Y-%m-%d')
+
+    # Defaults for cross-module executive telemetry
+    fund_summary = {
+        'total_cash': 0.0,
+        'free_cash': 0.0,
+        'free_cash_basis': 'total',
+        'emergency_target': 0.0,
+        'ar_pending': 0.0,
+        'oop_pending': 0.0,
+        'bounced_count': 0,
+        'active_wallets_count': 0,
+        'wallets': [],
+    }
+    proposal_summary = {
+        'total': 0,
+        'open_count': 0,
+        'open_value': 0.0,
+        'active_signed_count': 0,
+        'active_signed_value': 0.0,
+        'active_retainers': 0,
+        'expiring_soon': 0,
+    }
+    active_checklists = []
+    checklist_summary = {
+        'total_projects': 0,
+        'active_count': 0,
+        'completed_count': 0,
+        'blocked_tasks': 0,
+        'crit_preopen_open': 0,
+    }
+    next_7_events = []
+    hq_alerts = []
+    recent_proposals = []
+
     conn = get_hq_connection()
     try:
         cur = conn.cursor()
@@ -1181,8 +1221,182 @@ def consultancy_home():
 
         cur.execute("SELECT COUNT(*) FROM Master_Ingredients")
         pantry_count = cur.fetchone()[0]
+
+        # ------------------------------------------------------------------
+        # 1. KE SHARED FUND CASH POOL (Strictly KE_SHARED — never solo ledgers)
+        # ------------------------------------------------------------------
+        try:
+            from routes.consultancy_funds import _compute_scope_snapshot
+            ke_snap = _compute_scope_snapshot(cur, 'KE_SHARED')
+            ke_k = ke_snap['kpis']
+            bounced_ars = [ar for ar in ke_snap['receivables'] if ar.get('Status') == 'Bounced']
+            due_soon_ars = [
+                ar for ar in ke_snap['receivables']
+                if ar.get('Status') in ('Pending', 'Deposited')
+                and _clean_text(ar.get('Due_Date'), '')
+                and _clean_text(ar.get('Due_Date'), '')[:10] <= next7_iso
+            ]
+            fund_summary = {
+                'total_cash': ke_k['total_cash'],
+                'free_cash': ke_k['free_unrestricted_cash'],
+                'free_cash_basis': ke_k.get('free_cash_basis', 'total'),
+                'emergency_target': ke_k['emergency_target'],
+                'ar_pending': ke_k['ar_pending'],
+                'oop_pending': ke_k['total_oop_pending'],
+                'bounced_count': len(bounced_ars),
+                'active_wallets_count': len(ke_snap['wallets']),
+                'wallets': ke_snap['wallets'],
+            }
+            for bar in bounced_ars:
+                hq_alerts.append({
+                    'severity': 'danger',
+                    'badge': 'Bounced PDC',
+                    'title': f"{bar['Client_Name']} — {bar['Label']} (PHP {_safe_float(bar.get('Amount'), 0.0):,.2f})",
+                    'detail': f"KE Shared receivable {bar['Receivable_ID']} marked Bounced. Follow up replacement & penalty fee.",
+                    'link': '/consultancy/funds?scope=KE_SHARED&tab=receivables',
+                    'link_label': 'Open AR',
+                })
+            for dar in due_soon_ars[:4]:
+                dd = _clean_text(dar.get('Due_Date'), '')[:10]
+                is_over = (dd < today_iso)
+                hq_alerts.append({
+                    'severity': 'danger' if is_over else 'warning',
+                    'badge': 'AR Overdue' if is_over else 'AR Due Soon',
+                    'title': f"{dar['Client_Name']} — {dar['Label']} (PHP {_safe_float(dar.get('Amount'), 0.0):,.2f})",
+                    'detail': f"Due {dd} via {dar.get('Payment_Method', 'Bank Transfer')} (KE Shared Fund).",
+                    'link': '/consultancy/funds?scope=KE_SHARED&tab=receivables',
+                    'link_label': 'Clear AR',
+                })
+            if ke_k['total_oop_pending'] > 0:
+                hq_alerts.append({
+                    'severity': 'warning',
+                    'badge': 'OOP Reimb.',
+                    'title': f"PHP {ke_k['total_oop_pending']:,.2f} owed in partner out-of-pocket reimbursements",
+                    'detail': 'Pending partner reimbursements inside KE Shared Fund journal.',
+                    'link': '/consultancy/funds?scope=KE_SHARED&tab=pnl',
+                    'link_label': 'Review',
+                })
+        except Exception:
+            pass
+
+        # ------------------------------------------------------------------
+        # 2. PROPOSALS & CONTRACTS PIPELINE (Phase 2A)
+        # ------------------------------------------------------------------
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Consultancy_Proposals'")
+        if cur.fetchone():
+            cur.execute("""
+                SELECT Proposal_ID, Proposal_Code, Title, Engagement_Type, Status,
+                       Client_Company, Total_Contract_Value, Valid_Until, Effective_Date, Issue_Date
+                FROM Consultancy_Proposals
+                ORDER BY Proposal_ID DESC
+            """)
+            prop_rows = [dict(r) for r in cur.fetchall()]
+            recent_proposals = prop_rows[:5]
+            open_props = [p for p in prop_rows if p.get('Status') in ('Draft', 'Sent')]
+            signed_props = [p for p in prop_rows if p.get('Status') in ('Signed', 'Active')]
+            retainers_active = [
+                p for p in signed_props
+                if _clean_text(p.get('Engagement_Type'), '').upper() == 'RETAINER'
+            ]
+            expiring_props = []
+            for p in prop_rows:
+                if p.get('Status') == 'Sent':
+                    vu = _clean_text(p.get('Valid_Until'), '')[:10]
+                    if vu and vu <= next7_iso:
+                        expiring_props.append(p)
+                        hq_alerts.append({
+                            'severity': 'warning',
+                            'badge': 'Quote Expiring',
+                            'title': f"{p['Proposal_Code']} — {p['Client_Company']} (PHP {_safe_float(p.get('Total_Contract_Value'), 0.0):,.0f})",
+                            'detail': f"Sent proposal valid until {vu}. Follow up client approval before expiry.",
+                            'link': '/consultancy/proposals',
+                            'link_label': 'Open Proposal',
+                        })
+            proposal_summary = {
+                'total': len(prop_rows),
+                'open_count': len(open_props),
+                'open_value': round(sum(_safe_float(p.get('Total_Contract_Value'), 0.0) for p in open_props), 2),
+                'active_signed_count': len(signed_props),
+                'active_signed_value': round(sum(_safe_float(p.get('Total_Contract_Value'), 0.0) for p in signed_props), 2),
+                'active_retainers': len(retainers_active),
+                'expiring_soon': len(expiring_props),
+            }
+
+        # ------------------------------------------------------------------
+        # 3. ACTIVE PROJECT CHECKLISTS (Phase 3)
+        # ------------------------------------------------------------------
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Checklist_Projects'")
+        if cur.fetchone():
+            from routes.consultancy_checklists import _compute_project_summary
+            cur.execute("SELECT * FROM Checklist_Projects ORDER BY CASE WHEN TRIM(COALESCE(Target_Launch_Date, '')) = '' THEN '9999-99-99' ELSE Target_Launch_Date END ASC, Project_ID DESC")
+            all_chk = [_compute_project_summary(cur, r) for r in cur.fetchall()]
+            active_checklists = [p for p in all_chk if p.get('Status') in ('Pre-Opening', 'In Training', 'Soft Opening')]
+            checklist_summary = {
+                'total_projects': len(all_chk),
+                'active_count': len(active_checklists),
+                'completed_count': sum(1 for p in all_chk if p.get('Status') == 'Completed'),
+                'blocked_tasks': sum(p['stats']['blocked_items'] for p in active_checklists),
+                'crit_preopen_open': sum(p['stats']['pre_open_crit_open'] for p in active_checklists),
+            }
+            for cp in active_checklists:
+                if cp['stats']['blocked_items'] > 0:
+                    hq_alerts.append({
+                        'severity': 'danger',
+                        'badge': 'Blocked Task',
+                        'title': f"{cp['Client_Name']} ({cp['Project_Code']}) has {cp['stats']['blocked_items']} blocked task(s)",
+                        'detail': f"Status: {cp['Status']} | Progress: {cp['stats']['progress_pct']:.0f}%. Resolve site or client blockers.",
+                        'link': f"/consultancy/checklists/{cp['Project_ID']}",
+                        'link_label': 'Fix Blockers',
+                    })
+                elif cp.get('Status') == 'Pre-Opening' and cp['stats']['pre_open_crit_open'] > 0:
+                    hq_alerts.append({
+                        'severity': 'warning',
+                        'badge': 'Site Gate Open',
+                        'title': f"{cp['Client_Name']} — {cp['stats']['pre_open_crit_open']} critical pre-opening item(s) pending",
+                        'detail': f"Start: {cp.get('Start_Date') or 'TBD'} | Launch: {cp.get('Target_Launch_Date') or 'TBD'}. Verify Go/No-Go gate.",
+                        'link': f"/consultancy/checklists/{cp['Project_ID']}",
+                        'link_label': 'Check Gate',
+                    })
+
+        # ------------------------------------------------------------------
+        # 4. NEXT 7 DAYS OF SHARED CALENDAR (Phase 3B)
+        # ------------------------------------------------------------------
+        try:
+            from routes.consultancy_calendar import _collect_calendar_events
+            raw_7d = _collect_calendar_events(cur, today_dt, next7_dt, include_pdc=True)
+            for ev in raw_7d:
+                if ev.get('status') == 'Cancelled':
+                    continue
+                d_iso = ev['date']
+                if d_iso == today_iso:
+                    ev['day_tag'] = 'TODAY'
+                elif d_iso == tomorrow_iso:
+                    ev['day_tag'] = 'TOMORROW'
+                else:
+                    try:
+                        ev['day_tag'] = datetime.strptime(d_iso, '%Y-%m-%d').strftime('%a, %b %d')
+                    except Exception:
+                        ev['day_tag'] = d_iso
+                next_7_events.append(ev)
+
+            today_cal = [e for e in next_7_events if e['date'] == today_iso and e['source'] != 'KE_PDC_DUE']
+            if today_cal:
+                hq_alerts.append({
+                    'severity': 'info',
+                    'badge': 'Today',
+                    'title': f"{len(today_cal)} scheduled engagement(s) on today's calendar",
+                    'detail': '; '.join(e['title'] for e in today_cal[:2]) + (f" (+{len(today_cal) - 2} more)" if len(today_cal) > 2 else ''),
+                    'link': f"/consultancy/calendar?month={today_dt.strftime('%Y-%m')}&view=agenda",
+                    'link_label': 'View Today',
+                })
+        except Exception:
+            pass
     finally:
         conn.close()
+
+    # Sort alerts: danger -> warning -> info
+    sev_rank = {'danger': 0, 'warning': 1, 'info': 2}
+    hq_alerts.sort(key=lambda a: sev_rank.get(a.get('severity', 'info'), 9))
 
     clients = _list_available_clients()
     active_recipes = [r for r in recipes if _clean_text(r.get('Status'), 'Active') == 'Active']
@@ -1207,10 +1421,21 @@ def consultancy_home():
         partner=partner,
         active_nav='overview',
         kpis=kpis,
+        fund_summary=fund_summary,
+        proposal_summary=proposal_summary,
+        checklist_summary=checklist_summary,
+        active_checklists=active_checklists[:5],
+        next_7_events=next_7_events[:10],
+        next_7_total=len(next_7_events),
+        hq_alerts=hq_alerts[:8],
+        hq_alerts_total=len(hq_alerts),
+        recent_proposals=recent_proposals,
         recent_recipes=recipes[:6],
         recent_clones=recent_clones,
         partners=partners,
         clients=clients,
+        today_iso=today_iso,
+        today_month=today_dt.strftime('%Y-%m'),
         msg=request.args.get('msg', ''),
         alert_type=request.args.get('alert_type', 'success'),
         error_msg=request.args.get('error', '')
