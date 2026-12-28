@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Menu Costing &amp; Pricing Summary — Knife &amp; Ember Consultancy</title>
+    <link rel="icon" type="image/png" href="/static/logo.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 8mm;
+        }
+        body {
+            background: radial-gradient(circle at 50% 0%, #26080b 0%, #140607 40%, #0c0506 100%);
+            color: #131418;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .print-toolbar {
+            max-width: 820px;
+            margin: 0 auto 14px auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: #131418;
+            border: 1px solid #262830;
+            border-top: 3px solid #991b1b;
+            border-radius: 10px;
+            padding: 13px 16px;
+            color: #ffffff;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+        .toolbar-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .toolbar-divider {
+            border-top: 1px solid #262830;
+            padding-top: 9px;
+        }
+        .toolbar-label {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.9px;
+            color: #fca5a5;
+        }
+        .btn-ke-print {
+            background-color: #991b1b;
+            border: 1px solid #991b1b;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.9px;
+            text-transform: uppercase;
+            border-radius: 6px;
+            padding: 7px 16px;
+            cursor: pointer;
+        }
+        .btn-ke-print:hover {
+            background-color: #b91c1c;
+            color: #ffffff;
+        }
+        .btn-ke-back {
+            background-color: #181a1f;
+            border: 1px solid #323540;
+            color: #e5e7eb;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            border-radius: 6px;
+            padding: 7px 13px;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .btn-ke-back:hover {
+            color: #ffffff;
+            border-color: #4b5563;
+            background-color: #23262f;
+        }
+        .form-check-input:checked {
+            background-color: #991b1b;
+            border-color: #991b1b;
+        }
+        .sheet {
+            width: 100%;
+            max-width: 820px;
+            margin: 0 auto;
+            background: #ffffff;
+            padding: 0 0 22px 0;
+            border: 1px solid #262830;
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+        }
+        .brand-header-bar {
+            background: #131418;
+            color: #ffffff;
+            padding: 15px 24px;
+            border-bottom: 4px solid #991b1b;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .brand-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .brand-logo-img {
+            width: 44px;
+            height: 44px;
+            object-fit: contain;
+            mix-blend-mode: lighten;
+            flex-shrink: 0;
+        }
+        .brand-kicker {
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 2.1px;
+            color: #f87171;
+            text-transform: uppercase;
+        }
+        .doc-title {
+            font-family: Georgia, 'Times New Roman', serif;
+            font-size: 19px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            margin: 2px 0 0 0;
+            color: #ffffff;
+        }
+        .client-input-inline {
+            background: transparent;
+            border: none;
+            border-bottom: 1px dashed #6b7280;
+            font-weight: 700;
+            color: #ffffff;
+            width: 195px;
+            outline: none;
+            text-align: right;
+            font-size: 12px;
+        }
+        .client-input-inline::placeholder {
+            color: #9ca3af;
+        }
+        .sheet-body {
+            padding: 16px 24px 0 24px;
+        }
+        .kpi-strip {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .kpi-box {
+            border: 1px solid #d1d5db;
+            border-top: 3px solid #991b1b;
+            border-radius: 4px;
+            padding: 7px 9px;
+            background: #f9fafb;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .kpi-lbl {
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #6b7280;
+        }
+        .kpi-val {
+            font-family: Consolas, monospace;
+            font-size: 14.5px;
+            font-weight: 700;
+            color: #131418;
+            margin-top: 2px;
+        }
+        .cat-block {
+            margin-bottom: 14px;
+        }
+        .cat-header {
+            font-family: Georgia, 'Times New Roman', serif;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            background: #131418;
+            color: #ffffff;
+            border-left: 4px solid #991b1b;
+            padding: 5px 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            break-after: avoid;
+            page-break-after: avoid;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .cat-sub-meta {
+            font-family: Consolas, monospace;
+            font-size: 10px;
+            color: #fca5a5;
+            font-weight: 600;
+        }
+        .summary-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 0;
+        }
+        .summary-table thead {
+            display: table-header-group;
+        }
+        .summary-table tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .summary-table th {
+            background: #f3f4f6;
+            color: #131418;
+            font-size: 9.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            padding: 5px 7px;
+            border: 1px solid #9ca3af;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .summary-table td {
+            font-size: 11px;
+            padding: 4px 7px;
+            border: 1px solid #d1d5db;
+            vertical-align: middle;
+        }
+        .summary-table tr.subtotal-row td {
+            background: #f8fafc;
+            font-weight: 700;
+            font-size: 10.5px;
+            border-top: 1.5px solid #9ca3af;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .fc-alert {
+            color: #b91c1c;
+            font-weight: 700;
+        }
+        .fc-ok {
+            color: #065f46;
+            font-weight: 700;
+        }
+        .signoff-bar {
+            margin-top: 18px;
+            padding-top: 10px;
+            border-top: 1px solid #d1d5db;
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            font-size: 10.5px;
+            color: #4b5563;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .signoff-slot {
+            flex: 1;
+        }
+        .signoff-line {
+            border-bottom: 1px solid #9ca3af;
+            height: 20px;
+            margin-bottom: 3px;
+        }
+        .hide-suggested .sugg-col {
+            display: none !important;
+        }
+        .hide-vat-net .vat-net-col {
+            display: none !important;
+        }
+        @media print {
+            body {
+                background: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .print-toolbar {
+                display: none !important;
+            }
+            .sheet {
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .client-input-inline {
+                border-bottom: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="print-toolbar">
+        <div class="toolbar-row">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a href="/consultancy/recipes" class="btn-ke-back">&larr; Back to Library</a>
+                <span class="small text-secondary font-monospace">{{ scope_label }}</span>
+            </div>
+            <button type="button" class="btn-ke-print" onclick="window.print()">Print / Save PDF (A4)</button>
+        </div>
+
+        <div class="toolbar-row toolbar-divider">
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <span class="toolbar-label">Proposal Columns:</span>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="toggleVatNetCol" checked onchange="document.getElementById('costingSheet').classList.toggle('hide-vat-net', !this.checked)">
+                    <label class="form-check-label small text-light" for="toggleVatNetCol">Show 12% VAT-Net FC %</label>
+                </div>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="toggleSuggCol" checked onchange="document.getElementById('costingSheet').classList.toggle('hide-suggested', !this.checked)">
+                    <label class="form-check-label small text-light" for="toggleSuggCol">Show Suggested Price</label>
+                </div>
+            </div>
+            <span class="small text-secondary">Tip: Type client/brand name directly in the dark header before printing.</span>
+        </div>
+    </div>
+
+    <div class="sheet" id="costingSheet">
+        <div class="brand-header-bar">
+            <div class="brand-left">
+                <img src="/static/logo.png" alt="Knife and Ember Logo" class="brand-logo-img">
+                <div>
+                    <div class="brand-kicker">Knife &amp; Ember Food Consultancy Services</div>
+                    <h1 class="doc-title">Menu Costing &amp; Pricing Proposal Summary</h1>
+                </div>
+            </div>
+            <div class="text-end" style="font-size: 11px;">
+                <div class="fw-bold" style="color: #fca5a5;">{{ scope_label }}</div>
+                <div class="mt-1">
+                    <span style="color: #9ca3af;">Prepared for:</span>
+                    <input type="text" class="client-input-inline" placeholder="Client / Brand Name">
+                </div>
+                <div style="color: #9ca3af;">Date: {{ today_str }}</div>
+            </div>
+        </div>
+
+        <div class="sheet-body">
+            <!-- EXECUTIVE BLENDED KPI SUMMARY -->
+            <div class="kpi-strip">
+                <div class="kpi-box">
+                    <div class="kpi-lbl">Menu Items</div>
+                    <div class="kpi-val">{{ summary_kpis.total_items }}</div>
+                    <div style="font-size: 9.5px; color: #6b7280;">{{ summary_kpis.category_count }} category(s)</div>
+                </div>
+                <div class="kpi-box">
+                    <div class="kpi-lbl">Avg Recipe Cost</div>
+                    <div class="kpi-val">PHP {{ "{:,.2f}".format(summary_kpis.avg_cost) }}</div>
+                    <div style="font-size: 9.5px; color: #6b7280;">Across {{ summary_kpis.priced_items }} priced</div>
+                </div>
+                <div class="kpi-box">
+                    <div class="kpi-lbl">Avg Menu Price</div>
+                    <div class="kpi-val">PHP {{ "{:,.2f}".format(summary_kpis.avg_price) }}</div>
+                    <div style="font-size: 9.5px; color: #6b7280;">Avg Profit: PHP {{ "{:,.2f}".format(summary_kpis.avg_margin) }}</div>
+                </div>
+                <div class="kpi-box">
+                    <div class="kpi-lbl">Blended Food Cost %</div>
+                    <div class="kpi-val" style="color: {{ '#b91c1c' if summary_kpis.blended_fc_pct > 32 else '#065f46' }};">{{ "%.1f"|format(summary_kpis.blended_fc_pct) }}%</div>
+                    <div style="font-size: 9.5px; color: #6b7280;" class="vat-net-col">Net of VAT: {{ "%.1f"|format(summary_kpis.blended_fc_net_vat_pct) }}%</div>
+                </div>
+                <div class="kpi-box">
+                    <div class="kpi-lbl">Blended Gross Margin</div>
+                    <div class="kpi-val" style="color: #065f46;">{{ "%.1f"|format(summary_kpis.blended_margin_pct) }}%</div>
+                    <div style="font-size: 9.5px; color: {{ '#b91c1c' if summary_kpis.over_target_count > 0 else '#6b7280' }};">{{ summary_kpis.over_target_count }} item(s) above target FC</div>
+                </div>
+            </div>
+
+            {% for grp in grouped_categories %}
+            <div class="cat-block">
+                <div class="cat-header">
+                    <span>{{ grp.category }} ({{ grp.item_count }})</span>
+                    <span class="cat-sub-meta">
+                        {% if grp.priced_count > 0 %}
+                            Category Blended FC: {{ "%.1f"|format(grp.blended_fc) }}% <span class="vat-net-col">(Net of VAT: {{ "%.1f"|format(grp.blended_fc_net) }}%)</span>
+                        {% else %}
+                            Costing Only
+                        {% endif %}
+                    </span>
+                </div>
+                <table class="summary-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 72px;">Ref ID</th>
+                            <th>Menu Item / Variant</th>
+                            <th class="text-end" style="width: 86px;">Recipe Cost</th>
+                            <th class="text-end" style="width: 88px;">Menu Price</th>
+                            <th class="text-end" style="width: 86px;">Gross Profit</th>
+                            <th class="text-end" style="width: 68px;">FC %</th>
+                            <th class="text-end vat-net-col" style="width: 78px;">FC % (Net)</th>
+                            <th class="text-end sugg-col" style="width: 88px;">Suggested</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for it in grp['items'] %}
+                        <tr>
+                            <td class="font-monospace" style="color: #6b7280;">{{ it.Recipe_ID }}</td>
+                            <td class="fw-bold">
+                                {{ it.Display_Name }}
+                                {% if it.Recipe_Type == 'SUB_RECIPE' %}
+                                    <span style="font-size: 9px; background: #131418; color: #fff; padding: 1px 4px; border-radius: 2px; margin-left: 4px;">SUB ({{ "{:g}".format(it.Batch_Yield) }} {{ it.Yield_Unit }})</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(it.Total_Cost) }}</td>
+                            <td class="text-end font-monospace fw-bold">
+                                {% if it.Target_Selling_Price > 0 %}PHP {{ "{:,.2f}".format(it.Target_Selling_Price) }}{% else %}—{% endif %}
+                            </td>
+                            <td class="text-end font-monospace" style="color: #065f46;">
+                                {% if it.Target_Selling_Price > 0 %}PHP {{ "{:,.2f}".format(it.Gross_Margin) }}{% else %}—{% endif %}
+                            </td>
+                            <td class="text-end font-monospace {{ 'fc-alert' if it.Over_Target else 'fc-ok' }}">
+                                {% if it.Target_Selling_Price > 0 %}{{ "%.1f"|format(it.Food_Cost_Pct) }}%{% else %}—{% endif %}
+                            </td>
+                            <td class="text-end font-monospace vat-net-col" style="color: #4b5563;">
+                                {% if it.Target_Selling_Price > 0 %}{{ "%.1f"|format(it.Food_Cost_Net_Vat_Pct) }}%{% else %}—{% endif %}
+                            </td>
+                            <td class="text-end font-monospace sugg-col" style="color: #4b5563;">
+                                {% if it.Recipe_Type != 'SUB_RECIPE' and it.Suggested_Price > 0 %}PHP {{ "{:,.0f}".format(it.Suggested_Price) }}{% else %}—{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        {% if grp.priced_count > 0 %}
+                        <tr class="subtotal-row">
+                            <td colspan="2" class="text-end">{{ grp.category }} Averages ({{ grp.priced_count }} priced)</td>
+                            <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(grp.avg_cost) }}</td>
+                            <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(grp.avg_price) }}</td>
+                            <td class="text-end font-monospace" style="color: #065f46;">PHP {{ "{:,.2f}".format(grp.avg_price - grp.avg_cost) }}</td>
+                            <td class="text-end font-monospace" style="color: #991b1b;">{{ "%.1f"|format(grp.blended_fc) }}%</td>
+                            <td class="text-end font-monospace vat-net-col">{{ "%.1f"|format(grp.blended_fc_net) }}%</td>
+                            <td class="sugg-col"></td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center text-muted py-5 border rounded">
+                No recipes found for this costing summary. Create or select active Master Recipes first.
+            </div>
+            {% endfor %}
+
+            <div class="signoff-bar">
+                <div class="signoff-slot">
+                    <div class="signoff-line"></div>
+                    <div>Prepared by: {{ partner.display_name }} (Knife &amp; Ember Consultancy)</div>
+                </div>
+                <div class="signoff-slot">
+                    <div class="signoff-line"></div>
+                    <div>Client / Business Owner Approval</div>
+                </div>
+                <div class="signoff-slot">
+                    <div class="signoff-line"></div>
+                    <div>Date Approved</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

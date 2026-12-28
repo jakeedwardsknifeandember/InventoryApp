@@ -1,0 +1,290 @@
+{% extends "consultancy_base.html" %}
+{% block title %}HQ Overview | Knife &amp; Ember Consultancy{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-4 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid #262830;">
+    <div>
+        <div style="font-size: 10px; font-weight: 700; letter-spacing: 2.2px; color: #b02a2e; text-transform: uppercase; margin-bottom: 4px;">
+            Knife &amp; Ember Command Center
+        </div>
+        <h1 class="ke-page-title">Consultancy HQ Overview</h1>
+        <div class="ke-page-subtitle">Partner command console for standardized master recipes, costing templates, and client store deployments.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="/consultancy/recipes" class="btn btn-ke-primary">
+            Open Master Recipes
+        </a>
+        <a href="/consultancy/recipes/costing-summary" target="_blank" class="btn btn-ke-outline">
+            Menu Costing Summary
+        </a>
+        <a href="/consultancy/backup" class="btn btn-ke-outline" title="Download a full SQLite backup of data/consultancy_hq.db">
+            Download HQ Backup (.db)
+        </a>
+        <button type="button" class="btn btn-ke-crimson-outline" data-bs-toggle="modal" data-bs-target="#restoreHqModal" title="Upload a Consultancy HQ .db backup to restore or sync data">
+            Restore HQ Backup (.db)
+        </button>
+        <button type="button" class="btn btn-ke-outline" data-bs-toggle="modal" data-bs-target="#partnersModal">
+            Partner Accounts ({{ partners|length }})
+        </button>
+    </div>
+</div>
+
+<!-- KPI SUMMARY ROW -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Master Recipes Stored</div>
+            <div class="hq-kpi-value">{{ kpis.total_recipes }}</div>
+            <div class="hq-kpi-foot">{{ kpis.menu_count }} Menu Items &bull; {{ kpis.sub_count }} Sub-Recipes &bull; {{ kpis.pantry_count }} Pantry</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Avg Target Food Cost</div>
+            <div class="hq-kpi-value">{{ "%.1f"|format(kpis.avg_food_cost_pct) }}%</div>
+            <div class="hq-kpi-foot">Across priced master templates</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Client Store Clones</div>
+            <div class="hq-kpi-value">{{ kpis.total_clones }}</div>
+            <div class="hq-kpi-foot">Templates deployed to client DBs</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Connected Client Stores</div>
+            <div class="hq-kpi-value">{{ kpis.active_clients }}</div>
+            <div class="hq-kpi-foot">Ready targets for 1-click clone &amp; pull</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- RECENT MASTER RECIPES -->
+    <div class="col-lg-7">
+        <div class="hq-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="ke-section-title">Master Recipe Ledger</h5>
+                <a href="/consultancy/recipes" class="btn btn-ke-outline btn-ke-sm">View Library &rarr;</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hq m-0">
+                    <thead>
+                        <tr>
+                            <th>Recipe</th>
+                            <th>Type</th>
+                            <th class="text-end">Master Cost</th>
+                            <th class="text-end">Target Price</th>
+                            <th class="text-end">FC %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rec in recent_recipes %}
+                        <tr>
+                            <td>
+                                <div class="fw-bold text-white">
+                                    {{ rec.Recipe_Name }}{% if rec.Variant_Name and rec.Variant_Name|lower != 'regular' %} <span class="ke-muted fw-normal">({{ rec.Variant_Name }})</span>{% endif %}
+                                </div>
+                                <small class="ke-muted">{{ rec.Recipe_ID }} &bull; {{ rec.Category }}</small>
+                            </td>
+                            <td>
+                                {% if rec.Recipe_Type == 'SUB_RECIPE' %}
+                                    <span class="ke-badge-crimson">Sub-Recipe</span>
+                                {% else %}
+                                    <span class="ke-badge-dark">Menu Item</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(rec.Total_Cost or 0.0) }}</td>
+                            <td class="text-end font-monospace fw-bold text-white">
+                                {% if rec.Target_Selling_Price and rec.Target_Selling_Price > 0 %}
+                                    PHP {{ "{:,.2f}".format(rec.Target_Selling_Price) }}
+                                {% else %}
+                                    <span class="ke-muted">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end font-monospace fw-bold {% if rec.Food_Cost_Pct > 35 %}ke-crimson-accent{% elif rec.Food_Cost_Pct > 0 %}text-white{% else %}ke-muted{% endif %}">
+                                {% if rec.Food_Cost_Pct and rec.Food_Cost_Pct > 0 %}{{ "%.1f"|format(rec.Food_Cost_Pct) }}%{% else %}—{% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center ke-muted py-5">
+                                No master recipes saved yet. Click <b class="text-white">Open Master Recipes</b> to build your first standardized template.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- RECENT CLONE DEPLOYMENT LOG -->
+    <div class="col-lg-5">
+        <div class="hq-card">
+            <h5 class="ke-section-title mb-3">Recent Client Deployments</h5>
+            <div class="d-flex flex-column gap-2" style="max-height: 320px; overflow-y: auto;">
+                {% for cl in recent_clones %}
+                <div class="p-3 rounded" style="background: #0b0c0f; border: 1px solid #22242c; border-left: 3px solid #991b1b;">
+                    <div class="d-flex justify-content-between small ke-muted mb-1">
+                        <span class="font-monospace text-white">{{ cl.Recipe_ID }} &rarr; {{ cl.Target_Client|upper }}</span>
+                        <span>{{ cl.Cloned_At[:16] }}</span>
+                    </div>
+                    <div class="fw-bold text-white small d-flex align-items-center justify-content-between gap-2">
+                        <span>{{ cl.Recipe_Name }}</span>
+                        <span class="ke-badge-dark">{{ cl.Created_Item_ID }}</span>
+                    </div>
+                    <div class="small ke-muted mt-1">
+                        Matched {{ cl.Ingredients_Matched }} &bull; Created {{ cl.Ingredients_Created }} &bull; By {{ cl.Cloned_By }}
+                    </div>
+                </div>
+                {% else %}
+                <div class="text-center ke-muted small py-5 rounded" style="background: #0b0c0f; border: 1px solid #22242c;">
+                    No master recipes have been cloned to client stores yet.
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- CONNECTED CLIENT STORES -->
+<div class="hq-card">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h5 class="ke-section-title">Connected Client Stores (Clone &amp; Pull Targets)</h5>
+        <span class="small ke-muted">Client portals remain isolated at <span class="font-monospace text-white">/login</span></span>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% for c in clients %}
+        <div class="px-3 py-2 rounded d-flex align-items-center gap-2" style="background: #0b0c0f; border: 1px solid #262830;">
+            <span class="fw-bold text-white text-uppercase small" style="letter-spacing: 0.6px;">{{ c.username }}</span>
+            <span class="ke-badge-dark">{{ c.business_mode|upper }}</span>
+            <span class="{{ 'ke-badge-ok' if c.status == 'Active' else 'ke-badge-crimson' }}">{{ c.status }}</span>
+        </div>
+        {% else %}
+        <span class="ke-muted small">No active client databases detected in data/.</span>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- MANAGE PARTNER ACCOUNTS MODAL -->
+<div class="modal fade" id="partnersModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                <h5 class="ke-section-title m-0">Manage Partner HQ Accounts</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-4 p-3 rounded" style="background: #0b0c0f; border: 1px solid #262830;">
+                    <div class="form-label-hq mb-2" style="color: #fca5a5;">Add New Partner Login</div>
+                    <form method="post" action="/consultancy/partners" class="row g-2">
+                        <input type="hidden" name="action_type" value="add_partner">
+                        <div class="col-md-3">
+                            <input type="text" name="username" required placeholder="Username" class="form-control form-control-sm ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="display_name" required placeholder="Full Name" class="form-control form-control-sm ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="role" value="Managing Partner" placeholder="Role" class="form-control form-control-sm ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="password" name="password" required minlength="6" placeholder="Password (min 6)" class="form-control form-control-sm ke-input">
+                        </div>
+                        <div class="col-12 text-end mt-2">
+                            <button type="submit" class="btn btn-ke-primary btn-ke-sm">+ Add Partner Account</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hq m-0">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Partner</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th class="text-end">Security Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in partners %}
+                            <tr>
+                                <td class="font-monospace ke-crimson-accent fw-bold">{{ p.Partner_ID }}</td>
+                                <td>
+                                    <div class="fw-bold text-white">{{ p.Display_Name }}</div>
+                                    <small class="ke-muted">@{{ p.Username }}</small>
+                                </td>
+                                <td class="ke-muted">{{ p.Role }}</td>
+                                <td>
+                                    <span class="{{ 'ke-badge-ok' if p.Active == 'Yes' else 'ke-badge-crimson' }}">
+                                        {{ 'Active' if p.Active == 'Yes' else 'Disabled' }}
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <form method="post" action="/consultancy/partners" class="d-inline-flex gap-1 align-items-center">
+                                        <input type="hidden" name="action_type" value="change_password">
+                                        <input type="hidden" name="partner_id" value="{{ p.Partner_ID }}">
+                                        <input type="password" name="new_password" required minlength="6" placeholder="New password" class="form-control form-control-sm ke-input" style="width: 130px;">
+                                        <button type="submit" class="btn btn-ke-outline btn-ke-sm">Reset</button>
+                                    </form>
+                                    {% if p.Partner_ID != partner.partner_id %}
+                                    <form method="post" action="/consultancy/partners" class="d-inline ms-1">
+                                        <input type="hidden" name="action_type" value="toggle_partner">
+                                        <input type="hidden" name="partner_id" value="{{ p.Partner_ID }}">
+                                        <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">
+                                            {{ 'Disable' if p.Active == 'Yes' else 'Enable' }}
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- RESTORE CONSULTANCY HQ BACKUP MODAL -->
+<div class="modal fade" id="restoreHqModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/restore" enctype="multipart/form-data">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="ke-section-title m-0">Restore Consultancy HQ Backup</h5>
+                        <small class="ke-muted">Upload a validated Knife &amp; Ember HQ .db snapshot</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="p-3 rounded mb-3 small" style="background: rgba(153, 27, 27, 0.16); border: 1px solid #7f1d1d; color: #fecaca;">
+                        <b>Safety Check:</b> This replaces your live <b>Consultancy HQ</b> database (Master Recipes, Master Pantry, Categories, Clone History, and Partner Logins). Client store databases are <b>never</b> touched, and a rolling pre-restore snapshot is saved automatically before overwriting.
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-hq" for="hqBackupFileInput">1. Select Consultancy HQ Backup File (.db) *</label>
+                        <input type="file" id="hqBackupFileInput" name="backup_file" accept=".db" required class="form-control ke-input">
+                        <small class="ke-muted d-block mt-1">Accepts files downloaded via <b>Download HQ Backup (.db)</b> or renamed <code>consultancy_hq.db</code> snapshots. Client store databases are automatically blocked.</small>
+                    </div>
+
+                    <div class="mb-1">
+                        <label class="form-label-hq" for="hqConfirmRestoreInput" style="color: #fca5a5;">2. Type RESTORE to Confirm *</label>
+                        <input type="text" id="hqConfirmRestoreInput" name="confirm_restore_token" required autocomplete="off" placeholder="Type RESTORE" class="form-control ke-input font-monospace fw-bold text-uppercase">
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Validate &amp; Restore HQ Database</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

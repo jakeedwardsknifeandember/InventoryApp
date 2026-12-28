@@ -170,6 +170,100 @@
         margin-top: 2px;
         text-align: right;
     }
+
+    /* SEARCHABLE DROPDOWN (COMBOBOX) STYLES */
+    .scombo-wrap {
+        position: relative;
+        width: 100%;
+    }
+    .scombo-native-select {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        z-index: 0 !important;
+    }
+    .scombo-input-box {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+    }
+    .scombo-input {
+        padding-right: 46px !important;
+        cursor: text;
+    }
+    .scombo-input:focus {
+        border-color: #38bdf8 !important;
+        box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.25) !important;
+    }
+    .scombo-clear-btn,
+    .scombo-caret-btn {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        border: none;
+        background: transparent;
+        color: #94a3b8;
+        cursor: pointer;
+        padding: 2px 5px;
+        line-height: 1;
+        z-index: 3;
+    }
+    .scombo-clear-btn {
+        right: 24px;
+        font-size: 14px;
+        font-weight: 700;
+        display: none;
+    }
+    .scombo-clear-btn:hover { color: #f87171; }
+    .scombo-caret-btn {
+        right: 6px;
+        font-size: 12px;
+    }
+    .scombo-caret-btn:hover { color: #ffffff; }
+    .scombo-floating-menu {
+        position: fixed;
+        z-index: 1090;
+        background: #161622;
+        border: 1px solid #3b8ed0;
+        border-radius: 6px;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+        max-height: 260px;
+        overflow-y: auto;
+        display: none;
+    }
+    .scombo-option {
+        padding: 8px 11px;
+        font-size: 12.5px;
+        color: #f1f5f9;
+        cursor: pointer;
+        border-bottom: 1px solid #252538;
+        transition: background 0.1s ease;
+    }
+    .scombo-option:last-child { border-bottom: none; }
+    .scombo-option:hover,
+    .scombo-option.is-active {
+        background: #2563eb;
+        color: #ffffff;
+    }
+    .scombo-option.is-selected {
+        background: #1e293b;
+        color: #7dd3fc;
+        font-weight: 700;
+    }
+    .scombo-option.is-selected.is-active {
+        background: #2563eb;
+        color: #ffffff;
+    }
+    .scombo-empty {
+        padding: 10px 12px;
+        font-size: 12px;
+        color: #94a3b8;
+        text-align: center;
+    }
 </style>
 
 <datalist id="supplierNamesDatalist">
@@ -1214,7 +1308,7 @@
                     <div class="row g-2 mb-3">
                         <div class="col-md-4">
                             <label class="form-label-custom text-info">Select Saved Client (Optional):</label>
-                            <select name="client_id" id="ordClientSelect" class="form-select form-select-sm bg-dark text-white border-info fw-bold" onchange="onOrderClientSelected()">
+                            <select name="client_id" id="ordClientSelect" class="form-select form-select-sm bg-dark text-white border-info fw-bold searchable-select" data-search-placeholder="-- Walk-In / Search saved client --" onchange="onOrderClientSelected()">
                                 <option value="">-- Walk-In / One-Time Buyer --</option>
                                 {% for cl in active_clients %}
                                 <option value="{{ cl.Client_ID }}">{{ cl.Client_Name }} ({{ cl.Payment_Terms }})</option>
@@ -1274,12 +1368,14 @@
                     </div>
                     <input type="hidden" name="terms_days" id="ordTermsDaysInput" value="0">
 
-                    <!-- QUICK CATALOG PICKER BAR -->
+                    <!-- QUICK CATALOG PICKER BAR (LIVE SEARCH + SCROLLABLE DROPDOWN) -->
                     <div class="p-2 rounded mb-3 d-flex flex-wrap gap-2 align-items-center" style="background: #161622; border: 1px solid #3b8ed066;">
                         <span class="small fw-bold text-info text-uppercase">Add Item:</span>
-                        <select id="catalogQuickPicker" class="form-select form-select-sm bg-dark text-white border-secondary" style="max-width: 440px;">
-                            <option value="">-- Choose Inventory Item --</option>
-                        </select>
+                        <div style="flex: 1 1 320px; max-width: 460px;">
+                            <select id="catalogQuickPicker" class="form-select form-select-sm bg-dark text-white border-secondary searchable-select" data-search-placeholder="Type or scroll to pick inventory item...">
+                                <option value="">-- Choose Inventory Item --</option>
+                            </select>
+                        </div>
                         <button type="button" class="btn btn-sm btn-info text-dark fw-bold" onclick="addSelectedCatalogItem(false)">+ Warehouse</button>
                         <button type="button" class="btn btn-sm text-white fw-bold" style="background: #7c3aed;" onclick="addSelectedCatalogItem(true)">+ Dropship</button>
                         <button type="button" class="btn btn-sm btn-outline-light fw-bold" onclick="addCustomOrderLine()">+ Custom Line</button>
@@ -1583,7 +1679,7 @@
                 <div class="modal-body p-4">
                     <div class="mb-3">
                         <label class="form-label-custom">Client *:</label>
-                        <select name="client_id" required class="form-select bg-dark text-white border-secondary">
+                        <select name="client_id" id="cpClientSelect" required class="form-select bg-dark text-white border-secondary searchable-select" data-search-placeholder="Type or scroll to pick client...">
                             <option value="" disabled selected>Select client...</option>
                             {% for cl in active_clients %}
                             <option value="{{ cl.Client_ID }}">{{ cl.Client_Name }}</option>
@@ -1592,7 +1688,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label-custom">Inventory Item *:</label>
-                        <select name="ingredient_id" id="cpItemSelect" required class="form-select bg-dark text-white border-secondary" onchange="onContractPriceItemChange()">
+                        <select name="ingredient_id" id="cpItemSelect" required class="form-select bg-dark text-white border-secondary searchable-select" data-search-placeholder="Type or scroll to pick inventory item..." onchange="onContractPriceItemChange()">
                             <option value="" disabled selected>Select item...</option>
                             {% for it in catalog %}
                             <option value="{{ it.id }}">{{ it.name }} [{{ it.type }}] (Cost: PHP {{ '%.2f'|format(it.default_cogs) }})</option>
@@ -1738,11 +1834,336 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+// ==========================================
+// REUSABLE OFFLINE SEARCHABLE DROPDOWN (COMBOBOX)
+// ==========================================
+let SCOMBO_SHARED_MENU = null;
+let SCOMBO_ACTIVE_CTX = null;
+
+function _getScomboMenu() {
+    if (!SCOMBO_SHARED_MENU) {
+        SCOMBO_SHARED_MENU = document.createElement('div');
+        SCOMBO_SHARED_MENU.className = 'scombo-floating-menu';
+        document.body.appendChild(SCOMBO_SHARED_MENU);
+    }
+    return SCOMBO_SHARED_MENU;
+}
+
+function closeActiveScombo(restoreSelected) {
+    const menu = _getScomboMenu();
+    if (SCOMBO_ACTIVE_CTX && restoreSelected) {
+        syncSearchableSelectDisplay(SCOMBO_ACTIVE_CTX.select);
+    }
+    menu.style.display = 'none';
+    menu.innerHTML = '';
+    SCOMBO_ACTIVE_CTX = null;
+}
+
+function _positionScomboMenu(inputEl) {
+    const menu = _getScomboMenu();
+    if (!inputEl || menu.style.display === 'none') return;
+    const rect = inputEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+        closeActiveScombo(false);
+        return;
+    }
+    const maxMenuH = 260;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUp = (spaceBelow < 180 && spaceAbove > spaceBelow);
+
+    menu.style.width = Math.max(rect.width, 240) + 'px';
+    menu.style.left = Math.min(rect.left, window.innerWidth - Math.max(rect.width, 240) - 8) + 'px';
+    menu.style.maxHeight = Math.min(maxMenuH, Math.max(120, openUp ? spaceAbove : spaceBelow)) + 'px';
+
+    if (openUp) {
+        menu.style.top = 'auto';
+        menu.style.bottom = (window.innerHeight - rect.top + 3) + 'px';
+    } else {
+        menu.style.bottom = 'auto';
+        menu.style.top = (rect.bottom + 3) + 'px';
+    }
+}
+
+function _renderScomboOptions(ctx, filterText) {
+    const menu = _getScomboMenu();
+    const sel = ctx.select;
+    const rawQuery = (filterText || '').trim().toLowerCase();
+    const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
+
+    const matches = [];
+    Array.from(sel.options).forEach(opt => {
+        if (!opt.value) return;
+        const label = (opt.textContent || '').trim();
+        const hay = label.toLowerCase();
+        if (tokens.length === 0 || tokens.every(t => hay.includes(t))) {
+            matches.push({ value: opt.value, label: label, selected: (sel.value === opt.value) });
+        }
+    });
+
+    ctx.matches = matches;
+    ctx.activeIndex = matches.length > 0 ? Math.max(0, matches.findIndex(m => m.selected)) : -1;
+
+    if (matches.length === 0) {
+        menu.innerHTML = `<div class="scombo-empty">No matching items found for "${escapeHtml(filterText || '')}"</div>`;
+    } else {
+        menu.innerHTML = matches.map((m, idx) => {
+            const cls = [
+                'scombo-option',
+                m.selected ? 'is-selected' : '',
+                idx === ctx.activeIndex ? 'is-active' : ''
+            ].filter(Boolean).join(' ');
+            return `<div class="${cls}" data-idx="${idx}" data-val="${escapeHtml(m.value)}">${escapeHtml(m.label)}</div>`;
+        }).join('');
+
+        menu.querySelectorAll('.scombo-option').forEach(optEl => {
+            optEl.addEventListener('mousedown', e => {
+                e.preventDefault();
+                const val = optEl.getAttribute('data-val') || '';
+                _selectScomboValue(ctx, val);
+            });
+            optEl.addEventListener('mouseenter', () => {
+                const idx = parseInt(optEl.getAttribute('data-idx') || '-1', 10);
+                _setScomboActiveIndex(ctx, idx, false);
+            });
+        });
+    }
+
+    menu.style.display = 'block';
+    _positionScomboMenu(ctx.input);
+    const activeEl = menu.querySelector('.scombo-option.is-active');
+    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+}
+
+function _setScomboActiveIndex(ctx, idx, scrollInto) {
+    const menu = _getScomboMenu();
+    if (!ctx.matches || ctx.matches.length === 0) {
+        ctx.activeIndex = -1;
+        return;
+    }
+    if (idx < 0) idx = ctx.matches.length - 1;
+    if (idx >= ctx.matches.length) idx = 0;
+    ctx.activeIndex = idx;
+
+    const nodes = menu.querySelectorAll('.scombo-option');
+    nodes.forEach((n, i) => n.classList.toggle('is-active', i === idx));
+    if (scrollInto && nodes[idx]) {
+        nodes[idx].scrollIntoView({ block: 'nearest' });
+    }
+}
+
+function _selectScomboValue(ctx, val) {
+    const sel = ctx.select;
+    sel.value = val;
+    syncSearchableSelectDisplay(sel);
+    closeActiveScombo(false);
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function syncSearchableSelectDisplay(sel) {
+    if (!sel || !sel._scombo) return;
+    const { input, clearBtn } = sel._scombo;
+    const selectedOpt = sel.options[sel.selectedIndex];
+    if (selectedOpt && selectedOpt.value) {
+        input.value = (selectedOpt.textContent || '').trim();
+        if (clearBtn) clearBtn.style.display = 'inline-block';
+    } else {
+        input.value = '';
+        if (clearBtn) clearBtn.style.display = 'none';
+    }
+}
+
+function enhanceSearchableSelect(sel, forceReinit) {
+    if (!sel) return;
+    if (sel._scombo && !forceReinit) {
+        syncSearchableSelectDisplay(sel);
+        return;
+    }
+
+    let wrap = sel.closest('.scombo-wrap');
+    if (wrap) {
+        wrap.querySelectorAll('.scombo-input-box').forEach(el => el.remove());
+    } else {
+        wrap = document.createElement('div');
+        wrap.className = 'scombo-wrap';
+        sel.parentNode.insertBefore(wrap, sel);
+        wrap.appendChild(sel);
+    }
+
+    sel.classList.add('scombo-native-select');
+    sel.setAttribute('tabindex', '-1');
+
+    const isSm = sel.classList.contains('form-select-sm');
+    const isBold = sel.classList.contains('fw-bold');
+    const borderCls = sel.classList.contains('border-info') ? 'border-info' : 'border-secondary';
+    const placeholder = sel.getAttribute('data-search-placeholder') ||
+        ((sel.options[0] && !sel.options[0].value) ? sel.options[0].textContent.trim() : 'Type or scroll to search...');
+
+    const box = document.createElement('div');
+    box.className = 'scombo-input-box';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.placeholder = placeholder;
+    input.className = `form-control ${isSm ? 'form-control-sm ' : ''}bg-dark text-white ${borderCls} ${isBold ? 'fw-bold ' : ''}scombo-input`;
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'scombo-clear-btn';
+    clearBtn.tabIndex = -1;
+    clearBtn.title = 'Clear selection';
+    clearBtn.innerHTML = '&times;';
+
+    const caretBtn = document.createElement('button');
+    caretBtn.type = 'button';
+    caretBtn.className = 'scombo-caret-btn';
+    caretBtn.tabIndex = -1;
+    caretBtn.title = 'Show all items';
+    caretBtn.innerHTML = '&#9662;';
+
+    box.appendChild(input);
+    box.appendChild(clearBtn);
+    box.appendChild(caretBtn);
+    wrap.appendChild(box);
+
+    const ctx = { select: sel, input: input, clearBtn: clearBtn, caretBtn: caretBtn, matches: [], activeIndex: -1 };
+    sel._scombo = ctx;
+
+    input.addEventListener('focus', () => {
+        SCOMBO_ACTIVE_CTX = ctx;
+        _renderScomboOptions(ctx, '');
+        if (input.value) {
+            setTimeout(() => { try { input.select(); } catch (e) {} }, 0);
+        }
+    });
+
+    input.addEventListener('click', () => {
+        if (SCOMBO_ACTIVE_CTX !== ctx || _getScomboMenu().style.display === 'none') {
+            SCOMBO_ACTIVE_CTX = ctx;
+            _renderScomboOptions(ctx, '');
+        }
+    });
+
+    input.addEventListener('input', () => {
+        SCOMBO_ACTIVE_CTX = ctx;
+        const typed = input.value;
+        if (!typed.trim()) {
+            if (sel.value !== '') {
+                sel.selectedIndex = 0;
+                sel.value = '';
+                clearBtn.style.display = 'none';
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+        _renderScomboOptions(ctx, typed);
+    });
+
+    input.addEventListener('keydown', e => {
+        const menuOpen = (SCOMBO_ACTIVE_CTX === ctx && _getScomboMenu().style.display !== 'none');
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!menuOpen) {
+                SCOMBO_ACTIVE_CTX = ctx;
+                _renderScomboOptions(ctx, '');
+            } else {
+                _setScomboActiveIndex(ctx, ctx.activeIndex + 1, true);
+            }
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!menuOpen) {
+                SCOMBO_ACTIVE_CTX = ctx;
+                _renderScomboOptions(ctx, '');
+            } else {
+                _setScomboActiveIndex(ctx, ctx.activeIndex - 1, true);
+            }
+        } else if (e.key === 'Enter') {
+            if (menuOpen) {
+                e.preventDefault();
+                if (ctx.matches.length > 0) {
+                    const pickIdx = ctx.activeIndex >= 0 ? ctx.activeIndex : 0;
+                    _selectScomboValue(ctx, ctx.matches[pickIdx].value);
+                }
+            }
+        } else if (e.key === 'Escape') {
+            if (menuOpen) {
+                e.preventDefault();
+                e.stopPropagation();
+                closeActiveScombo(true);
+            }
+        } else if (e.key === 'Tab') {
+            if (menuOpen) {
+                closeActiveScombo(true);
+            }
+        }
+    });
+
+    input.addEventListener('blur', () => {
+        setTimeout(() => {
+            if (SCOMBO_ACTIVE_CTX === ctx && document.activeElement !== input) {
+                closeActiveScombo(true);
+            }
+        }, 120);
+    });
+
+    clearBtn.addEventListener('mousedown', e => {
+        e.preventDefault();
+        sel.selectedIndex = 0;
+        sel.value = '';
+        syncSearchableSelectDisplay(sel);
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        input.focus();
+        SCOMBO_ACTIVE_CTX = ctx;
+        _renderScomboOptions(ctx, '');
+    });
+
+    caretBtn.addEventListener('mousedown', e => {
+        e.preventDefault();
+        if (SCOMBO_ACTIVE_CTX === ctx && _getScomboMenu().style.display !== 'none') {
+            closeActiveScombo(true);
+        } else {
+            input.focus();
+            SCOMBO_ACTIVE_CTX = ctx;
+            _renderScomboOptions(ctx, '');
+        }
+    });
+
+    syncSearchableSelectDisplay(sel);
+}
+
+function initAllSearchableSelects(rootEl) {
+    (rootEl || document).querySelectorAll('select.searchable-select').forEach(sel => {
+        enhanceSearchableSelect(sel, false);
+    });
+}
+
+document.addEventListener('mousedown', e => {
+    if (!SCOMBO_ACTIVE_CTX) return;
+    const menu = _getScomboMenu();
+    const wrap = SCOMBO_ACTIVE_CTX.select.closest('.scombo-wrap');
+    if (!menu.contains(e.target) && (!wrap || !wrap.contains(e.target))) {
+        closeActiveScombo(true);
+    }
+});
+
+window.addEventListener('resize', () => {
+    if (SCOMBO_ACTIVE_CTX) _positionScomboMenu(SCOMBO_ACTIVE_CTX.input);
+});
+
+window.addEventListener('scroll', e => {
+    if (!SCOMBO_ACTIVE_CTX) return;
+    if (SCOMBO_SHARED_MENU && e.target === SCOMBO_SHARED_MENU) return;
+    _positionScomboMenu(SCOMBO_ACTIVE_CTX.input);
+}, true);
+
+document.addEventListener('hide.bs.modal', () => closeActiveScombo(false));
+
 function getCatalogItemById(id) {
     return DIST_CATALOG.find(item => String(item.id) === String(id)) || null;
 }
 
 function closeAnyOpenModals(exceptId) {
+    closeActiveScombo(false);
     document.querySelectorAll('.modal.show').forEach(el => {
         if (exceptId && el.id === exceptId) return;
         const inst = bootstrap.Modal.getInstance(el);
@@ -1753,6 +2174,7 @@ function closeAnyOpenModals(exceptId) {
 function rebuildCatalogPicker() {
     const sel = document.getElementById('catalogQuickPicker');
     if (!sel) return;
+    const prevVal = sel.value || '';
     const includePrepped = document.getElementById('pickerIncludePrepped')?.checked || false;
     let html = '<option value="">-- Choose Inventory Item --</option>';
 
@@ -1771,6 +2193,12 @@ function rebuildCatalogPicker() {
         html += `<option value="${escapeHtml(it.id)}">${escapeHtml(it.name)}${typeTag} — Stock: ${it.current_stock} ${escapeHtml(it.base_unit)}${priceTag}</option>`;
     });
     sel.innerHTML = html;
+    if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+        sel.value = prevVal;
+    } else {
+        sel.value = '';
+    }
+    syncSearchableSelectDisplay(sel);
 }
 
 function clearOrderBuilderRows() {
@@ -1810,6 +2238,7 @@ function initNewOrderModal() {
 
     const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
     setVal('ordClientSelect', '');
+    syncSearchableSelectDisplay(document.getElementById('ordClientSelect'));
     setVal('ordClientNameInput', '');
     setVal('ordOrderDateInput', TODAY_STR);
     setVal('ordPoRefInput', '');
@@ -1891,6 +2320,7 @@ function openEditOrderModal(orderId) {
     const clientSel = document.getElementById('ordClientSelect');
     if (clientSel) {
         clientSel.value = order.Client_ID || '';
+        syncSearchableSelectDisplay(clientSel);
     }
     setVal('ordClientNameInput', order.Client_Name || '');
     setVal('ordOrderDateInput', order.Order_Date || TODAY_STR);
@@ -1974,6 +2404,7 @@ function startOrderForClient(clientId) {
     const sel = document.getElementById('ordClientSelect');
     if (sel) {
         sel.value = clientId;
+        syncSearchableSelectDisplay(sel);
         onOrderClientSelected();
     }
     const modalEl = document.getElementById('createOrderModal');
@@ -2066,6 +2497,7 @@ function addSelectedCatalogItem(asDropship) {
     });
 
     sel.value = '';
+    syncSearchableSelectDisplay(sel);
 }
 
 function addCustomOrderLine() {
@@ -2597,6 +3029,7 @@ function resetDropshipFilter() {
 
 document.addEventListener('DOMContentLoaded', () => {
     rebuildCatalogPicker();
+    initAllSearchableSelects(document);
     syncOrderTermsDays();
 });
 </script>

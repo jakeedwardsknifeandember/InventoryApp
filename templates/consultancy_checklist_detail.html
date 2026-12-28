@@ -1,0 +1,760 @@
+{% extends "consultancy_base.html" %}
+{% block title %}{{ project.Client_Name }} Checklist | Knife &amp; Ember Consultancy{% endblock %}
+
+{% block styles %}
+<style>
+    .stage-card {
+        background-color: #131418;
+        border: 1px solid #262830;
+        border-left: 4px solid #991b1b;
+        border-radius: 10px;
+        margin-bottom: 18px;
+        overflow: hidden;
+    }
+    .stage-card.phase-pre { border-left-color: #f59e0b; }
+    .stage-card.phase-rest { border-left-color: #3b82f6; }
+    .stage-card.phase-hand { border-left-color: #10b981; }
+    .stage-head {
+        background-color: #0b0c0f;
+        border-bottom: 1px solid #262830;
+        padding: 13px 16px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .stage-pill {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+        background-color: rgba(153, 27, 27, 0.22);
+        border: 1px solid rgba(153, 27, 27, 0.55);
+        color: #fca5a5;
+    }
+    .stage-pill.phase-pre {
+        background-color: rgba(245, 158, 11, 0.16);
+        border-color: rgba(245, 158, 11, 0.5);
+        color: #fcd34d;
+    }
+    .stage-pill.phase-rest {
+        background-color: rgba(59, 130, 246, 0.16);
+        border-color: rgba(59, 130, 246, 0.45);
+        color: #93c5fd;
+    }
+    .stage-pill.phase-hand {
+        background-color: rgba(16, 185, 129, 0.15);
+        border-color: rgba(16, 185, 129, 0.45);
+        color: #6ee7b7;
+    }
+    .owner-pill-client {
+        background-color: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fcd34d;
+        font-size: 9.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+    .owner-pill-ke {
+        background-color: rgba(153, 27, 27, 0.2);
+        border: 1px solid rgba(153, 27, 27, 0.5);
+        color: #fca5a5;
+        font-size: 9.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+    .owner-pill-joint {
+        background-color: rgba(59, 130, 246, 0.15);
+        border: 1px solid rgba(59, 130, 246, 0.45);
+        color: #93c5fd;
+        font-size: 9.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+    .item-row-done td.item-text-col {
+        text-decoration: line-through;
+        color: #6b7280 !important;
+    }
+    .status-select-inline {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 22px 3px 8px;
+        border-radius: 5px;
+        background-color: #0b0c0f;
+        border: 1px solid #353844;
+        color: #e5e7eb;
+    }
+    .status-select-inline.st-Done {
+        border-color: rgba(16, 185, 129, 0.55);
+        color: #6ee7b7;
+    }
+    .status-select-inline.st-Blocked {
+        border-color: rgba(239, 68, 68, 0.65);
+        color: #fca5a5;
+    }
+    .status-select-inline.st-InProgress {
+        border-color: rgba(245, 158, 11, 0.6);
+        color: #fcd34d;
+    }
+    .quick-add-bar {
+        background-color: #0b0c0f;
+        border-top: 1px solid #262830;
+        padding: 10px 14px;
+    }
+    .ke-progress-track {
+        background-color: #1d1f27;
+        border-radius: 4px;
+        height: 6px;
+        overflow: hidden;
+    }
+    .ke-progress-fill {
+        height: 100%;
+        background-color: #991b1b;
+    }
+    .ke-progress-fill.ok {
+        background-color: #10b981;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- TOP HEADER -->
+<div class="d-flex justify-content-between align-items-end mb-3 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid #262830;">
+    <div>
+        <div class="mb-1">
+            <a href="/consultancy/checklists" class="small text-decoration-none" style="color: #9ca3af;">&larr; All Project Checklists</a>
+            <span class="small ke-muted mx-2">|</span>
+            <span class="font-monospace small" style="color: #fca5a5;">{{ project.Project_Code }}</span>
+            {% if project.Linked_Proposal_Code %}
+                <span class="small ke-muted mx-2">|</span>
+                <a href="/consultancy/proposals" class="small text-decoration-none" style="color: #93c5fd;">Contract: {{ project.Linked_Proposal_Code }}</a>
+            {% endif %}
+        </div>
+        <h1 class="ke-page-title">{{ project.Project_Title }}</h1>
+        <div class="ke-page-subtitle">
+            Client: <b class="text-white">{{ project.Client_Name }}</b>
+            {% if project.Client_Rep %} &bull; Rep: {{ project.Client_Rep }}{% endif %}
+            {% if project.Target_Launch_Date %} &bull; Target Launch: <span class="font-monospace text-white">{{ project.Target_Launch_Date }}</span>{% endif %}
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-ke-primary" data-bs-toggle="modal" data-bs-target="#addStageModal">+ Add Day / Module</button>
+        <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}" class="d-inline" onsubmit="return confirm('Re-number all Training and Handover days sequentially (Day 1..N) based on their current order?');">
+            <input type="hidden" name="action_type" value="renumber_days">
+            <button type="submit" class="btn btn-ke-outline">Renumber Days</button>
+        </form>
+        <button type="button" class="btn btn-ke-outline" data-bs-toggle="modal" data-bs-target="#projectMetaModal">Project Settings</button>
+        <div class="btn-group">
+            <a href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=checklist" target="_blank" class="btn btn-ke-outline">Print Checklist</a>
+            <button type="button" class="btn btn-ke-outline dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false"></button>
+            <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end">
+                <li><a class="dropdown-item small" href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=checklist&scope=all" target="_blank">Full Checklist Packet (A4)</a></li>
+                <li><a class="dropdown-item small" href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=checklist&scope=pre_opening" target="_blank">Pre-Opening Site Gate Only</a></li>
+                <li><a class="dropdown-item small" href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=checklist&scope=training" target="_blank">Training Roadmap Only</a></li>
+                <li><a class="dropdown-item small" href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=checklist&scope=client_only" target="_blank">Client-Owned Tasks Only</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item small fw-bold text-success" href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=handover" target="_blank">Certificate of Completion &amp; Handover Sign-Off</a></li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- KPI ROW -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Overall Completion</div>
+            <div class="hq-kpi-value" style="color: {{ '#6ee7b7' if project.stats.progress_pct >= 99.9 else '#ffffff' }};">{{ "%.0f"|format(project.stats.progress_pct) }}%</div>
+            <div class="hq-kpi-foot">{{ project.stats.done_items }} of {{ project.stats.total_items }} active tasks done</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Pre-Opening Site Gate</div>
+            <div class="hq-kpi-value" style="font-size: 20px; color: {{ '#6ee7b7' if project.stats.site_go else '#fcd34d' }};">
+                {{ 'GO — READY' if project.stats.site_go else (project.stats.pre_open_crit_open ~ ' Critical Open') }}
+            </div>
+            <div class="hq-kpi-foot">{{ project.stats.pre_open_done }}/{{ project.stats.pre_open_total }} pre-opening items cleared</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Schedule &amp; Ownership</div>
+            <div class="hq-kpi-value" style="font-size: 22px;">{{ project.stats.training_days_actual }} Day(s)</div>
+            <div class="hq-kpi-foot">Client Open: {{ project.stats.client_pending }} &bull; K&amp;E Open: {{ project.stats.ke_pending }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Completion Billing</div>
+            <div class="hq-kpi-value" style="font-size: 19px;">PHP {{ "{:,.2f}".format(project.Final_Milestone_Amount) }}</div>
+            <div class="hq-kpi-foot">Invoice: <b class="text-white">{{ project.Final_Invoice_Status }}</b> &bull; Status: {{ project.Status }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- LIVE FILTER BAR -->
+<div class="hq-card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input type="text" id="taskSearch" class="form-control form-control-sm ke-input" placeholder="Live filter tasks, categories, field notes..." oninput="applyTaskFilters()">
+        </div>
+        <div class="col-6 col-md-2">
+            <select id="ownerFilter" class="form-select form-select-sm ke-select" onchange="applyTaskFilters()">
+                <option value="ALL">All Owners</option>
+                {% for o in owner_roles %}
+                    <option value="{{ o }}">{{ o }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <select id="statusFilter" class="form-select form-select-sm ke-select" onchange="applyTaskFilters()">
+                <option value="ALL">All Statuses</option>
+                <option value="OPEN">Open Only</option>
+                {% for st in item_statuses %}
+                    <option value="{{ st }}">{{ st }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <select id="phaseFilter" class="form-select form-select-sm ke-select" onchange="applyTaskFilters()">
+                <option value="ALL">All Stages</option>
+                {% for pk, pv in stage_phases.items() %}
+                    <option value="{{ pk }}">{{ pv }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-2 text-end">
+            <button type="button" class="btn btn-ke-outline btn-ke-sm w-100" onclick="resetTaskFilters()">Reset Filters</button>
+        </div>
+    </div>
+</div>
+
+<!-- STAGES / DAYS LIST -->
+{% for st in project.stages %}
+{% set p_cls = 'phase-pre' if st.Stage_Phase == 'PRE_OPENING' else ('phase-rest' if st.Stage_Phase == 'REST_DAY' else ('phase-hand' if st.Stage_Phase == 'HANDOVER' else '')) %}
+<div class="stage-card {{ p_cls }}" data-phase="{{ st.Stage_Phase }}">
+    <div class="stage-head">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="stage-pill {{ p_cls }}">{{ st.Stage_Label }}</span>
+            <span class="fw-bold text-white" style="font-size: 14.5px;">{{ st.Stage_Title }}</span>
+            {% if st.Target_Date %}
+                <span class="font-monospace small ke-muted">&bull; {{ st.Target_Date }}</span>
+            {% endif %}
+            <span class="small font-monospace {{ 'ke-badge-ok' if st.pct >= 99.9 and st.active_count > 0 else 'ke-badge-dark' }}">
+                {{ st.done_count }}/{{ st.active_count }} ({{ "%.0f"|format(st.pct) }}%)
+            </span>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-1">
+            <!-- REORDER UP / DOWN -->
+            <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}" class="d-inline">
+                <input type="hidden" name="action_type" value="move_stage">
+                <input type="hidden" name="stage_id" value="{{ st.Stage_ID }}">
+                <input type="hidden" name="direction" value="up">
+                <button type="submit" class="btn btn-ke-outline btn-ke-sm" title="Move Day / Stage Up" {% if loop.first %}disabled{% endif %}>&uarr;</button>
+            </form>
+            <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}" class="d-inline">
+                <input type="hidden" name="action_type" value="move_stage">
+                <input type="hidden" name="stage_id" value="{{ st.Stage_ID }}">
+                <input type="hidden" name="direction" value="down">
+                <button type="submit" class="btn btn-ke-outline btn-ke-sm" title="Move Day / Stage Down" {% if loop.last %}disabled{% endif %}>&darr;</button>
+            </form>
+            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openAppendModuleModal('{{ st.Stage_ID }}', '{{ st.Stage_Label|e }}')">+ Module</button>
+            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEditStageModal('{{ st.Stage_ID }}')">Edit Day</button>
+            <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}" class="d-inline" onsubmit="return confirm('Mark every active task in {{ st.Stage_Label|e }} as Done?');">
+                <input type="hidden" name="action_type" value="mark_stage_done">
+                <input type="hidden" name="stage_id" value="{{ st.Stage_ID }}">
+                <button type="submit" class="btn btn-ke-outline btn-ke-sm" style="border-color: rgba(16,185,129,0.5); color: #6ee7b7;">All Done</button>
+            </form>
+            <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}" class="d-inline" onsubmit="return confirm('Remove {{ st.Stage_Label|e }} and all its checklist items?');">
+                <input type="hidden" name="action_type" value="delete_stage">
+                <input type="hidden" name="stage_id" value="{{ st.Stage_ID }}">
+                <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Del</button>
+            </form>
+        </div>
+    </div>
+
+    {% if st.Notes %}
+    <div class="px-3 py-2 small ke-muted" style="background: #0f1014; border-bottom: 1px solid #1e2028;">
+        <b class="text-white">Day Note:</b> {{ st.Notes }}
+    </div>
+    {% endif %}
+
+    <div class="ke-progress-track" style="border-radius: 0;">
+        <div class="ke-progress-fill {{ 'ok' if st.pct >= 99.9 and st.active_count > 0 else '' }}" style="width: {{ st.pct }}%;"></div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hq m-0">
+            <thead>
+                <tr>
+                    <th style="width: 145px;">Status</th>
+                    <th style="width: 165px;">Category</th>
+                    <th>Checklist Task &amp; Field Notes</th>
+                    <th style="width: 120px;">Owner</th>
+                    <th class="text-end" style="width: 115px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for it in st.task_items %}
+                <tr class="task-row {{ 'item-row-done' if it.Status == 'Done' else '' }}"
+                    data-owner="{{ it.Owner_Role }}"
+                    data-status="{{ it.Status }}"
+                    data-search="{{ (it.Category ~ ' ' ~ it.Item_Text ~ ' ' ~ it.Field_Notes ~ ' ' ~ it.Owner_Role)|lower|e }}">
+                    <td>
+                        <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}" class="m-0">
+                            <input type="hidden" name="action_type" value="update_item_status">
+                            <input type="hidden" name="item_id" value="{{ it.Item_ID }}">
+                            <select name="status" onchange="this.form.submit()"
+                                    class="form-select form-select-sm status-select-inline st-{{ it.Status|replace(' ', '') }}">
+                                {% for st_opt in item_statuses %}
+                                    <option value="{{ st_opt }}" {% if it.Status == st_opt %}selected{% endif %}>{{ st_opt }}</option>
+                                {% endfor %}
+                            </select>
+                        </form>
+                    </td>
+                    <td>
+                        <span class="ke-badge-dark">{{ it.Category }}</span>
+                        {% if it.Is_Critical %}
+                            <div class="mt-1"><span class="ke-badge-crimson" style="font-size: 8.5px;">Critical</span></div>
+                        {% endif %}
+                    </td>
+                    <td class="item-text-col">
+                        <div class="text-white" style="font-size: 13px;">{{ it.Item_Text }}</div>
+                        {% if it.Field_Notes %}
+                            <div class="small mt-1" style="color: #fcd34d; font-size: 11px;">Note: {{ it.Field_Notes }}</div>
+                        {% endif %}
+                        {% if it.Status == 'Done' and it.Completed_By %}
+                            <div class="small ke-muted" style="font-size: 10px;">Completed by {{ it.Completed_By }} ({{ it.Completed_At[:10] }})</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="{{ 'owner-pill-client' if it.Owner_Role == 'Client' else ('owner-pill-joint' if it.Owner_Role == 'Joint' else 'owner-pill-ke') }}">
+                            {{ it.Owner_Role }}
+                        </span>
+                    </td>
+                    <td class="text-end">
+                        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEditItemModal('{{ it.Item_ID }}')">Edit</button>
+                        <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}" class="d-inline" onsubmit="return confirm('Remove this checklist item?');">
+                            <input type="hidden" name="action_type" value="delete_item">
+                            <input type="hidden" name="item_id" value="{{ it.Item_ID }}">
+                            <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">X</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" class="text-center small ke-muted py-3">No tasks in this stage yet. Add one below or click <b>+ Module</b> to drop a reusable training block.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- QUICK INLINE ADD TASK BAR -->
+    <div class="quick-add-bar">
+        <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}" class="row g-2 align-items-center">
+            <input type="hidden" name="action_type" value="add_item">
+            <input type="hidden" name="stage_id" value="{{ st.Stage_ID }}">
+            <div class="col-md-2">
+                <input type="text" name="category" value="{{ 'Site Readiness' if st.Stage_Phase == 'PRE_OPENING' else ('Deliverables' if st.Stage_Phase == 'HANDOVER' else 'Training') }}" placeholder="Category" class="form-control form-control-sm ke-input">
+            </div>
+            <div class="col-md-5">
+                <input type="text" name="item_text" required placeholder="+ Add custom checklist task to {{ st.Stage_Label }}..." class="form-control form-control-sm ke-input">
+            </div>
+            <div class="col-6 col-md-2">
+                <select name="owner_role" class="form-select form-select-sm ke-select">
+                    <option value="Client" {% if st.Stage_Phase == 'PRE_OPENING' %}selected{% endif %}>Client</option>
+                    <option value="Knife & Ember" {% if st.Stage_Phase == 'TRAINING_DAY' %}selected{% endif %}>Knife &amp; Ember</option>
+                    <option value="Joint" {% if st.Stage_Phase == 'HANDOVER' %}selected{% endif %}>Joint</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-1 text-center">
+                <label class="small ke-muted m-0" style="cursor: pointer;" title="Mark as Critical Go/No-Go or Required Deliverable">
+                    <input type="checkbox" name="is_critical" value="yes" class="form-check-input me-1">Crit
+                </label>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-ke-outline btn-ke-sm w-100">+ Add Task</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endfor %}
+
+<!-- ====================================================================== -->
+<!-- MODAL 1: ADD NEW DAY / STAGE (FROM REUSABLE MODULE OR BLANK)           -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="addStageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}">
+                <input type="hidden" name="action_type" value="add_stage">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0">Add Day / Stage to Project</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label-hq">Load Reusable Training Module Block (Optional)</label>
+                            <select name="module_id" id="addStageModSel" class="form-select ke-select fw-bold" onchange="syncAddStageModule()">
+                                <option value="">-- Blank Custom Day / Stage --</option>
+                                {% for m in modules %}
+                                    <option value="{{ m.Module_ID }}" data-phase="{{ m.Stage_Phase }}" data-name="{{ m.Module_Name|e }}">
+                                        [{{ m.phase_label }}] {{ m.Module_Name }} ({{ m.task_items|length }} tasks)
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <small class="ke-muted">After adding, use the <b>&uarr; / &darr;</b> arrows to move this day anywhere (e.g., move Admin &amp; Inventory right onto Day 2) and click <b>Renumber Days</b>.</small>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Stage Type *</label>
+                            <select name="stage_phase" id="addStagePhase" class="form-select ke-select">
+                                {% for pk, pv in stage_phases.items() %}
+                                    <option value="{{ pk }}">{{ pv }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Day / Stage Label</label>
+                            <input type="text" name="stage_label" id="addStageLabel" placeholder="Auto (e.g. Day 11 / Rest Day)" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Scheduled Date (Optional)</label>
+                            <input type="date" name="target_date" class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Stage Title *</label>
+                            <input type="text" name="stage_title" id="addStageTitle" required placeholder="e.g. Menu Training — Kitchen Hot Line & Grill" class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Stage Notes (Optional)</label>
+                            <input type="text" name="stage_notes" placeholder="e.g. 10:00 AM - 6:00 PM; all baristas + kitchen crew required" class="form-control ke-input">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Add to Schedule</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: APPEND REUSABLE MODULE INTO EXISTING STAGE                    -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="appendModuleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}">
+                <input type="hidden" name="action_type" value="append_module_to_stage">
+                <input type="hidden" name="stage_id" id="appendStageId">
+                <div class="modal-hq-header"><h5 class="ke-section-title m-0" id="appendModalTitle">Insert Reusable Module</h5></div>
+                <div class="modal-body p-4">
+                    <label class="form-label-hq">Choose Reusable Module Block *</label>
+                    <select name="module_id" required class="form-select ke-select">
+                        {% for m in modules %}
+                            <option value="{{ m.Module_ID }}">[{{ m.phase_label }}] {{ m.Module_Name }} ({{ m.task_items|length }} tasks)</option>
+                        {% endfor %}
+                    </select>
+                    <small class="ke-muted d-block mt-2">Appends all default tasks from this module directly into the selected day (ideal for combining Admin + Base Prep on a shorter 5-day launch).</small>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Append Tasks</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 3: EDIT STAGE / DAY                                              -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="editStageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}">
+                <input type="hidden" name="action_type" value="edit_stage">
+                <input type="hidden" name="stage_id" id="esStageId">
+                <div class="modal-hq-header"><h5 class="ke-section-title m-0">Edit Day / Stage</h5></div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Stage Type</label>
+                            <select name="stage_phase" id="esPhase" class="form-select ke-select">
+                                {% for pk, pv in stage_phases.items() %}
+                                    <option value="{{ pk }}">{{ pv }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Day / Stage Label *</label>
+                            <input type="text" name="stage_label" id="esLabel" required class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Stage Title *</label>
+                            <input type="text" name="stage_title" id="esTitle" required class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Target Date</label>
+                            <input type="date" name="target_date" id="esDate" class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Day Notes</label>
+                            <input type="text" name="stage_notes" id="esNotes" class="form-control ke-input">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Save Stage</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 4: EDIT CHECKLIST ITEM (INCLUDING MOVE TO ANOTHER DAY)           -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="editItemModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}">
+                <input type="hidden" name="action_type" value="edit_item">
+                <input type="hidden" name="item_id" id="eiItemId">
+                <input type="hidden" name="stage_id" id="eiOrigStageId">
+                <div class="modal-hq-header"><h5 class="ke-section-title m-0">Edit Checklist Task</h5></div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Assigned Day / Stage</label>
+                            <select name="move_to_stage_id" id="eiMoveStage" class="form-select ke-select">
+                                {% for st in project.stages %}
+                                    <option value="{{ st.Stage_ID }}">{{ st.Stage_Label }} — {{ st.Stage_Title }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Category</label>
+                            <input type="text" name="category" id="eiCategory" required class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Task Description *</label>
+                            <textarea name="item_text" id="eiText" rows="2" required class="form-control ke-input"></textarea>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Owner</label>
+                            <select name="owner_role" id="eiOwner" class="form-select ke-select">
+                                {% for o in owner_roles %}
+                                    <option value="{{ o }}">{{ o }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Status</label>
+                            <select name="status" id="eiStatus" class="form-select ke-select">
+                                {% for st_o in item_statuses %}
+                                    <option value="{{ st_o }}">{{ st_o }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4 d-flex align-items-end">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" name="is_critical" value="yes" id="eiCritical">
+                                <label class="form-check-label small text-white" for="eiCritical">Critical Gate / Deliverable</label>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Field / Site Notes (Shown on Printable Packet)</label>
+                            <input type="text" name="field_notes" id="eiNotes" placeholder="e.g. Plumber scheduled Dec 30; 220V breaker verified OK" class="form-control ke-input">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Update Task</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 5: PROJECT SETTINGS & COMPLETION BILLING METADATA                -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="projectMetaModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/checklists/{{ project.Project_ID }}">
+                <input type="hidden" name="action_type" value="update_project_meta">
+                <div class="modal-hq-header"><h5 class="ke-section-title m-0">Project Settings &amp; Handover Billing</h5></div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Project Title *</label>
+                            <input type="text" name="project_title" value="{{ project.Project_Title }}" required class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Client / Establishment Name *</label>
+                            <input type="text" name="client_name" value="{{ project.Client_Name }}" required class="form-control ke-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Client Representative</label>
+                            <input type="text" name="client_rep" value="{{ project.Client_Rep }}" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Project Status</label>
+                            <select name="status" class="form-select ke-select">
+                                {% for ps in project_statuses %}
+                                    <option value="{{ ps }}" {% if project.Status == ps %}selected{% endif %}>{{ ps }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Planned On-Site Days</label>
+                            <input type="number" min="1" max="60" name="planned_training_days" value="{{ project.Planned_Training_Days }}" class="form-control ke-input font-monospace">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Store Site Address</label>
+                            <input type="text" name="client_address" value="{{ project.Client_Address }}" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Start Date</label>
+                            <input type="date" name="start_date" value="{{ project.Start_Date }}" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Target Launch Date</label>
+                            <input type="date" name="target_launch_date" value="{{ project.Target_Launch_Date }}" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Reschedule / Extra Day Rate</label>
+                            <input type="number" step="100" min="0" name="site_ready_clause_rate" value="{{ '%.2f'|format(project.Site_Ready_Clause_Rate) }}" class="form-control ke-input font-monospace">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Final Milestone (PHP)</label>
+                            <input type="number" step="0.01" min="0" name="final_milestone_amount" value="{{ '%.2f'|format(project.Final_Milestone_Amount) }}" class="form-control ke-input font-monospace">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Completion Invoice Status</label>
+                            <select name="final_invoice_status" class="form-select ke-select">
+                                {% for ist in invoice_statuses %}
+                                    <option value="{{ ist }}" {% if project.Final_Invoice_Status == ist %}selected{% endif %}>{{ ist }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label-hq">Project Notes</label>
+                            <input type="text" name="notes" value="{{ project.Notes }}" class="form-control ke-input">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Save Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const stagesMap = {{ stages_map|tojson }};
+const itemsMap = {{ items_map|tojson }};
+
+function syncAddStageModule() {
+    const sel = document.getElementById('addStageModSel');
+    if (!sel) return;
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt || !opt.value) return;
+    document.getElementById('addStagePhase').value = opt.getAttribute('data-phase') || 'TRAINING_DAY';
+    document.getElementById('addStageTitle').value = opt.getAttribute('data-name') || '';
+}
+
+function openAppendModuleModal(sid, label) {
+    document.getElementById('appendStageId').value = sid;
+    document.getElementById('appendModalTitle').textContent = `Insert Reusable Module into ${label}`;
+    new bootstrap.Modal(document.getElementById('appendModuleModal')).show();
+}
+
+function openEditStageModal(sid) {
+    const st = stagesMap[sid];
+    if (!st) return;
+    document.getElementById('esStageId').value = st.Stage_ID;
+    document.getElementById('esPhase').value = st.Stage_Phase || 'TRAINING_DAY';
+    document.getElementById('esLabel').value = st.Stage_Label || '';
+    document.getElementById('esTitle').value = st.Stage_Title || '';
+    document.getElementById('esDate').value = st.Target_Date || '';
+    document.getElementById('esNotes').value = st.Notes || '';
+    new bootstrap.Modal(document.getElementById('editStageModal')).show();
+}
+
+function openEditItemModal(iid) {
+    const it = itemsMap[String(iid)];
+    if (!it) return;
+    document.getElementById('eiItemId').value = it.Item_ID;
+    document.getElementById('eiOrigStageId').value = it.Stage_ID;
+    document.getElementById('eiMoveStage').value = it.Stage_ID;
+    document.getElementById('eiCategory').value = it.Category || 'General';
+    document.getElementById('eiText').value = it.Item_Text || '';
+    document.getElementById('eiOwner').value = it.Owner_Role || 'Knife & Ember';
+    document.getElementById('eiStatus').value = it.Status || 'Pending';
+    document.getElementById('eiCritical').checked = !!Number(it.Is_Critical || 0);
+    document.getElementById('eiNotes').value = it.Field_Notes || '';
+    new bootstrap.Modal(document.getElementById('editItemModal')).show();
+}
+
+function applyTaskFilters() {
+    const q = (document.getElementById('taskSearch')?.value || '').trim().toLowerCase();
+    const own = document.getElementById('ownerFilter')?.value || 'ALL';
+    const st = document.getElementById('statusFilter')?.value || 'ALL';
+    const ph = document.getElementById('phaseFilter')?.value || 'ALL';
+
+    document.querySelectorAll('.stage-card').forEach(card => {
+        const cPhase = card.getAttribute('data-phase') || '';
+        const phaseOk = (ph === 'ALL' || cPhase === ph);
+        let visRows = 0;
+
+        card.querySelectorAll('tr.task-row').forEach(tr => {
+            let ok = phaseOk;
+            if (ok && q && !(tr.getAttribute('data-search') || '').includes(q)) ok = false;
+            if (ok && own !== 'ALL' && tr.getAttribute('data-owner') !== own) ok = false;
+            const rSt = tr.getAttribute('data-status') || '';
+            if (ok && st === 'OPEN' && (rSt === 'Done' || rSt === 'N/A')) ok = false;
+            else if (ok && st !== 'ALL' && st !== 'OPEN' && rSt !== st) ok = false;
+            tr.classList.toggle('d-none', !ok);
+            if (ok) visRows++;
+        });
+
+        // Show stage card if phase matches and either no row filter is active or matching rows exist
+        const filteringRows = (q !== '' || own !== 'ALL' || st !== 'ALL');
+        card.classList.toggle('d-none', !phaseOk || (filteringRows && visRows === 0));
+    });
+}
+
+function resetTaskFilters() {
+    document.getElementById('taskSearch').value = '';
+    document.getElementById('ownerFilter').value = 'ALL';
+    document.getElementById('statusFilter').value = 'ALL';
+    document.getElementById('phaseFilter').value = 'ALL';
+    applyTaskFilters();
+}
+</script>
+{% endblock %}

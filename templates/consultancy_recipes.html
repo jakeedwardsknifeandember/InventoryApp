@@ -1,0 +1,2980 @@
+{% extends "consultancy_base.html" %}
+{% block title %}Master Recipe Library | Knife &amp; Ember Consultancy{% endblock %}
+
+{% block styles %}
+<style>
+    .ke-view-switcher {
+        display: inline-grid;
+        grid-template-columns: auto auto;
+        gap: 4px;
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-radius: 8px;
+        padding: 4px;
+    }
+    .ke-view-pill {
+        padding: 8px 16px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+        text-decoration: none;
+        color: #9ca3af;
+        transition: all 0.15s ease;
+    }
+    .ke-view-pill:hover {
+        color: #ffffff;
+        background-color: #181a20;
+    }
+    .ke-view-pill.active {
+        background-color: #991b1b;
+        color: #ffffff;
+        box-shadow: 0 2px 10px rgba(153, 27, 27, 0.35);
+    }
+    .costing-strip {
+        background-color: #0b0c0f;
+        border: 1px solid #3a191b;
+        border-left: 4px solid #991b1b;
+        border-radius: 8px;
+        padding: 14px 18px;
+        margin-top: 14px;
+    }
+    .vat-suggester-box {
+        background-color: #0f1014;
+        border: 1px solid #262830;
+        border-left: 3px solid #991b1b;
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin-bottom: 16px;
+    }
+    .clone-preview-box {
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-radius: 8px;
+        padding: 16px;
+    }
+    .ing-line-row {
+        background-color: #0f1014;
+        border: 1px solid #24262f;
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 10px;
+    }
+    .ing-line-row.sub-recipe-row {
+        border-left: 3px solid #991b1b;
+        background-color: #140c0d;
+    }
+    .bulk-action-bar {
+        background-color: #180c0d;
+        border: 1px solid #7f1d1d;
+        border-radius: 8px;
+        padding: 10px 16px;
+        margin-bottom: 14px;
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .scale-preset-btn.active {
+        background-color: #991b1b !important;
+        border-color: #b91c1c !important;
+        color: #ffffff !important;
+    }
+    .ke-checkbox {
+        width: 16px;
+        height: 16px;
+        accent-color: #991b1b;
+        cursor: pointer;
+    }
+    .ke-panel-box {
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-radius: 8px;
+        padding: 16px;
+        height: 100%;
+    }
+    .step-chip {
+        display: inline-block;
+        background-color: rgba(153, 27, 27, 0.2);
+        border: 1px solid #7f1d1d;
+        color: #fca5a5;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 4px;
+        margin-right: 4px;
+    }
+    /* SORTABLE HEADERS */
+    th.ke-sortable {
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+        transition: color 0.15s ease;
+    }
+    th.ke-sortable:hover {
+        color: #ffffff !important;
+    }
+    th.ke-sortable .sort-arrow {
+        display: inline-block;
+        margin-left: 5px;
+        font-size: 9px;
+        color: #6b7280;
+    }
+    th.ke-sortable.sort-asc .sort-arrow,
+    th.ke-sortable.sort-desc .sort-arrow {
+        color: #f87171;
+    }
+    /* PARENT + VARIANT SUB-PORTION ROWS */
+    tr.parent-group-row.has-multi {
+        background-color: rgba(255, 255, 255, 0.015) !important;
+    }
+    tr.variant-sub-row td {
+        background-color: #0c0d11 !important;
+        border-bottom: 1px solid #1d1f27 !important;
+        padding-top: 9px !important;
+        padding-bottom: 9px !important;
+    }
+    tr.variant-sub-row:hover td {
+        background-color: rgba(153, 27, 27, 0.09) !important;
+    }
+    .variant-branch-indent {
+        padding-left: 24px;
+        border-left: 2px solid #7f1d1d;
+        margin-left: 6px;
+    }
+    .expand-chevron-btn {
+        background-color: #181a1f;
+        border: 1px solid #323540;
+        color: #e5e7eb;
+        width: 24px;
+        height: 24px;
+        border-radius: 5px;
+        font-size: 10px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        flex-shrink: 0;
+    }
+    .expand-chevron-btn:hover {
+        border-color: #991b1b;
+        color: #ffffff;
+    }
+    .expand-chevron-btn.expanded {
+        background-color: #991b1b;
+        border-color: #b91c1c;
+        color: #ffffff;
+    }
+    .parent-title-clickable {
+        cursor: pointer;
+    }
+    .parent-title-clickable:hover {
+        color: #fca5a5 !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-4 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid #262830;">
+    <div>
+        <div style="font-size: 10px; font-weight: 700; letter-spacing: 2.2px; color: #b02a2e; text-transform: uppercase; margin-bottom: 4px;">
+            Standardized Culinary &amp; Bar Library
+        </div>
+        <h1 class="ke-page-title">Master Recipe Dashboard</h1>
+        <div class="ke-page-subtitle">Parent &amp; variant recipe library, shared Master Pantry costing, live filtering, Excel 4-file sync, and 1-click store deployment.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+        <div class="ke-view-switcher">
+            <a href="/consultancy/recipes?view=recipes" class="ke-view-pill {{ 'active' if active_view == 'recipes' else '' }}">
+                Master Recipes ({{ all_recipes_count }})
+            </a>
+            <a href="/consultancy/recipes?view=pantry" class="ke-view-pill {{ 'active' if active_view == 'pantry' else '' }}">
+                Master Pantry ({{ all_pantry_items|length }})
+            </a>
+        </div>
+        <a href="/consultancy/recipes/costing-summary" target="_blank" class="btn btn-ke-outline" title="Print full client Menu Costing &amp; Pricing Summary">
+            Costing Sheet
+        </a>
+        <button type="button" class="btn btn-ke-outline" onclick="openPullFromClientModal()" title="Pull recipes &amp; procedures from a client store into Consultancy HQ">
+            Pull from Client
+        </button>
+        <button type="button" class="btn btn-ke-outline" onclick="openExcelSyncModal(false)">
+            Excel Sync
+        </button>
+        <button type="button" class="btn btn-ke-outline" data-bs-toggle="modal" data-bs-target="#categoriesModal">
+            Categories
+        </button>
+        {% if active_view == 'recipes' %}
+            <button type="button" class="btn btn-ke-primary" onclick="openCreateRecipeModal()">
+                + Create Master Recipe
+            </button>
+        {% else %}
+            <button type="button" class="btn btn-ke-primary" onclick="openAddPantryModal()">
+                + Add Pantry Ingredient
+            </button>
+        {% endif %}
+    </div>
+</div>
+
+{% if active_view == 'recipes' %}
+<!-- ====================================================================== -->
+<!-- TAB 1: MASTER RECIPES LIBRARY (LIVE SEARCH + AUTO FILTER + SORT + PARENT/VARIANT) -->
+<!-- ====================================================================== -->
+<div class="hq-card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input type="text" id="liveRecipeSearch" value="{{ current_search }}" placeholder="Live search recipe, parent, variant, ingredient, allergen..."
+                   class="form-control form-control-sm ke-input" autocomplete="off" oninput="applyRecipeFilters()">
+        </div>
+        <div class="col-md-3">
+            <select id="liveRecipeCategory" class="form-select form-select-sm ke-select" onchange="applyRecipeFilters()">
+                <option value="All">All Menu Categories</option>
+                {% for cat in categories %}
+                    <option value="{{ cat }}" {% if current_category == cat %}selected{% endif %}>{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select id="liveRecipeType" class="form-select form-select-sm ke-select" onchange="applyRecipeFilters()">
+                <option value="ALL" {% if current_type == 'ALL' %}selected{% endif %}>All Types</option>
+                <option value="MENU_ITEM" {% if current_type == 'MENU_ITEM' %}selected{% endif %}>Menu Items</option>
+                <option value="SUB_RECIPE" {% if current_type == 'SUB_RECIPE' %}selected{% endif %}>Sub-Recipes</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select id="liveRecipeStatus" class="form-select form-select-sm ke-select" onchange="applyRecipeFilters()">
+                <option value="All" {% if current_status == 'All' %}selected{% endif %}>All Status</option>
+                <option value="Active" {% if current_status == 'Active' %}selected{% endif %}>Active</option>
+                <option value="R&D Draft" {% if current_status == 'R&D Draft' %}selected{% endif %}>R&amp;D Draft</option>
+                <option value="Archived" {% if current_status == 'Archived' %}selected{% endif %}>Archived</option>
+            </select>
+        </div>
+        <div class="col-md-1">
+            <button type="button" class="btn btn-ke-outline btn-ke-sm w-100" onclick="resetRecipeFilters()">Reset</button>
+        </div>
+    </div>
+    <div class="d-flex justify-content-between align-items-center mt-2 pt-2 flex-wrap gap-2" style="border-top: 1px solid #20222a;">
+        <small class="ke-muted" id="recipeCountLabel">Showing {{ parent_groups|length }} parent item(s) ({{ all_recipes_count }} recipes)</small>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="toggleAllVariantGroups(true)">Expand All Variants</button>
+            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="toggleAllVariantGroups(false)">Collapse All</button>
+        </div>
+    </div>
+</div>
+
+<!-- BULK ACTION BAR (CLONE OR EXPORT SELECTED PACKAGE) -->
+<div class="bulk-action-bar" id="bulkActionBar">
+    <div class="d-flex align-items-center gap-2">
+        <span class="ke-badge-solid" id="bulkSelectedCountBadge">0 Selected</span>
+        <span class="small text-white">Deploy selected templates directly to a client store or export them as client-ready Excel files.</span>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="clearBulkSelections()">Clear</button>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="submitSelectedCostingSummary()">Print Costing Summary</button>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openExcelSyncModal(true)">Export Selected (.xlsx)</button>
+        <button type="button" class="btn btn-ke-primary btn-ke-sm" onclick="openBulkCloneModal()">Bulk Clone to Client</button>
+    </div>
+</div>
+
+<!-- MASTER RECIPES TABLE (GROUPED PARENT + VARIANT SUB-PORTIONS, SORTABLE COLUMNS) -->
+<div class="hq-card p-3">
+    <div class="table-responsive">
+        <table class="table table-hq m-0" id="masterRecipesTable">
+            <thead>
+                <tr>
+                    <th style="width: 36px;" class="text-center">
+                        <input type="checkbox" id="selectAllRecipesChk" class="ke-checkbox" title="Select all visible recipes" onchange="toggleSelectAllRecipes(this.checked)">
+                    </th>
+                    <th class="ke-sortable" data-sort-col="ref" data-sort-type="text" style="width: 112px;" onclick="sortRecipesTable(this)">
+                        Ref ID <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable" data-sort-col="name" data-sort-type="text" onclick="sortRecipesTable(this)">
+                        Parent Item / Variants <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable" data-sort-col="category" data-sort-type="text" onclick="sortRecipesTable(this)">
+                        Category / Type <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable text-end" data-sort-col="cost" data-sort-type="num" onclick="sortRecipesTable(this)">
+                        Master Cost <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable text-end" data-sort-col="price" data-sort-type="num" onclick="sortRecipesTable(this)">
+                        Target / Suggested <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable text-end" data-sort-col="fc" data-sort-type="num" onclick="sortRecipesTable(this)">
+                        FC % / Margin <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="text-end" style="width: 330px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="masterRecipesTbody">
+                {% for grp in parent_groups %}
+                    {% if grp.variant_count > 1 %}
+                    <!-- MULTI-VARIANT PARENT HEADER ROW -->
+                    <tr class="parent-group-row has-multi"
+                        data-group-id="{{ grp.group_id }}"
+                        data-search="{{ grp.search_text|e }}"
+                        data-categories="{{ grp.categories_all|join('||')|e }}"
+                        data-type="{{ grp.recipe_type }}"
+                        data-statuses="{{ grp.statuses|join('||')|e }}"
+                        data-variant-count="{{ grp.variant_count }}"
+                        data-sort-ref="{{ grp.first_ref_id|lower }}"
+                        data-sort-name="{{ grp.parent_name|lower }}"
+                        data-sort-category="{{ grp.category|lower }}"
+                        data-sort-cost="{{ grp.min_cost }}"
+                        data-sort-price="{{ grp.min_price }}"
+                        data-sort-fc="{{ grp.min_fc }}">
+                        <td class="text-center">
+                            <input type="checkbox" class="ke-checkbox parent-group-chk" data-group-id="{{ grp.group_id }}" title="Select all {{ grp.variant_count }} variants" onchange="toggleGroupCheckboxes('{{ grp.group_id }}', this.checked)">
+                        </td>
+                        <td class="font-monospace fw-bold">
+                            <div class="ke-crimson-accent">{{ grp.first_ref_id }}</div>
+                            <div class="mt-1">
+                                <span class="ke-badge-solid">{{ grp.variant_count }} Variants</span>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="expand-chevron-btn" id="chev-{{ grp.group_id }}" onclick="toggleVariantGroup('{{ grp.group_id }}')" title="Expand / Collapse variants">&#9656;</button>
+                                <div>
+                                    <div class="fw-bold text-white parent-title-clickable" onclick="toggleVariantGroup('{{ grp.group_id }}')">
+                                        {{ grp.parent_name }}
+                                    </div>
+                                    <div class="small ke-muted mt-1">
+                                        {% for v in grp.variants %}
+                                            <span class="ke-badge-dark me-1" style="font-size: 9.5px;">{{ v.Variant_Name }}</span>
+                                        {% endfor %}
+                                        {% if grp.total_clones > 0 %}
+                                            &bull; <span style="color: #6ee7b7;">Cloned {{ grp.total_clones }}x</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-white small">{{ grp.category }}</div>
+                            <div class="mt-1"><span class="ke-badge-dark">Menu Group</span></div>
+                        </td>
+                        <td class="text-end font-monospace fw-bold text-white">
+                            {% if grp.min_cost == grp.max_cost %}
+                                PHP {{ "{:,.2f}".format(grp.min_cost) }}
+                            {% else %}
+                                PHP {{ "{:,.2f}".format(grp.min_cost) }} – {{ "{:,.2f}".format(grp.max_cost) }}
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace fw-bold text-white">
+                            {% if grp.max_price > 0 %}
+                                {% if grp.min_price == grp.max_price %}
+                                    PHP {{ "{:,.2f}".format(grp.min_price) }}
+                                {% else %}
+                                    PHP {{ "{:,.2f}".format(grp.min_price) }} – {{ "{:,.2f}".format(grp.max_price) }}
+                                {% endif %}
+                            {% else %}
+                                <span class="ke-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace">
+                            {% if grp.max_price > 0 %}
+                                <div class="fw-bold {% if grp.max_fc > 35 %}ke-crimson-accent{% else %}text-white{% endif %}">
+                                    {% if grp.min_fc == grp.max_fc %}
+                                        {{ "%.1f"|format(grp.min_fc) }}%
+                                    {% else %}
+                                        {{ "%.1f"|format(grp.min_fc) }}% – {{ "%.1f"|format(grp.max_fc) }}%
+                                    {% endif %}
+                                </div>
+                                <small class="ke-muted">{{ grp.variant_count }} sizes/variants</small>
+                            {% else %}
+                                <span class="ke-muted small">Costing Only</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                <button type="button" class="btn btn-ke-primary btn-ke-sm" onclick="openCloneParentGroupModal('{{ grp.group_id }}')" title="Clone parent item together with all {{ grp.variant_count }} variants">
+                                    Clone All ({{ grp.variant_count }})
+                                </button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openAddVariantModal('{{ grp.first_ref_id }}')" title="Add another variant under {{ grp.parent_name }}">
+                                    + Var
+                                </button>
+                                <a href="/consultancy/recipes/{{ grp.first_ref_id }}/print?mode=grouped" target="_blank" class="btn btn-ke-outline btn-ke-sm" title="Print combined parent recipe card">
+                                    Print Group
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+
+                    <!-- VARIANT SUB-PORTION ROWS -->
+                    {% for rec in grp.variants %}
+                    <tr class="variant-sub-row d-none"
+                        data-parent-group="{{ grp.group_id }}"
+                        data-search="{{ rec.search_text|e }}">
+                        <td class="text-center">
+                            <input type="checkbox" class="ke-checkbox bulk-recipe-chk" data-group-id="{{ grp.group_id }}" value="{{ rec.Recipe_ID }}" onchange="onVariantCheckboxChanged('{{ grp.group_id }}')">
+                        </td>
+                        <td class="font-monospace small">
+                            <div class="ke-muted">{{ rec.Recipe_ID }}</div>
+                            <span class="{{ 'ke-badge-ok' if rec.Status == 'Active' else ('ke-badge-crimson' if rec.Status == 'R&D Draft' else 'ke-badge-dark') }}" style="font-size: 9px;">
+                                {{ rec.Status }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="variant-branch-indent">
+                                <div class="fw-bold text-white d-flex align-items-center flex-wrap gap-2">
+                                    <span class="ke-badge-crimson">{{ rec.Variant_Name }}</span>
+                                    <span>{{ rec.Recipe_Name }}</span>
+                                </div>
+                                <div class="small ke-muted mt-1">
+                                    {{ rec.ingredient_count }} line(s)
+                                    {% if rec.sub_recipe_links > 0 %}
+                                        &bull; <span class="ke-crimson-accent">{{ rec.sub_recipe_links }} Sub-Recipe link(s)</span>
+                                    {% endif %}
+                                    {% if rec.clone_count > 0 %}
+                                        &bull; <span style="color: #6ee7b7;">Cloned {{ rec.clone_count }}x</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="small ke-muted">{{ rec.Serving_Size }}</div>
+                        </td>
+                        <td class="text-end font-monospace fw-bold text-white">
+                            PHP {{ "{:,.2f}".format(rec.Total_Cost or 0.0) }}
+                        </td>
+                        <td class="text-end font-monospace">
+                            {% if rec.Target_Selling_Price and rec.Target_Selling_Price > 0 %}
+                                <div class="fw-bold text-white">PHP {{ "{:,.2f}".format(rec.Target_Selling_Price) }}</div>
+                            {% else %}
+                                <div class="ke-muted">—</div>
+                            {% endif %}
+                            {% if rec.suggested_price_rounded and rec.suggested_price_rounded > 0 %}
+                                <div class="small ke-muted" style="font-size: 10.5px;">
+                                    Sugg ({{ "%.0f"|format(rec.Target_Food_Cost_Pct or 28.0) }}%): PHP {{ "{:,.0f}".format(rec.suggested_price_rounded) }}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace">
+                            {% if rec.Target_Selling_Price and rec.Target_Selling_Price > 0 %}
+                                <div class="fw-bold {% if rec.Food_Cost_Pct > (rec.Target_Food_Cost_Pct or 35) %}ke-crimson-accent{% else %}text-white{% endif %}">
+                                    {{ "%.1f"|format(rec.Food_Cost_Pct) }}%
+                                </div>
+                                <small style="color: #6ee7b7;">PHP {{ "{:,.2f}".format(rec.Gross_Margin or 0.0) }}</small>
+                            {% else %}
+                                <span class="ke-muted small">Costing Only</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openCloneModal('{{ rec.Recipe_ID }}')" title="Clone only this variant">
+                                    Clone
+                                </button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openBatchScalerModal('{{ rec.Recipe_ID }}')">
+                                    Scale
+                                </button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEditRecipeModal('{{ rec.Recipe_ID }}')">
+                                    Edit
+                                </button>
+                                <a href="/consultancy/recipes/{{ rec.Recipe_ID }}/print?mode=single" target="_blank" class="btn btn-ke-outline btn-ke-sm">
+                                    Print
+                                </a>
+                                <form method="post" action="/consultancy/recipes" class="d-inline">
+                                    <input type="hidden" name="action_type" value="duplicate_recipe">
+                                    <input type="hidden" name="recipe_id" value="{{ rec.Recipe_ID }}">
+                                    <button type="submit" class="btn btn-ke-outline btn-ke-sm" title="Duplicate Recipe">Copy</button>
+                                </form>
+                                <form method="post" action="/consultancy/recipes" class="d-inline" onsubmit="return confirm('Delete Master Recipe {{ rec.Recipe_ID }}? Client stores that already cloned it will not be affected.');">
+                                    <input type="hidden" name="action_type" value="delete_recipe">
+                                    <input type="hidden" name="recipe_id" value="{{ rec.Recipe_ID }}">
+                                    <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Del</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+
+                    {% else %}
+                    <!-- SINGLE-VARIANT RECIPE OR SUB-RECIPE ROW -->
+                    {% set rec = grp.variants[0] %}
+                    <tr class="parent-group-row"
+                        data-group-id="{{ grp.group_id }}"
+                        data-search="{{ rec.search_text|e }}"
+                        data-categories="{{ grp.categories_all|join('||')|e }}"
+                        data-type="{{ rec.Recipe_Type }}"
+                        data-statuses="{{ rec.Status|e }}"
+                        data-variant-count="1"
+                        data-sort-ref="{{ rec.Recipe_ID|lower }}"
+                        data-sort-name="{{ rec.Recipe_Name|lower }}"
+                        data-sort-category="{{ (rec.Category or 'General')|lower }}"
+                        data-sort-cost="{{ rec.Total_Cost or 0.0 }}"
+                        data-sort-price="{{ rec.Target_Selling_Price or 0.0 }}"
+                        data-sort-fc="{{ rec.Food_Cost_Pct or 0.0 }}">
+                        <td class="text-center">
+                            <input type="checkbox" class="ke-checkbox bulk-recipe-chk" data-group-id="{{ grp.group_id }}" value="{{ rec.Recipe_ID }}" onchange="updateBulkSelectionBar()">
+                        </td>
+                        <td class="font-monospace fw-bold">
+                            <div class="ke-crimson-accent">{{ rec.Recipe_ID }}</div>
+                            <div class="mt-1">
+                                <span class="{{ 'ke-badge-ok' if rec.Status == 'Active' else ('ke-badge-crimson' if rec.Status == 'R&D Draft' else 'ke-badge-dark') }}">
+                                    {{ rec.Status }}
+                                </span>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-white d-flex align-items-center flex-wrap gap-1">
+                                <span>{{ rec.Recipe_Name }}</span>
+                                {% if rec.Variant_Name and rec.Variant_Name|lower != 'regular' %}
+                                    <span class="ke-badge-crimson">{{ rec.Variant_Name }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="small ke-muted mt-1">
+                                {{ rec.ingredient_count }} line(s)
+                                {% if rec.sub_recipe_links > 0 %}
+                                    &bull; <span class="ke-crimson-accent">{{ rec.sub_recipe_links }} Sub-Recipe link(s)</span>
+                                {% endif %}
+                                {% if rec.clone_count > 0 %}
+                                    &bull; <span style="color: #6ee7b7;">Cloned {{ rec.clone_count }}x</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-white small">{{ rec.Category }}</div>
+                            <div class="mt-1">
+                                {% if rec.Recipe_Type == 'SUB_RECIPE' %}
+                                    <span class="ke-badge-crimson">Sub-Recipe</span>
+                                    <span class="small ke-muted ms-1">{{ "{:g}".format(rec.Batch_Yield or 1.0) }} {{ rec.Yield_Unit }}</span>
+                                {% else %}
+                                    <span class="ke-badge-dark">Menu Item</span>
+                                    <span class="small ke-muted ms-1">{{ rec.Serving_Size }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="text-end font-monospace fw-bold text-white">
+                            PHP {{ "{:,.2f}".format(rec.Total_Cost or 0.0) }}
+                            {% if rec.Recipe_Type == 'SUB_RECIPE' and rec.Batch_Yield and rec.Batch_Yield > 0 %}
+                                <div class="small ke-muted" style="font-size: 11px;">
+                                    PHP {{ "%.4f"|format((rec.Total_Cost or 0.0) / rec.Batch_Yield) }}/{{ rec.Yield_Unit }}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace">
+                            {% if rec.Target_Selling_Price and rec.Target_Selling_Price > 0 %}
+                                <div class="fw-bold text-white">PHP {{ "{:,.2f}".format(rec.Target_Selling_Price) }}</div>
+                            {% else %}
+                                <div class="ke-muted">—</div>
+                            {% endif %}
+                            {% if rec.Recipe_Type != 'SUB_RECIPE' and rec.suggested_price_rounded and rec.suggested_price_rounded > 0 %}
+                                <div class="small ke-muted" style="font-size: 10.5px;">
+                                    Sugg ({{ "%.0f"|format(rec.Target_Food_Cost_Pct or 28.0) }}%): PHP {{ "{:,.0f}".format(rec.suggested_price_rounded) }}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace">
+                            {% if rec.Target_Selling_Price and rec.Target_Selling_Price > 0 %}
+                                <div class="fw-bold {% if rec.Food_Cost_Pct > (rec.Target_Food_Cost_Pct or 35) %}ke-crimson-accent{% else %}text-white{% endif %}">
+                                    {{ "%.1f"|format(rec.Food_Cost_Pct) }}%
+                                </div>
+                                <small style="color: #6ee7b7;">PHP {{ "{:,.2f}".format(rec.Gross_Margin or 0.0) }}</small>
+                            {% else %}
+                                <span class="ke-muted small">Costing Only</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                <button type="button" class="btn btn-ke-primary btn-ke-sm" onclick="openCloneModal('{{ rec.Recipe_ID }}')">
+                                    Clone
+                                </button>
+                                {% if rec.Recipe_Type != 'SUB_RECIPE' %}
+                                    <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openAddVariantModal('{{ rec.Recipe_ID }}')" title="Add a variant (e.g. Iced/Hot) under {{ rec.Parent_Item }}">
+                                        + Var
+                                    </button>
+                                {% endif %}
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openBatchScalerModal('{{ rec.Recipe_ID }}')">
+                                    Scale
+                                </button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEditRecipeModal('{{ rec.Recipe_ID }}')">
+                                    Edit
+                                </button>
+                                <a href="/consultancy/recipes/{{ rec.Recipe_ID }}/print" target="_blank" class="btn btn-ke-outline btn-ke-sm">
+                                    Print
+                                </a>
+                                <form method="post" action="/consultancy/recipes" class="d-inline" onsubmit="return confirm('Delete Master Recipe {{ rec.Recipe_ID }}? Client stores that already cloned it will not be affected.');">
+                                    <input type="hidden" name="action_type" value="delete_recipe">
+                                    <input type="hidden" name="recipe_id" value="{{ rec.Recipe_ID }}">
+                                    <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Del</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endif %}
+                {% else %}
+                <tr id="emptyMasterRecipesRow">
+                    <td colspan="8" class="text-center ke-muted py-5">
+                        No master recipes found. Click <b class="text-white">+ Create Master Recipe</b> or click <b class="text-white">Excel Sync</b> to import your existing store spreadsheets.
+                    </td>
+                </tr>
+                {% endfor %}
+                <tr id="noFilterMatchRow" class="d-none">
+                    <td colspan="8" class="text-center ke-muted py-5">
+                        No master recipes match your current search or filter criteria.
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+<!-- ====================================================================== -->
+<!-- TAB 2: MASTER INGREDIENT PANTRY (LIVE SEARCH + AUTO FILTER + SORT)     -->
+<!-- ====================================================================== -->
+<div class="hq-card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input type="text" id="livePantrySearch" value="{{ current_pantry_search }}" placeholder="Live search ingredient, brand, supplier, notes..."
+                   class="form-control form-control-sm ke-input" autocomplete="off" oninput="applyPantryFilters()">
+        </div>
+        <div class="col-md-3">
+            <select id="livePantryCategory" class="form-select form-select-sm ke-select" onchange="applyPantryFilters()">
+                <option value="All">All Pantry Categories</option>
+                {% for pcat in pantry_categories %}
+                    <option value="{{ pcat }}" {% if current_pantry_category == pcat %}selected{% endif %}>{{ pcat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-1">
+            <button type="button" class="btn btn-ke-outline btn-ke-sm w-100" onclick="resetPantryFilters()">Reset</button>
+        </div>
+        <div class="col-md-4 text-md-end">
+            <form method="post" action="/consultancy/pantry" class="d-inline" onsubmit="return confirm('Import all unlinked ingredients from existing Master Recipes into your Master Pantry?');">
+                <input type="hidden" name="action_type" value="sync_recipes_to_pantry">
+                <button type="submit" class="btn btn-ke-outline btn-ke-sm">Sync Existing Recipes to Pantry</button>
+            </form>
+        </div>
+    </div>
+    <div class="mt-2 pt-2" style="border-top: 1px solid #20222a;">
+        <small class="ke-muted" id="pantryCountLabel">Showing {{ pantry_items|length }} pantry ingredient(s)</small>
+    </div>
+</div>
+
+<div class="hq-card p-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h5 class="ke-section-title">Master Ingredient Pantry &amp; Reference Price List</h5>
+            <small class="ke-muted">Click any column header to sort. Updating a supplier pack price here automatically recalculates every linked Master Sub-Recipe and Menu Item.</small>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hq m-0" id="masterPantryTable">
+            <thead>
+                <tr>
+                    <th class="ke-sortable" data-sort-col="id" data-sort-type="text" style="width: 95px;" onclick="sortPantryTable(this)">
+                        ID <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable" data-sort-col="name" data-sort-type="text" onclick="sortPantryTable(this)">
+                        Ingredient &amp; Brand <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable" data-sort-col="category" data-sort-type="text" onclick="sortPantryTable(this)">
+                        Category <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable" data-sort-col="packcost" data-sort-type="num" onclick="sortPantryTable(this)">
+                        Commercial Pack Spec <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable text-end" data-sort-col="unitcost" data-sort-type="num" onclick="sortPantryTable(this)">
+                        Unit Cost <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable" data-sort-col="supplier" data-sort-type="text" onclick="sortPantryTable(this)">
+                        Supplier <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable text-center" data-sort-col="used" data-sort-type="num" onclick="sortPantryTable(this)">
+                        Used In <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="text-end" style="width: 155px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="masterPantryTbody">
+                {% for p in pantry_items %}
+                <tr class="pantry-item-row"
+                    data-search="{{ p.search_text|e }}"
+                    data-category="{{ (p.Category or 'General')|e }}"
+                    data-sort-id="{{ p.Master_Ing_ID|lower }}"
+                    data-sort-name="{{ p.Ingredient_Name|lower }}"
+                    data-sort-category="{{ (p.Category or 'General')|lower }}"
+                    data-sort-packcost="{{ p.Pack_Cost or 0.0 }}"
+                    data-sort-unitcost="{{ p.Unit_Cost or 0.0 }}"
+                    data-sort-supplier="{{ (p.Supplier or '')|lower }}"
+                    data-sort-used="{{ p.used_in_count or 0 }}">
+                    <td class="font-monospace ke-crimson-accent fw-bold">{{ p.Master_Ing_ID }}</td>
+                    <td>
+                        <div class="fw-bold text-white">{{ p.Ingredient_Name }}</div>
+                        {% if p.Brand %}<small class="ke-muted">{{ p.Brand }}</small>{% endif %}
+                    </td>
+                    <td><span class="ke-badge-dark">{{ p.Category }}</span></td>
+                    <td class="font-monospace small">
+                        1 {{ p.Purchase_Unit|capitalize }} = {{ "{:g}".format(p.Pack_Size or 1.0) }} {{ p.Unit }}
+                        {% if p.Yield_Pct is defined and p.Yield_Pct < 99.95 %}
+                            <span class="ke-badge-crimson ms-1" style="font-size: 9px;">{{ "{:g}".format(p.Yield_Pct) }}% EP ({{ "{:g}".format(p.ep_usable_qty) }} {{ p.Unit }})</span>
+                        {% endif %}
+                        <div class="ke-muted">PHP {{ "{:,.2f}".format(p.Pack_Cost or 0.0) }} / {{ p.Purchase_Unit }}</div>
+                    </td>
+                    <td class="text-end font-monospace fw-bold text-white">
+                        PHP {{ "%.4f"|format(p.Unit_Cost or 0.0) }}<span class="ke-muted small">/{{ p.Unit }}</span>
+                        {% if p.Yield_Pct is defined and p.Yield_Pct < 99.95 %}
+                            <div class="small ke-crimson-accent" style="font-size: 10px;">EP Effective Cost</div>
+                        {% endif %}
+                    </td>
+                    <td class="small ke-muted">{{ p.Supplier or '—' }}</td>
+                    <td class="text-center">
+                        <span class="{{ 'ke-badge-ok' if p.used_in_count > 0 else 'ke-badge-dark' }}">
+                            {{ p.used_in_count }} recipe(s)
+                        </span>
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1">
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEditPantryModal('{{ p.Master_Ing_ID }}')">Edit</button>
+                            <form method="post" action="/consultancy/pantry" class="d-inline" onsubmit="return confirm('Remove {{ p.Ingredient_Name }} from Master Pantry? Existing recipes will keep their last saved cost.');">
+                                <input type="hidden" name="action_type" value="delete_pantry_item">
+                                <input type="hidden" name="master_ing_id" value="{{ p.Master_Ing_ID }}">
+                                <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Del</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" class="text-center ke-muted py-5">
+                        Your Master Pantry is empty. Click <b class="text-white">+ Add Pantry Ingredient</b> or click <b class="text-white">Excel Sync</b> to import an existing `export_ingredients_*.xlsx` file.
+                    </td>
+                </tr>
+                {% endfor %}
+                <tr id="noPantryMatchRow" class="d-none">
+                    <td colspan="8" class="text-center ke-muted py-5">
+                        No pantry ingredients match your current search or category filter.
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- ====================================================================== -->
+<!-- MODAL 1: CREATE / EDIT MASTER RECIPE                                   -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="recipeEditorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/recipes" id="masterRecipeForm">
+                <input type="hidden" name="action_type" id="mrActionType" value="create_recipe">
+                <input type="hidden" name="recipe_id" id="mrRecipeId" value="">
+
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" id="mrModalTitle">Create Master Recipe Template</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body p-4" style="max-height: 78vh; overflow-y: auto;">
+                    <!-- BASIC DETAILS (WITH PARENT ITEM & VARIANT PARITY) -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Recipe Name *</label>
+                            <input type="text" name="recipe_name" id="mrName" required placeholder="e.g. Spanish Latte" class="form-control ke-input" oninput="syncParentFromRecipeName()">
+                        </div>
+                        <div class="col-md-3" id="mrParentGroup">
+                            <label class="form-label-hq">Parent Item (Variant Group)</label>
+                            <input type="text" name="parent_item" id="mrParentItem" placeholder="e.g. Spanish Latte" class="form-control ke-input" oninput="markParentManuallyEdited()">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label-hq">Variant / Size</label>
+                            <input type="text" name="variant_name" id="mrVariant" value="Regular" placeholder="e.g. Iced, Hot, 16oz" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label-hq">Category</label>
+                            <input type="text" name="category" id="mrCategory" list="mrCategoryDatalist" value="Espresso Based" class="form-control ke-input">
+                            <datalist id="mrCategoryDatalist">
+                                {% for cat in categories %}
+                                    <option value="{{ cat }}"></option>
+                                {% endfor %}
+                            </datalist>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label-hq">Status</label>
+                            <select name="status" id="mrStatus" class="form-select ke-select">
+                                <option value="Active">Active</option>
+                                <option value="R&D Draft">R&amp;D Draft</option>
+                                <option value="Archived">Archived</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Template Type</label>
+                            <select name="recipe_type" id="mrType" class="form-select ke-select fw-bold" onchange="toggleRecipeTypeFields()">
+                                <option value="MENU_ITEM">Menu Item (Final Dish / Drink)</option>
+                                <option value="SUB_RECIPE">Sub-Recipe (Prepped Sauce / Base)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3" id="mrServingGroup">
+                            <label class="form-label-hq">Serving Size / Glassware</label>
+                            <input type="text" name="serving_size" id="mrServingSize" value="1 serving" placeholder="e.g. 16oz Cup / 1 Plate" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3 d-none" id="mrYieldGroup">
+                            <label class="form-label-hq ke-crimson-accent">Batch Yield &amp; Unit</label>
+                            <div class="input-group">
+                                <input type="number" step="any" min="0.001" name="batch_yield" id="mrBatchYield" value="1000" class="form-control ke-input font-monospace" oninput="recalcMasterCosting()">
+                                <input type="text" name="yield_unit" id="mrYieldUnit" value="ml" class="form-control ke-input font-monospace" style="max-width: 75px;">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Target Selling Price (PHP)</label>
+                            <input type="number" step="0.01" min="0" name="target_selling_price" id="mrTargetPrice" value="0.00" class="form-control ke-input font-monospace fw-bold" oninput="recalcMasterCosting()">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Allergens</label>
+                            <input type="text" name="allergens" id="mrAllergens" placeholder="e.g. Dairy, Tree Nuts, Gluten" class="form-control ke-input">
+                        </div>
+                    </div>
+
+                    <!-- TARGET FOOD COST % + PH 12% VAT PRICE SUGGESTER -->
+                    <div class="vat-suggester-box" id="mrVatSuggesterBox">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-2">
+                                <label class="form-label-hq mb-1">Target FC %</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" step="0.5" min="5" max="90" name="target_food_cost_pct" id="mrTargetFcPct" value="28" class="form-control ke-input font-monospace fw-bold" oninput="recalcMasterCosting()">
+                                    <span class="input-group-text bg-dark border-secondary text-secondary">%</span>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq mb-1">Tax / VAT Basis</label>
+                                <select name="vat_mode" id="mrVatMode" class="form-select form-select-sm ke-select" onchange="recalcMasterCosting()">
+                                    <option value="VAT_INCLUSIVE">PH 12% VAT-Inclusive</option>
+                                    <option value="NON_VAT">Non-VAT (3% Percentage Tax)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 font-monospace">
+                                <div class="small ke-muted" style="font-size: 10.5px; text-transform: uppercase;">Suggested Menu Price</div>
+                                <div class="d-flex align-items-baseline gap-2">
+                                    <span class="fw-bold text-white fs-6" id="mrSuggRounded">PHP 0.00</span>
+                                    <span class="small ke-muted" id="mrSuggExact">(Exact: PHP 0.00)</span>
+                                </div>
+                            </div>
+                            <div class="col-md-3 text-md-end">
+                                <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm w-100" onclick="applySuggestedPrice()">
+                                    Apply Suggested Price
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- INGREDIENTS & LINKED SUB-RECIPES MATRIX -->
+                    <div class="pt-3 mb-4" style="border-top: 1px solid #262830;">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <label class="form-label-hq m-0" style="color: #fca5a5;">Ingredients, Linked Sub-Recipes &amp; Exact Grammage</label>
+                            <div class="form-check m-0">
+                                <input class="form-check-input" type="checkbox" name="auto_save_pantry" value="yes" id="mrAutoSavePantry" checked>
+                                <label class="form-check-label small ke-muted" for="mrAutoSavePantry">Auto-save newly typed ingredients to Master Pantry</label>
+                            </div>
+                        </div>
+
+                        <div id="mrIngredientsContainer"></div>
+
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="addMasterIngredientRow()">
+                                + Add Ingredient Line
+                            </button>
+                            <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm" onclick="addMasterSubRecipeRow()" {% if not sub_recipes_list %}title="Create a Sub-Recipe template first to link it here"{% endif %}>
+                                + Link Master Sub-Recipe
+                            </button>
+                        </div>
+
+                        <!-- LIVE COSTING SUMMARY STRIP -->
+                        <div class="costing-strip">
+                            <div class="row g-2 font-monospace align-items-center">
+                                <div class="col-6 col-md-3">
+                                    <div class="ke-muted" style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px;">Total Recipe Cost</div>
+                                    <div class="text-white fw-bold fs-5" id="mrSummaryCost">PHP 0.00</div>
+                                    <div class="small ke-muted" id="mrSummaryPerYield" style="font-size: 10.5px;"></div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="ke-muted" style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px;">Target Selling Price</div>
+                                    <div class="text-white fw-bold fs-5" id="mrSummaryPrice">PHP 0.00</div>
+                                    <div class="small ke-muted" id="mrSummaryNetVat" style="font-size: 10.5px;"></div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="ke-muted" style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px;">Actual Food Cost %</div>
+                                    <div class="ke-crimson-accent fw-bold fs-5" id="mrSummaryFcPct">0.0%</div>
+                                    <div class="small ke-muted" id="mrSummaryFcNetVat" style="font-size: 10.5px;"></div>
+                                </div>
+                                <div class="col-6 col-md-3 text-md-end">
+                                    <div class="ke-muted" style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px;">Gross Profit / Serving</div>
+                                    <div class="fw-bold fs-5" style="color: #6ee7b7;" id="mrSummaryMargin">PHP 0.00</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SOP PROCEDURES, PLATING GUIDE & FOOD SAFETY (SYNCS TO CLIENT Recipe_Guides) -->
+                    <div class="pt-3" style="border-top: 1px solid #262830;">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label-hq">Storage Location</label>
+                                <input type="text" name="storage_location" id="mrStorageLoc" placeholder="e.g. Chiller (2-4C), Freezer, Ambient" class="form-control form-control-sm ke-input">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-hq">Shelf Life</label>
+                                <input type="text" name="shelf_life" id="mrShelfLife" placeholder="e.g. 2 Days, 5 Days, 7 Days" class="form-control form-control-sm ke-input">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-hq">Prep Time</label>
+                                <input type="text" name="prep_time" id="mrPrepTime" placeholder="e.g. 5 Mins, 15 Mins, 24 Hours" class="form-control form-control-sm ke-input">
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label-hq">Step-by-Step Preparation Procedures (One Step Per Line)</label>
+                                <textarea name="prep_procedures" id="mrProcedures" rows="5" placeholder="Pull 2 shots of espresso (18g dose, 36g yield).&#10;Mix condensed milk into hot espresso.&#10;Fill 16oz cup with ice, add cold milk, pour espresso mix on top." class="form-control ke-input"></textarea>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-hq">Plating / Presentation &amp; Description</label>
+                                <textarea name="plating_guide" id="mrPlating" rows="5" placeholder="Glassware: Clear 16oz PET cup with flat lid.&#10;Layering: Distinct espresso float over milk.&#10;Garnish: Dusting of cinnamon powder; serve with stir stick." class="form-control ke-input"></textarea>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-hq">Equipment &amp; Calibration Specs</label>
+                                <textarea name="equipment_notes" id="mrEquipment" rows="3" placeholder="e.g. Espresso machine 93C, 9 bar; Grinder setting 2.4; Blender pulse 15s." class="form-control ke-input"></textarea>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-hq">Food Safety &amp; Holding Notes</label>
+                                <textarea name="storage_shelf_life" id="mrStorage" rows="3" placeholder="e.g. Serve immediately below 5C (iced) or above 65C (hot). Label batch with FIFO prep date and expiry." class="form-control ke-input"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="mrSubmitBtn">Save Master Recipe</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: ADD / EDIT MASTER PANTRY INGREDIENT                           -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="pantryEditorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/pantry">
+                <input type="hidden" name="action_type" id="pmActionType" value="add_pantry_item">
+                <input type="hidden" name="master_ing_id" id="pmIngId" value="">
+                <input type="hidden" name="cost_basis" id="pmCostBasis" value="pack">
+
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" id="pmModalTitle">Add Pantry Ingredient</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-5">
+                            <label class="form-label-hq">Ingredient Name *</label>
+                            <input type="text" name="ingredient_name" id="pmName" required placeholder="e.g. Fresh Milk" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Brand (Optional)</label>
+                            <input type="text" name="brand" id="pmBrand" placeholder="e.g. Laciate, Shott" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Pantry Category</label>
+                            <input type="text" name="category" id="pmCategory" list="pmCategoryDatalist" value="General" class="form-control ke-input">
+                            <datalist id="pmCategoryDatalist">
+                                {% for pcat in pantry_categories %}
+                                    <option value="{{ pcat }}"></option>
+                                {% endfor %}
+                            </datalist>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Base Recipe Unit *</label>
+                            <select name="unit" id="pmUnit" class="form-select ke-select">
+                                {% for u in units %}
+                                    <option value="{{ u }}">{{ u }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Purchase Pack Label</label>
+                            <input type="text" name="purchase_unit" id="pmPurchaseUnit" value="Pack" placeholder="e.g. Bottle, Carton, Pack" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Pack Net Content *</label>
+                            <input type="number" step="any" min="0.0001" name="pack_size" id="pmPackSize" value="1000" required class="form-control ke-input font-monospace" oninput="recalcPantryModal('pack')">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq" style="color: #fca5a5;">Pack Price (PHP) *</label>
+                            <input type="number" step="0.01" min="0" name="pack_cost" id="pmPackCost" value="0.00" required class="form-control ke-input font-monospace fw-bold" oninput="recalcPantryModal('pack')">
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label-hq" style="color: #fca5a5;">Edible Yield % (AP &rarr; EP)</label>
+                            <div class="input-group">
+                                <input type="number" step="0.5" min="1" max="100" name="yield_pct" id="pmYieldPct" value="100" required class="form-control ke-input font-monospace fw-bold" oninput="recalcPantryModal('pack')">
+                                <span class="input-group-text bg-dark border-secondary text-secondary">%</span>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Effective EP Unit Cost</label>
+                            <input type="number" step="any" min="0" name="unit_cost" id="pmUnitCost" value="0.0000" class="form-control ke-input font-monospace fw-bold" oninput="recalcPantryModal('unit')">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Reference Supplier</label>
+                            <input type="text" name="supplier" id="pmSupplier" placeholder="e.g. Shott, S&R, Local Market" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Notes / Spec</label>
+                            <input type="text" name="notes" id="pmNotes" placeholder="e.g. Trimmed weight / wholesale" class="form-control ke-input">
+                        </div>
+                    </div>
+
+                    <div class="p-2 rounded small d-flex justify-content-between align-items-center flex-wrap gap-2" style="background: #0b0c0f; border: 1px solid #262830;">
+                        <span class="ke-muted" id="pmEpPreviewText">Usable EP Yield: 1,000 g (100% yield). Updating a Pantry price recalculates all linked recipes.</span>
+                        <span class="font-monospace fw-bold" style="color: #6ee7b7;" id="pmEpCostPreview">EP: PHP 0.0000/unit</span>
+                    </div>
+                </div>
+
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="pmSubmitBtn">Save Pantry Ingredient</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 3: 1-CLICK SINGLE CLONE TO CLIENT STORE                          -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="cloneToClientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" id="cloneRecipeForm" action="">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="ke-section-title m-0">Clone Master Recipe to Client Store</h5>
+                        <small class="ke-muted" id="cloneSourceLabel"></small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq" style="color: #fca5a5;">1. Select Target Client Store *</label>
+                            <select name="target_client" id="cloneTargetClient" required class="form-select ke-select fw-bold" onchange="runCloneDryPreview()">
+                                <option value="" disabled selected>Choose client store...</option>
+                                {% for c in clients %}
+                                    <option value="{{ c.username }}">{{ c.username|upper }} ({{ c.business_mode|upper }} | {{ c.status }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">2. Display Name in Client Store *</label>
+                            <input type="text" name="clone_name" id="cloneNameInput" required class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6" id="cloneParentGroup">
+                            <label class="form-label-hq">3. Parent Item (Groups Variants in Store)</label>
+                            <input type="text" name="clone_parent_item" id="cloneParentInput" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6" id="cloneVariantGroup">
+                            <label class="form-label-hq">4. Variant Name</label>
+                            <input type="text" name="clone_variant_name" id="cloneVariantInput" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">5. Category in Client Store</label>
+                            <input type="text" name="clone_category" id="cloneCategoryInput" required class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6" id="clonePriceGroup">
+                            <label class="form-label-hq">6. Client Selling Price (PHP)</label>
+                            <input type="number" step="0.01" min="0" name="clone_selling_price" id="clonePriceInput" class="form-control ke-input font-monospace fw-bold" oninput="updateCloneMarginDisplay()">
+                        </div>
+                        <div class="col-md-6 d-none" id="cloneYieldGroup">
+                            <label class="form-label-hq">6. Client Batch Yield</label>
+                            <input type="number" step="any" min="0.001" name="clone_batch_yield" id="cloneYieldInput" class="form-control ke-input font-monospace fw-bold">
+                        </div>
+                    </div>
+
+                    <div class="clone-preview-box">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <span class="fw-bold text-white small text-uppercase" style="letter-spacing: 0.7px;">Ingredient Matching &amp; Client Cost Preview</span>
+                            <span class="small font-monospace ke-crimson-accent" id="clonePreviewBadge">Select a client store to inspect</span>
+                        </div>
+                        <div id="clonePreviewContent" class="small ke-muted">
+                            Choosing a client store will safely scan their Ingredients list (read-only). Empty stores automatically receive all required raw ingredients, prepped sub-recipes, and procedures.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="cloneConfirmBtn" disabled>
+                        Confirm &amp; Clone to Client Store
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 4: CLONE PARENT + ALL VARIANTS / BULK CLONE WIZARD               -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="bulkCloneModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/recipes/bulk-clone" id="bulkCloneForm">
+                <div id="bulkHiddenIdsContainer"></div>
+
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="ke-section-title m-0" id="bulkCloneTitle">Bulk Clone Master Package to Client Store</h5>
+                        <small class="ke-muted" id="bulkCloneSubtitle">0 recipes queued</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
+                    <div class="row g-3 mb-3 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label-hq" style="color: #fca5a5;">1. Select Target Client Store *</label>
+                            <select name="target_client" id="bulkTargetClient" required class="form-select ke-select fw-bold" onchange="runBulkClonePreview()">
+                                <option value="" disabled selected>Choose client store...</option>
+                                {% for c in clients %}
+                                    <option value="{{ c.username }}">{{ c.username|upper }} ({{ c.business_mode|upper }} | {{ c.status }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">2. Category Override (Optional)</label>
+                            <input type="text" name="override_category" id="bulkOverrideCategory" placeholder="Leave blank to keep Master Category" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" name="skip_existing" value="yes" id="bulkSkipExisting" checked>
+                                <label class="form-check-label small text-white fw-bold" for="bulkSkipExisting">Skip existing items</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="clone-preview-box">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <span class="fw-bold text-white small text-uppercase" style="letter-spacing: 0.7px;">Deployment Dry-Run &amp; Per-Variant Client Pricing</span>
+                            <span class="small font-monospace ke-crimson-accent" id="bulkPreviewBadge">Select a client store to scan</span>
+                        </div>
+                        <div id="bulkPreviewContent" class="small ke-muted">
+                            Sub-Recipes are automatically cloned before Menu Items so linked bases, variants, and procedures connect cleanly—even on an empty store.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="bulkCloneConfirmBtn" disabled>
+                        Confirm &amp; Deploy to Client Store
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 5: BATCH / SIZE SCALER (R&D & CATERING MULTIPLIER)               -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="batchScalerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="ke-section-title m-0">Batch &amp; Yield Scaler</h5>
+                    <small class="ke-muted" id="scalerRecipeLabel"></small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-3 rounded" style="background: #0b0c0f; border: 1px solid #262830;">
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-ke-outline btn-ke-sm scale-preset-btn" data-scale="0.5" onclick="setScalerMultiplier(0.5)">0.5x</button>
+                        <button type="button" class="btn btn-ke-outline btn-ke-sm scale-preset-btn active" data-scale="1" onclick="setScalerMultiplier(1)">1x</button>
+                        <button type="button" class="btn btn-ke-outline btn-ke-sm scale-preset-btn" data-scale="2" onclick="setScalerMultiplier(2)">2x</button>
+                        <button type="button" class="btn btn-ke-outline btn-ke-sm scale-preset-btn" data-scale="3" onclick="setScalerMultiplier(3)">3x</button>
+                        <button type="button" class="btn btn-ke-outline btn-ke-sm scale-preset-btn" data-scale="5" onclick="setScalerMultiplier(5)">5x</button>
+                        <button type="button" class="btn btn-ke-outline btn-ke-sm scale-preset-btn" data-scale="10" onclick="setScalerMultiplier(10)">10x</button>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <label class="small ke-muted fw-bold text-uppercase mb-0">Custom:</label>
+                        <input type="number" step="0.1" min="0.1" max="100" id="scalerCustomInput" value="1" class="form-control form-control-sm ke-input font-monospace text-end fw-bold" style="width: 85px;" oninput="renderScalerTable(parseFloat(this.value) || 1)">
+                        <span class="small ke-muted fw-bold">x</span>
+                    </div>
+                </div>
+
+                <div class="row g-2 mb-3 font-monospace">
+                    <div class="col-md-4">
+                        <div class="p-2 rounded" style="background: #0b0c0f; border: 1px solid #262830;">
+                            <div class="ke-muted" style="font-size: 10px; text-transform: uppercase;">Scaled Output</div>
+                            <div class="fw-bold text-white" id="scalerOutputYield">—</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-2 rounded" style="background: #0b0c0f; border: 1px solid #262830;">
+                            <div class="ke-muted" style="font-size: 10px; text-transform: uppercase;">Scaled Total Cost</div>
+                            <div class="fw-bold ke-crimson-accent" id="scalerTotalCost">PHP 0.00</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-2 rounded" style="background: #0b0c0f; border: 1px solid #262830;">
+                            <div class="ke-muted" style="font-size: 10px; text-transform: uppercase;">Scaled Sales Value</div>
+                            <div class="fw-bold" style="color: #6ee7b7;" id="scalerTotalRev">PHP 0.00</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-sm table-hq mb-0">
+                        <thead>
+                            <tr>
+                                <th>Ingredient / Sub-Recipe</th>
+                                <th class="text-end">Base (1x)</th>
+                                <th class="text-end" style="color: #fca5a5 !important;">Scaled Qty</th>
+                                <th class="text-end">Scaled Cost</th>
+                            </tr>
+                        </thead>
+                        <tbody id="scalerTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-hq-footer d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-ke-outline" data-bs-dismiss="modal">Close</button>
+                <a href="#" target="_blank" id="scalerPrintLink" class="btn btn-ke-primary">Open Printable Card at This Scale</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 6: 4-FILE EXCEL IMPORT & EXPORT SYNC (CLIENT-STORE COMPATIBLE)   -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="excelSyncModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="ke-section-title m-0">Excel Import &amp; Export Sync (.xlsx)</h5>
+                    <small class="ke-muted">1-to-1 compatible with Client Store Settings &rarr; Bulk Excel &amp; CSV Data Sync (Data, Procedures, Reference_List &amp; Instructions).</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-4">
+                    <div class="col-lg-6">
+                        <div class="ke-panel-box">
+                            <div class="form-label-hq mb-1" style="color: #fca5a5;">Import Store Spreadsheets Into Consultancy HQ</div>
+                            <p class="small ke-muted mb-3">
+                                Upload existing client export files to build your Master Library quickly. Recommended import order:
+                                <span class="step-chip">1. Ingredients</span>
+                                <span class="step-chip">2. Prep Recipes</span>
+                                <span class="step-chip">3. Products</span>
+                                <span class="step-chip">4. Menu Recipes</span>
+                            </p>
+
+                            <form method="post" action="/consultancy/recipes/import-excel" enctype="multipart/form-data">
+                                <div class="mb-3">
+                                    <label class="form-label-hq">1. Choose File Type *</label>
+                                    <select name="import_target" id="excelImportTarget" class="form-select ke-select fw-bold">
+                                        <option value="ingredients">1. Ingredients (export_ingredients_*.xlsx -> Master Pantry + Prepped Headers)</option>
+                                        <option value="prep_recipes">2. Kitchen Prep Sub-Recipes (export_prep_recipes_*.xlsx + Procedures)</option>
+                                        <option value="products">3. Menu Products (export_products_*.xlsx -> Parent/Variant &amp; Prices)</option>
+                                        <option value="recipes">4. Menu Recipes (export_recipes_*.xlsx + Procedures)</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label-hq">2. Duplicate Handling</label>
+                                    <select name="duplicate_policy" class="form-select ke-select">
+                                        <option value="update_existing">Update existing matching items &amp; recalculate costs</option>
+                                        <option value="skip_existing">Skip items that already exist in Consultancy HQ</option>
+                                    </select>
+                                </div>
+                                <div class="mb-4">
+                                    <label class="form-label-hq">3. Select Excel (.xlsx) or CSV File *</label>
+                                    <input type="file" name="excel_file" accept=".xlsx,.xls,.csv" required class="form-control ke-input">
+                                </div>
+                                <button type="submit" class="btn btn-ke-primary w-100">
+                                    Upload &amp; Import Into Master Library
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-6">
+                        <div class="ke-panel-box">
+                            <div class="form-label-hq mb-1" style="color: #fca5a5;">Export Master Library for Client Bulk Upload</div>
+                            <p class="small ke-muted mb-3">
+                                Generates color-coded Excel workbooks with dropdowns and Procedures tabs ready to upload directly into any client store's <b>Settings &rarr; Data Sync</b>.
+                            </p>
+
+                            <div class="mb-3 p-2 rounded d-flex justify-content-between align-items-center flex-wrap gap-2" style="background: #131418; border: 1px solid #262830;">
+                                <span class="small fw-bold text-white text-uppercase" style="letter-spacing: 0.6px;">Export Scope:</span>
+                                <div class="d-flex gap-3">
+                                    <div class="form-check m-0">
+                                        <input class="form-check-input" type="radio" name="exportScopeRadio" id="exportScopeAll" value="all" checked onchange="syncExportScopeHidden()">
+                                        <label class="form-check-label small text-white" for="exportScopeAll">Full Master Library</label>
+                                    </div>
+                                    <div class="form-check m-0">
+                                        <input class="form-check-input" type="radio" name="exportScopeRadio" id="exportScopeSelected" value="selected" onchange="syncExportScopeHidden()">
+                                        <label class="form-check-label small text-white" for="exportScopeSelected" id="exportSelectedLabel">Selected Only (0)</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="d-grid gap-2">
+                                <form method="post" action="/consultancy/recipes/export-excel" class="excel-export-form">
+                                    <input type="hidden" name="export_target" value="ingredients">
+                                    <div class="export-selected-ids-slot"></div>
+                                    <button type="submit" class="btn btn-ke-outline w-100 text-start d-flex justify-content-between align-items-center">
+                                        <span>1. Download Ingredients &amp; Prepped (.xlsx)</span>
+                                        <span class="ke-badge-dark">RAW + PREPPED</span>
+                                    </button>
+                                </form>
+                                <form method="post" action="/consultancy/recipes/export-excel" class="excel-export-form">
+                                    <input type="hidden" name="export_target" value="prep_recipes">
+                                    <div class="export-selected-ids-slot"></div>
+                                    <button type="submit" class="btn btn-ke-outline w-100 text-start d-flex justify-content-between align-items-center">
+                                        <span>2. Download Prep Sub-Recipes (.xlsx)</span>
+                                        <span class="ke-badge-dark">BOM + Procedures</span>
+                                    </button>
+                                </form>
+                                <form method="post" action="/consultancy/recipes/export-excel" class="excel-export-form">
+                                    <input type="hidden" name="export_target" value="products">
+                                    <div class="export-selected-ids-slot"></div>
+                                    <button type="submit" class="btn btn-ke-outline w-100 text-start d-flex justify-content-between align-items-center">
+                                        <span>3. Download Menu Products (.xlsx)</span>
+                                        <span class="ke-badge-dark">Parent + Variant</span>
+                                    </button>
+                                </form>
+                                <form method="post" action="/consultancy/recipes/export-excel" class="excel-export-form">
+                                    <input type="hidden" name="export_target" value="recipes">
+                                    <div class="export-selected-ids-slot"></div>
+                                    <button type="submit" class="btn btn-ke-outline w-100 text-start d-flex justify-content-between align-items-center">
+                                        <span>4. Download Menu Recipes (.xlsx)</span>
+                                        <span class="ke-badge-dark">BOM + Procedures</span>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 7: MASTER CATEGORIES MANAGER (MENU & PANTRY SCOPES)              -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="categoriesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="ke-section-title m-0">Manage Master Categories</h5>
+                    <small class="ke-muted">Add, rename (auto-updates all linked recipes or pantry items), or remove categories.</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
+                <div class="row g-4">
+                    <div class="col-lg-6">
+                        <div class="ke-panel-box">
+                            <div class="form-label-hq mb-2" style="color: #fca5a5;">Menu Recipe Categories ({{ menu_cat_rows|length }})</div>
+                            <form method="post" action="/consultancy/categories" class="d-flex gap-2 mb-3">
+                                <input type="hidden" name="action_type" value="add_category">
+                                <input type="hidden" name="scope" value="MENU">
+                                <input type="hidden" name="return_view" value="{{ active_view }}">
+                                <input type="text" name="category_name" required placeholder="New menu category (e.g. Signature Drinks)" class="form-control form-control-sm ke-input">
+                                <button type="submit" class="btn btn-ke-primary btn-ke-sm" style="white-space: nowrap;">+ Add</button>
+                            </form>
+
+                            <div class="d-flex flex-column gap-2" style="max-height: 360px; overflow-y: auto;">
+                                {% for c in menu_cat_rows %}
+                                <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded" style="background: #131418; border: 1px solid #262830;">
+                                    <form method="post" action="/consultancy/categories" class="d-flex flex-grow-1 gap-1 align-items-center">
+                                        <input type="hidden" name="action_type" value="rename_category">
+                                        <input type="hidden" name="category_id" value="{{ c.Category_ID }}">
+                                        <input type="hidden" name="return_view" value="{{ active_view }}">
+                                        <input type="text" name="new_name" value="{{ c.Category_Name }}" required class="form-control form-control-sm ke-input">
+                                        <button type="submit" class="btn btn-ke-outline btn-ke-sm">Save</button>
+                                    </form>
+                                    <form method="post" action="/consultancy/categories" onsubmit="return confirm('Remove category {{ c.Category_Name }} from list?');">
+                                        <input type="hidden" name="action_type" value="delete_category">
+                                        <input type="hidden" name="category_id" value="{{ c.Category_ID }}">
+                                        <input type="hidden" name="return_view" value="{{ active_view }}">
+                                        <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">X</button>
+                                    </form>
+                                </div>
+                                {% else %}
+                                <div class="small ke-muted text-center py-3">No menu categories registered.</div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-6">
+                        <div class="ke-panel-box">
+                            <div class="form-label-hq mb-2" style="color: #fca5a5;">Master Pantry Categories ({{ pantry_cat_rows|length }})</div>
+                            <form method="post" action="/consultancy/categories" class="d-flex gap-2 mb-3">
+                                <input type="hidden" name="action_type" value="add_category">
+                                <input type="hidden" name="scope" value="PANTRY">
+                                <input type="hidden" name="return_view" value="{{ active_view }}">
+                                <input type="text" name="category_name" required placeholder="New pantry category (e.g. Packaging)" class="form-control form-control-sm ke-input">
+                                <button type="submit" class="btn btn-ke-primary btn-ke-sm" style="white-space: nowrap;">+ Add</button>
+                            </form>
+
+                            <div class="d-flex flex-column gap-2" style="max-height: 360px; overflow-y: auto;">
+                                {% for pc in pantry_cat_rows %}
+                                <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded" style="background: #131418; border: 1px solid #262830;">
+                                    <form method="post" action="/consultancy/categories" class="d-flex flex-grow-1 gap-1 align-items-center">
+                                        <input type="hidden" name="action_type" value="rename_category">
+                                        <input type="hidden" name="category_id" value="{{ pc.Category_ID }}">
+                                        <input type="hidden" name="return_view" value="{{ active_view }}">
+                                        <input type="text" name="new_name" value="{{ pc.Category_Name }}" required class="form-control form-control-sm ke-input">
+                                        <button type="submit" class="btn btn-ke-outline btn-ke-sm">Save</button>
+                                    </form>
+                                    <form method="post" action="/consultancy/categories" onsubmit="return confirm('Remove pantry category {{ pc.Category_Name }} from list?');">
+                                        <input type="hidden" name="action_type" value="delete_category">
+                                        <input type="hidden" name="category_id" value="{{ pc.Category_ID }}">
+                                        <input type="hidden" name="return_view" value="{{ active_view }}">
+                                        <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">X</button>
+                                    </form>
+                                </div>
+                                {% else %}
+                                <div class="small ke-muted text-center py-3">No pantry categories registered.</div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- HIDDEN FORM FOR SELECTED MENU COSTING SUMMARY -->
+<form method="post" action="/consultancy/recipes/costing-summary" target="_blank" id="selectedCostingSummaryForm" class="d-none">
+    <div id="costingSummaryHiddenIds"></div>
+</form>
+
+<!-- ====================================================================== -->
+<!-- MODAL 8: PULL FROM CLIENT STORE (REVERSE CLONE -> CONSULTANCY HQ)      -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="pullFromClientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/recipes/pull-from-client" id="pullFromClientForm">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="ke-section-title m-0">Pull Recipes from Client Store (Reverse Clone)</h5>
+                        <small class="ke-muted">Import dishes, drinks, prepped sub-recipes, BOMs, and procedures built on-site in a client store back into your Master Library.</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body p-4" style="max-height: 76vh; overflow-y: auto;">
+                    <div class="row g-3 mb-3 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label-hq" style="color: #fca5a5;">1. Select Source Client Store *</label>
+                            <select name="source_client" id="pullSourceClient" required class="form-select ke-select fw-bold" onchange="loadClientItemsForPull()">
+                                <option value="" disabled selected>Choose client store to inspect...</option>
+                                {% for c in clients %}
+                                    <option value="{{ c.username }}">{{ c.username|upper }} ({{ c.business_mode|upper }} | {{ c.status }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">2. If Recipe Already Exists in HQ</label>
+                            <select name="duplicate_policy" class="form-select ke-select">
+                                <option value="skip_existing">Skip existing HQ templates (Safe)</option>
+                                <option value="update_existing">Update existing HQ recipe &amp; procedures</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">3. Quick Filter</label>
+                            <input type="text" id="pullSearchInput" placeholder="Search client items..." class="form-control ke-input" oninput="filterPullClientTable()">
+                        </div>
+                    </div>
+
+                    <div class="clone-preview-box">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <span class="fw-bold text-white small text-uppercase" style="letter-spacing: 0.7px;">Available Recipes &amp; Sub-Recipes in Client Store</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="small font-monospace ke-crimson-accent" id="pullStatusBadge">Select a client store above</span>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm d-none" id="pullSelectAllNewBtn" onclick="selectAllNewPullItems()">Select All New</button>
+                            </div>
+                        </div>
+                        <div id="pullItemsContainer" class="small ke-muted">
+                            Pick a client store to scan their active Menu Products and Kitchen Prep Sub-Recipes (read-only). Missing raw ingredients and linked sub-recipes are pulled automatically.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-hq-footer d-flex justify-content-between align-items-center">
+                    <span class="small ke-muted font-monospace" id="pullSelectedCounter">0 item(s) selected</span>
+                    <div>
+                        <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-ke-primary" id="pullConfirmBtn" disabled>
+                            Pull Selected Into Master Library
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const masterRecipesMap = {{ recipes_map|tojson }};
+const parentGroupsMap = {{ parent_groups_map|tojson }};
+const masterPantryList = {{ all_pantry_items|tojson }};
+const masterPantryMap = {{ pantry_map|tojson }};
+const masterSubRecipesList = {{ sub_recipes_list|tojson }};
+const unitOptions = {{ units|tojson }};
+
+let activeEditingRecipeId = '';
+let parentManuallyEdited = false;
+let activeCloneRecipeId = null;
+let lastPreviewClientCost = 0.0;
+let activeScalerRecipeId = null;
+let lastSuggestedRoundedPrice = 0.0;
+let activeBulkRecipeIds = [];
+
+const expandedGroups = new Set();
+let recipeSortState = { col: null, dir: 'asc' };
+let pantrySortState = { col: null, dir: 'asc' };
+
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function fmtNum(val, dec = 2) {
+    return Number(val || 0).toLocaleString(undefined, {minimumFractionDigits: dec, maximumFractionDigits: dec});
+}
+
+function fmtQty(val) {
+    const num = Number(val || 0);
+    if (Number.isInteger(num)) return num.toLocaleString();
+    return Number(num.toFixed(3)).toLocaleString(undefined, {maximumFractionDigits: 3});
+}
+
+function formatProductDisplayName(recipeName, variantName) {
+    const r = String(recipeName || '').trim();
+    const v = String(variantName || '').trim();
+    if (!v || v.toLowerCase() === 'regular') return r;
+    const suffix = `(${v})`;
+    if (r.toLowerCase().endsWith(suffix.toLowerCase())) return r;
+    return `${r} (${v})`;
+}
+
+// ============================================================================
+// 0. LIVE SEARCH, AUTO-FILTERING, COLLAPSIBLE VARIANT GROUPS & COLUMN SORTING
+// ============================================================================
+function toggleVariantGroup(groupId, forceState = null) {
+    const isNowExpanded = (forceState !== null) ? forceState : !expandedGroups.has(groupId);
+    if (isNowExpanded) {
+        expandedGroups.add(groupId);
+    } else {
+        expandedGroups.delete(groupId);
+    }
+    const chev = document.getElementById(`chev-${groupId}`);
+    if (chev) {
+        chev.classList.toggle('expanded', isNowExpanded);
+        chev.innerHTML = isNowExpanded ? '&#9662;' : '&#9656;';
+    }
+    const parentRow = document.querySelector(`tr.parent-group-row[data-group-id="${groupId}"]`);
+    const parentVisible = parentRow && !parentRow.classList.contains('d-none');
+    document.querySelectorAll(`tr.variant-sub-row[data-parent-group="${groupId}"]`).forEach(sub => {
+        sub.classList.toggle('d-none', !(isNowExpanded && parentVisible));
+    });
+}
+
+function toggleAllVariantGroups(expand) {
+    document.querySelectorAll('tr.parent-group-row.has-multi').forEach(row => {
+        const gid = row.getAttribute('data-group-id');
+        if (gid) toggleVariantGroup(gid, expand);
+    });
+}
+
+function applyRecipeFilters() {
+    const tbody = document.getElementById('masterRecipesTbody');
+    if (!tbody) return;
+
+    const q = (document.getElementById('liveRecipeSearch')?.value || '').trim().toLowerCase();
+    const cat = document.getElementById('liveRecipeCategory')?.value || 'All';
+    const rType = (document.getElementById('liveRecipeType')?.value || 'ALL').toUpperCase();
+    const status = document.getElementById('liveRecipeStatus')?.value || 'All';
+
+    let visibleParents = 0;
+    let visibleRecipes = 0;
+
+    tbody.querySelectorAll('tr.parent-group-row').forEach(row => {
+        const gid = row.getAttribute('data-group-id');
+        const hay = row.getAttribute('data-search') || '';
+        const catsList = (row.getAttribute('data-categories') || '').split('||');
+        const rowType = (row.getAttribute('data-type') || 'MENU_ITEM').toUpperCase();
+        const statusList = (row.getAttribute('data-statuses') || '').split('||');
+        const vCount = parseInt(row.getAttribute('data-variant-count') || '1', 10) || 1;
+
+        let match = true;
+        if (q && !hay.includes(q)) match = false;
+        if (match && cat !== 'All' && !catsList.includes(cat)) match = false;
+        if (match && rType !== 'ALL' && rowType !== rType) match = false;
+        if (match && status !== 'All' && !statusList.includes(status)) match = false;
+
+        row.classList.toggle('d-none', !match);
+
+        if (match) {
+            visibleParents += 1;
+            visibleRecipes += vCount;
+        }
+
+        // Handle attached variant sub-rows (auto-expand when actively searching)
+        const subRows = tbody.querySelectorAll(`tr.variant-sub-row[data-parent-group="${gid}"]`);
+        if (subRows.length > 0) {
+            const shouldShowSubs = match && (expandedGroups.has(gid) || q.length > 0);
+            subRows.forEach(sub => sub.classList.toggle('d-none', !shouldShowSubs));
+            const chev = document.getElementById(`chev-${gid}`);
+            if (chev) {
+                chev.classList.toggle('expanded', shouldShowSubs);
+                chev.innerHTML = shouldShowSubs ? '&#9662;' : '&#9656;';
+            }
+        }
+    });
+
+    const noMatchRow = document.getElementById('noFilterMatchRow');
+    const emptyRow = document.getElementById('emptyMasterRecipesRow');
+    if (noMatchRow && !emptyRow) {
+        noMatchRow.classList.toggle('d-none', visibleParents > 0);
+    }
+
+    const lbl = document.getElementById('recipeCountLabel');
+    if (lbl) {
+        lbl.textContent = `Showing ${visibleParents} parent item(s) (${visibleRecipes} recipes)`;
+    }
+}
+
+function resetRecipeFilters() {
+    const s = document.getElementById('liveRecipeSearch');
+    const c = document.getElementById('liveRecipeCategory');
+    const t = document.getElementById('liveRecipeType');
+    const st = document.getElementById('liveRecipeStatus');
+    if (s) s.value = '';
+    if (c) c.value = 'All';
+    if (t) t.value = 'ALL';
+    if (st) st.value = 'All';
+    applyRecipeFilters();
+}
+
+function sortRecipesTable(thNode) {
+    const tbody = document.getElementById('masterRecipesTbody');
+    if (!tbody) return;
+    const col = thNode.getAttribute('data-sort-col');
+    const type = thNode.getAttribute('data-sort-type') || 'text';
+
+    if (recipeSortState.col === col) {
+        recipeSortState.dir = (recipeSortState.dir === 'asc') ? 'desc' : 'asc';
+    } else {
+        recipeSortState.col = col;
+        recipeSortState.dir = 'asc';
+    }
+
+    document.querySelectorAll('#masterRecipesTable th.ke-sortable').forEach(h => {
+        h.classList.remove('sort-asc', 'sort-desc');
+        const arrow = h.querySelector('.sort-arrow');
+        if (arrow) arrow.innerHTML = '&#8693;';
+    });
+    thNode.classList.add(recipeSortState.dir === 'asc' ? 'sort-asc' : 'sort-desc');
+    const activeArrow = thNode.querySelector('.sort-arrow');
+    if (activeArrow) activeArrow.innerHTML = recipeSortState.dir === 'asc' ? '&#9650;' : '&#9660;';
+
+    const parentRows = Array.from(tbody.querySelectorAll('tr.parent-group-row'));
+    const attrName = `data-sort-${col}`;
+    const mult = (recipeSortState.dir === 'asc') ? 1 : -1;
+
+    parentRows.sort((a, b) => {
+        const av = a.getAttribute(attrName) || '';
+        const bv = b.getAttribute(attrName) || '';
+        if (type === 'num') {
+            return ((parseFloat(av) || 0) - (parseFloat(bv) || 0)) * mult;
+        }
+        return av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' }) * mult;
+    });
+
+    const noMatchRow = document.getElementById('noFilterMatchRow');
+    parentRows.forEach(pRow => {
+        const gid = pRow.getAttribute('data-group-id');
+        const subRows = Array.from(tbody.querySelectorAll(`tr.variant-sub-row[data-parent-group="${gid}"]`));
+        tbody.appendChild(pRow);
+        subRows.forEach(sRow => tbody.appendChild(sRow));
+    });
+    if (noMatchRow) tbody.appendChild(noMatchRow);
+}
+
+function applyPantryFilters() {
+    const tbody = document.getElementById('masterPantryTbody');
+    if (!tbody) return;
+    const q = (document.getElementById('livePantrySearch')?.value || '').trim().toLowerCase();
+    const cat = document.getElementById('livePantryCategory')?.value || 'All';
+
+    let visibleCount = 0;
+    tbody.querySelectorAll('tr.pantry-item-row').forEach(row => {
+        const hay = row.getAttribute('data-search') || '';
+        const rCat = row.getAttribute('data-category') || 'General';
+        let match = true;
+        if (q && !hay.includes(q)) match = false;
+        if (match && cat !== 'All' && rCat !== cat) match = false;
+        row.classList.toggle('d-none', !match);
+        if (match) visibleCount += 1;
+    });
+
+    const noMatch = document.getElementById('noPantryMatchRow');
+    if (noMatch) {
+        const hasAnyRows = tbody.querySelectorAll('tr.pantry-item-row').length > 0;
+        noMatch.classList.toggle('d-none', !hasAnyRows || visibleCount > 0);
+    }
+    const lbl = document.getElementById('pantryCountLabel');
+    if (lbl) lbl.textContent = `Showing ${visibleCount} pantry ingredient(s)`;
+}
+
+function resetPantryFilters() {
+    const s = document.getElementById('livePantrySearch');
+    const c = document.getElementById('livePantryCategory');
+    if (s) s.value = '';
+    if (c) c.value = 'All';
+    applyPantryFilters();
+}
+
+function sortPantryTable(thNode) {
+    const tbody = document.getElementById('masterPantryTbody');
+    if (!tbody) return;
+    const col = thNode.getAttribute('data-sort-col');
+    const type = thNode.getAttribute('data-sort-type') || 'text';
+
+    if (pantrySortState.col === col) {
+        pantrySortState.dir = (pantrySortState.dir === 'asc') ? 'desc' : 'asc';
+    } else {
+        pantrySortState.col = col;
+        pantrySortState.dir = 'asc';
+    }
+
+    document.querySelectorAll('#masterPantryTable th.ke-sortable').forEach(h => {
+        h.classList.remove('sort-asc', 'sort-desc');
+        const arrow = h.querySelector('.sort-arrow');
+        if (arrow) arrow.innerHTML = '&#8693;';
+    });
+    thNode.classList.add(pantrySortState.dir === 'asc' ? 'sort-asc' : 'sort-desc');
+    const activeArrow = thNode.querySelector('.sort-arrow');
+    if (activeArrow) activeArrow.innerHTML = pantrySortState.dir === 'asc' ? '&#9650;' : '&#9660;';
+
+    const rows = Array.from(tbody.querySelectorAll('tr.pantry-item-row'));
+    const attrName = `data-sort-${col}`;
+    const mult = (pantrySortState.dir === 'asc') ? 1 : -1;
+
+    rows.sort((a, b) => {
+        const av = a.getAttribute(attrName) || '';
+        const bv = b.getAttribute(attrName) || '';
+        if (type === 'num') {
+            return ((parseFloat(av) || 0) - (parseFloat(bv) || 0)) * mult;
+        }
+        return av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' }) * mult;
+    });
+
+    const noMatch = document.getElementById('noPantryMatchRow');
+    rows.forEach(r => tbody.appendChild(r));
+    if (noMatch) tbody.appendChild(noMatch);
+}
+
+// ============================================================================
+// 1. MASTER RECIPE EDITOR (CREATE / EDIT / + ADD VARIANT)
+// ============================================================================
+function syncParentFromRecipeName() {
+    if (parentManuallyEdited) return;
+    const nm = document.getElementById('mrName')?.value || '';
+    const parentEl = document.getElementById('mrParentItem');
+    if (parentEl) parentEl.value = nm;
+}
+
+function markParentManuallyEdited() {
+    parentManuallyEdited = true;
+}
+
+function toggleRecipeTypeFields() {
+    const rType = document.getElementById('mrType').value;
+    const servGrp = document.getElementById('mrServingGroup');
+    const yieldGrp = document.getElementById('mrYieldGroup');
+    const vatBox = document.getElementById('mrVatSuggesterBox');
+    if (rType === 'SUB_RECIPE') {
+        servGrp.classList.add('d-none');
+        yieldGrp.classList.remove('d-none');
+        if (vatBox) vatBox.classList.add('d-none');
+    } else {
+        servGrp.classList.remove('d-none');
+        yieldGrp.classList.add('d-none');
+        if (vatBox) vatBox.classList.remove('d-none');
+    }
+    recalcMasterCosting();
+}
+
+function buildUnitOptionsHtml(selectedUnit) {
+    const cleanSel = (selectedUnit || 'g').trim();
+    let found = false;
+    let html = unitOptions.map(u => {
+        const isSel = u.toLowerCase() === cleanSel.toLowerCase();
+        if (isSel) found = true;
+        return `<option value="${escapeHtml(u)}" ${isSel ? 'selected' : ''}>${escapeHtml(u)}</option>`;
+    }).join('');
+    if (!found && cleanSel) {
+        html = `<option value="${escapeHtml(cleanSel)}" selected>${escapeHtml(cleanSel)}</option>` + html;
+    }
+    return html;
+}
+
+function buildPantrySelectHtml(selectedMid) {
+    let html = `<option value="">-- Type custom or pick from Master Pantry --</option>`;
+    masterPantryList.forEach(p => {
+        const label = p.Brand ? `${p.Ingredient_Name} (${p.Brand})` : p.Ingredient_Name;
+        const isSel = selectedMid && selectedMid === p.Master_Ing_ID;
+        html += `<option value="${escapeHtml(p.Master_Ing_ID)}" ${isSel ? 'selected' : ''}>${escapeHtml(label)} — PHP ${Number(p.Unit_Cost || 0).toFixed(4)}/${escapeHtml(p.Unit)}</option>`;
+    });
+    return html;
+}
+
+function buildSubRecipeSelectHtml(selectedSubId) {
+    let html = `<option value="">-- Choose Master Sub-Recipe --</option>`;
+    masterSubRecipesList.forEach(sr => {
+        if (activeEditingRecipeId && sr.Recipe_ID === activeEditingRecipeId) return;
+        const isSel = selectedSubId && selectedSubId === sr.Recipe_ID;
+        html += `<option value="${escapeHtml(sr.Recipe_ID)}" ${isSel ? 'selected' : ''}>${escapeHtml(sr.Display_Name)} (${fmtQty(sr.Batch_Yield)} ${escapeHtml(sr.Yield_Unit)} | PHP ${Number(sr.Unit_Cost_Per_Yield || 0).toFixed(4)}/${escapeHtml(sr.Yield_Unit)})</option>`;
+    });
+    return html;
+}
+
+function addMasterIngredientRow(data = null) {
+    const container = document.getElementById('mrIngredientsContainer');
+    const row = document.createElement('div');
+    row.className = 'ing-line-row';
+
+    const mid = data ? (data.Master_Ing_ID || '') : '';
+    const nm = data ? (data.Ingredient_Name || '') : '';
+    const br = data ? (data.Brand || '') : '';
+    const cat = data ? (data.Ingredient_Category || 'General') : 'General';
+    const qty = data ? (data.Quantity || '') : '';
+    const unit = data ? (data.Unit || 'g') : 'g';
+    const pSize = data ? (data.Ref_Pack_Size || '') : '';
+    const pCost = data ? (data.Ref_Pack_Cost || '') : '';
+    const pUnit = data ? (data.Ref_Purchase_Unit || 'Pack') : 'Pack';
+    const uCost = data ? (data.Ref_Unit_Cost || '') : '';
+    const note = data ? (data.Prep_Note || '') : '';
+
+    row.innerHTML = `
+        <input type="hidden" name="ing_source_type[]" value="INGREDIENT">
+        <input type="hidden" name="ing_linked_sub_id[]" value="">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="small ke-muted fw-bold mb-1">Master Pantry Quick-Pick (Optional)</label>
+                <select name="ing_master_ing_id[]" class="form-select form-select-sm ke-select mr-pantry-pick" onchange="onPantryPickChanged(this)">
+                    ${buildPantrySelectHtml(mid)}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="small ke-muted fw-bold mb-1">Ingredient Name *</label>
+                <input type="text" name="ing_name[]" required value="${escapeHtml(nm)}" placeholder="e.g. Fresh Milk" class="form-control form-control-sm ke-input mr-name-input" oninput="clearPantryLinkIfManual(this)">
+            </div>
+            <div class="col-md-2">
+                <label class="small ke-muted fw-bold mb-1">Brand</label>
+                <input type="text" name="ing_brand[]" value="${escapeHtml(br)}" placeholder="e.g. Laciate" class="form-control form-control-sm ke-input mr-brand-input" oninput="clearPantryLinkIfManual(this)">
+            </div>
+            <div class="col-md-1 text-end">
+                <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm w-100" onclick="removeMasterIngredientRow(this)">X</button>
+            </div>
+
+            <div class="col-md-3">
+                <label class="small ke-muted fw-bold mb-1">Grammage / Qty *</label>
+                <div class="input-group input-group-sm">
+                    <input type="number" step="any" min="0.0001" required name="ing_qty[]" value="${escapeHtml(qty)}" placeholder="Qty" class="form-control ke-input font-monospace mr-qty" oninput="recalcMasterRow(this)">
+                    <select name="ing_unit[]" class="form-select ke-select mr-unit-select" style="max-width: 74px;">
+                        ${buildUnitOptionsHtml(unit)}
+                    </select>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label class="small ke-muted fw-bold mb-1">Pack Helper (Size / PHP)</label>
+                <div class="input-group input-group-sm">
+                    <input type="number" step="any" min="0" name="ing_pack_size[]" value="${escapeHtml(pSize)}" placeholder="Size" class="form-control ke-input font-monospace mr-psize" oninput="autoCalcUnitFromPack(this)">
+                    <input type="number" step="0.01" min="0" name="ing_pack_cost[]" value="${escapeHtml(pCost)}" placeholder="PHP" class="form-control ke-input font-monospace mr-pcost" oninput="autoCalcUnitFromPack(this)">
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label class="small fw-bold mb-1" style="color: #fca5a5;">Unit Cost (PHP)</label>
+                <input type="number" step="any" min="0" name="ing_unit_cost[]" value="${escapeHtml(uCost)}" placeholder="0.0000" class="form-control form-control-sm ke-input font-monospace fw-bold mr-ucost" oninput="recalcMasterRow(this)">
+            </div>
+            <div class="col-md-2">
+                <label class="small ke-muted fw-bold mb-1">Ing. Category</label>
+                <input type="text" name="ing_category[]" value="${escapeHtml(cat)}" list="pmCategoryDatalist" placeholder="Dairy" class="form-control form-control-sm ke-input mr-cat-input">
+            </div>
+            <div class="col-md-2">
+                <label class="small ke-muted fw-bold mb-1">Pack Label</label>
+                <input type="text" name="ing_purchase_unit[]" value="${escapeHtml(pUnit)}" placeholder="Pack" class="form-control form-control-sm ke-input mr-punit-input">
+            </div>
+
+            <div class="col-md-9 mt-1">
+                <input type="text" name="ing_prep_note[]" value="${escapeHtml(note)}" placeholder="Prep note (e.g. chilled, julienned, 36g double shot yield)" class="form-control form-control-sm ke-input" style="font-size: 11.5px !important;">
+            </div>
+            <div class="col-md-3 mt-1 text-end font-monospace small fw-bold mr-line-cost" style="color: #6ee7b7;">
+                Line: PHP 0.00
+            </div>
+        </div>
+    `;
+    container.appendChild(row);
+    recalcMasterRow(row.querySelector('.mr-qty'));
+}
+
+function addMasterSubRecipeRow(data = null) {
+    if (!masterSubRecipesList || masterSubRecipesList.length === 0) {
+        alert('No Master Sub-Recipes exist yet. Create a recipe with Template Type = "Sub-Recipe" first, then you can link it inside Menu Items.');
+        return;
+    }
+
+    const container = document.getElementById('mrIngredientsContainer');
+    const row = document.createElement('div');
+    row.className = 'ing-line-row sub-recipe-row';
+
+    const subId = data ? (data.Linked_Sub_Recipe_ID || '') : '';
+    const nm = data ? (data.Ingredient_Name || '') : '';
+    const qty = data ? (data.Quantity || '') : '';
+    const unit = data ? (data.Unit || 'g') : 'g';
+    const pSize = data ? (data.Ref_Pack_Size || '1') : '1';
+    const pCost = data ? (data.Ref_Pack_Cost || '0') : '0';
+    const uCost = data ? (data.Ref_Unit_Cost || '0') : '0';
+    const note = data ? (data.Prep_Note || '') : '';
+
+    row.innerHTML = `
+        <input type="hidden" name="ing_source_type[]" value="SUB_RECIPE">
+        <input type="hidden" name="ing_master_ing_id[]" value="">
+        <input type="hidden" name="ing_name[]" class="mr-sub-name" value="${escapeHtml(nm)}">
+        <input type="hidden" name="ing_brand[]" value="In-House Sub-Recipe">
+        <input type="hidden" name="ing_category[]" value="Prep">
+        <input type="hidden" name="ing_pack_size[]" class="mr-psize" value="${escapeHtml(pSize)}">
+        <input type="hidden" name="ing_pack_cost[]" class="mr-pcost" value="${escapeHtml(pCost)}">
+        <input type="hidden" name="ing_purchase_unit[]" value="batch">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="small fw-bold mb-1" style="color: #fca5a5;">Linked Master Sub-Recipe *</label>
+                <select name="ing_linked_sub_id[]" required class="form-select form-select-sm ke-select mr-sub-pick" onchange="onSubRecipePickChanged(this)">
+                    ${buildSubRecipeSelectHtml(subId)}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="small ke-muted fw-bold mb-1">Qty Used *</label>
+                <div class="input-group input-group-sm">
+                    <input type="number" step="any" min="0.0001" required name="ing_qty[]" value="${escapeHtml(qty)}" placeholder="Qty" class="form-control ke-input font-monospace mr-qty" oninput="recalcMasterRow(this)">
+                    <input type="text" name="ing_unit[]" readonly value="${escapeHtml(unit)}" class="form-control ke-input font-monospace mr-sub-unit" style="max-width: 70px;">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label class="small ke-muted fw-bold mb-1">Auto Cost / Yield Unit</label>
+                <input type="number" step="any" readonly name="ing_unit_cost[]" value="${escapeHtml(uCost)}" class="form-control form-control-sm ke-input font-monospace fw-bold mr-ucost">
+            </div>
+            <div class="col-md-1 text-end">
+                <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm w-100" onclick="removeMasterIngredientRow(this)">X</button>
+            </div>
+            <div class="col-md-9 mt-1">
+                <input type="text" name="ing_prep_note[]" value="${escapeHtml(note)}" placeholder="Sub-recipe usage note (e.g. drizzle on rim, whisk before pouring)" class="form-control form-control-sm ke-input" style="font-size: 11.5px !important;">
+            </div>
+            <div class="col-md-3 mt-1 text-end font-monospace small fw-bold mr-line-cost" style="color: #6ee7b7;">
+                Line: PHP 0.00
+            </div>
+        </div>
+    `;
+    container.appendChild(row);
+    recalcMasterRow(row.querySelector('.mr-qty'));
+}
+
+function onPantryPickChanged(selectNode) {
+    const row = selectNode.closest('.ing-line-row');
+    const mid = selectNode.value;
+    if (!mid || !masterPantryMap[mid]) return;
+
+    const p = masterPantryMap[mid];
+    row.querySelector('.mr-name-input').value = p.Ingredient_Name || '';
+    row.querySelector('.mr-brand-input').value = p.Brand || '';
+    row.querySelector('.mr-cat-input').value = p.Category || 'General';
+    row.querySelector('.mr-punit-input').value = p.Purchase_Unit || 'Pack';
+    row.querySelector('.mr-psize').value = p.Pack_Size || 1;
+    row.querySelector('.mr-pcost').value = Number(p.Pack_Cost || 0).toFixed(2);
+    row.querySelector('.mr-ucost').value = Number(p.Unit_Cost || 0).toFixed(4);
+
+    const unitSel = row.querySelector('.mr-unit-select');
+    if (unitSel && p.Unit) {
+        let matchOpt = Array.from(unitSel.options).find(o => o.value.toLowerCase() === p.Unit.toLowerCase());
+        if (!matchOpt) {
+            const opt = document.createElement('option');
+            opt.value = p.Unit;
+            opt.textContent = p.Unit;
+            unitSel.appendChild(opt);
+            unitSel.value = p.Unit;
+        } else {
+            unitSel.value = matchOpt.value;
+        }
+    }
+    recalcMasterRow(selectNode);
+}
+
+function clearPantryLinkIfManual(inputNode) {
+    const row = inputNode.closest('.ing-line-row');
+    const sel = row.querySelector('.mr-pantry-pick');
+    if (!sel || !sel.value) return;
+    const p = masterPantryMap[sel.value];
+    if (!p) return;
+    const curName = (row.querySelector('.mr-name-input')?.value || '').trim().toLowerCase();
+    const curBrand = (row.querySelector('.mr-brand-input')?.value || '').trim().toLowerCase();
+    if (curName !== (p.Ingredient_Name || '').toLowerCase() || curBrand !== (p.Brand || '').toLowerCase()) {
+        sel.value = '';
+    }
+}
+
+function onSubRecipePickChanged(selectNode) {
+    const row = selectNode.closest('.ing-line-row');
+    const subId = selectNode.value;
+    const sr = masterSubRecipesList.find(x => x.Recipe_ID === subId);
+    if (!sr) return;
+    row.querySelector('.mr-sub-name').value = sr.Display_Name;
+    row.querySelector('.mr-sub-unit').value = sr.Yield_Unit;
+    row.querySelector('.mr-psize').value = sr.Batch_Yield;
+    row.querySelector('.mr-pcost').value = Number(sr.Total_Cost || 0).toFixed(2);
+    row.querySelector('.mr-ucost').value = Number(sr.Unit_Cost_Per_Yield || 0).toFixed(4);
+    recalcMasterRow(selectNode);
+}
+
+function removeMasterIngredientRow(btn) {
+    const container = document.getElementById('mrIngredientsContainer');
+    if (container.querySelectorAll('.ing-line-row').length > 1) {
+        btn.closest('.ing-line-row').remove();
+        recalcMasterCosting();
+    } else {
+        alert('A master recipe requires at least one ingredient or sub-recipe line.');
+    }
+}
+
+function autoCalcUnitFromPack(node) {
+    const row = node.closest('.ing-line-row');
+    const pSize = parseFloat(row.querySelector('.mr-psize')?.value || '0') || 0;
+    const pCost = parseFloat(row.querySelector('.mr-pcost')?.value || '0') || 0;
+    const uCostInput = row.querySelector('.mr-ucost');
+    if (pSize > 0 && pCost > 0 && uCostInput) {
+        uCostInput.value = (pCost / pSize).toFixed(4);
+    }
+    recalcMasterRow(node);
+}
+
+function recalcMasterRow(node) {
+    const row = node.closest('.ing-line-row');
+    if (!row) return;
+    const qty = parseFloat(row.querySelector('.mr-qty')?.value || '0') || 0;
+    const uCost = parseFloat(row.querySelector('.mr-ucost')?.value || '0') || 0;
+    const lineCost = qty * uCost;
+    const lbl = row.querySelector('.mr-line-cost');
+    if (lbl) {
+        lbl.textContent = `Line: PHP ${fmtNum(lineCost, 2)}`;
+    }
+    recalcMasterCosting();
+}
+
+function recalcMasterCosting() {
+    let totalCost = 0.0;
+    document.querySelectorAll('#mrIngredientsContainer .ing-line-row').forEach(row => {
+        const qty = parseFloat(row.querySelector('.mr-qty')?.value || '0') || 0;
+        const uCost = parseFloat(row.querySelector('.mr-ucost')?.value || '0') || 0;
+        if (qty > 0 && uCost > 0) {
+            totalCost += qty * uCost;
+        }
+    });
+
+    const rType = document.getElementById('mrType')?.value || 'MENU_ITEM';
+    const targetPrice = parseFloat(document.getElementById('mrTargetPrice')?.value || '0') || 0;
+    const targetFcPct = Math.max(5, Math.min(90, parseFloat(document.getElementById('mrTargetFcPct')?.value || '28') || 28));
+    const vatMode = document.getElementById('mrVatMode')?.value || 'VAT_INCLUSIVE';
+
+    let exactSugg = 0.0;
+    let roundedSugg = 0.0;
+    if (totalCost > 0) {
+        const netNeeded = totalCost / (targetFcPct / 100.0);
+        exactSugg = vatMode === 'VAT_INCLUSIVE' ? (netNeeded * 1.12) : netNeeded;
+        roundedSugg = Math.ceil(exactSugg / 5.0) * 5.0;
+    }
+    lastSuggestedRoundedPrice = roundedSugg;
+
+    const suggRoundedEl = document.getElementById('mrSuggRounded');
+    const suggExactEl = document.getElementById('mrSuggExact');
+    if (suggRoundedEl) suggRoundedEl.textContent = `PHP ${fmtNum(roundedSugg, 2)}`;
+    if (suggExactEl) suggExactEl.textContent = `(Exact: PHP ${fmtNum(exactSugg, 2)})`;
+
+    const fcPct = targetPrice > 0 ? (totalCost / targetPrice) * 100.0 : 0.0;
+    const margin = targetPrice > 0 ? (targetPrice - totalCost) : 0.0;
+
+    document.getElementById('mrSummaryCost').textContent = `PHP ${fmtNum(totalCost, 2)}`;
+    document.getElementById('mrSummaryPrice').textContent = `PHP ${fmtNum(targetPrice, 2)}`;
+    document.getElementById('mrSummaryFcPct').textContent = `${fcPct.toFixed(1)}%`;
+    document.getElementById('mrSummaryMargin').textContent = `PHP ${fmtNum(margin, 2)}`;
+
+    const perYieldEl = document.getElementById('mrSummaryPerYield');
+    if (perYieldEl) {
+        if (rType === 'SUB_RECIPE') {
+            const bYield = parseFloat(document.getElementById('mrBatchYield')?.value || '1') || 1;
+            const yUnit = document.getElementById('mrYieldUnit')?.value || 'g';
+            perYieldEl.textContent = `PHP ${(totalCost / Math.max(0.001, bYield)).toFixed(4)} / ${yUnit}`;
+        } else {
+            perYieldEl.textContent = '';
+        }
+    }
+
+    const netVatEl = document.getElementById('mrSummaryNetVat');
+    const fcNetVatEl = document.getElementById('mrSummaryFcNetVat');
+    if (vatMode === 'VAT_INCLUSIVE' && targetPrice > 0 && rType !== 'SUB_RECIPE') {
+        const netOfVat = targetPrice / 1.12;
+        const fcNetVat = (totalCost / netOfVat) * 100.0;
+        if (netVatEl) netVatEl.textContent = `Net of VAT: PHP ${fmtNum(netOfVat, 2)}`;
+        if (fcNetVatEl) fcNetVatEl.textContent = `On Net Sales: ${fcNetVat.toFixed(1)}%`;
+    } else {
+        if (netVatEl) netVatEl.textContent = '';
+        if (fcNetVatEl) fcNetVatEl.textContent = '';
+    }
+}
+
+function applySuggestedPrice() {
+    if (lastSuggestedRoundedPrice > 0) {
+        document.getElementById('mrTargetPrice').value = lastSuggestedRoundedPrice.toFixed(2);
+        recalcMasterCosting();
+    }
+}
+
+function openCreateRecipeModal() {
+    activeEditingRecipeId = '';
+    parentManuallyEdited = false;
+    document.getElementById('mrActionType').value = 'create_recipe';
+    document.getElementById('mrRecipeId').value = '';
+    document.getElementById('mrModalTitle').textContent = 'Create Master Recipe Template';
+    document.getElementById('mrSubmitBtn').textContent = 'Save Master Recipe';
+
+    document.getElementById('mrName').value = '';
+    document.getElementById('mrParentItem').value = '';
+    document.getElementById('mrVariant').value = 'Regular';
+    document.getElementById('mrCategory').value = 'Espresso Based';
+    document.getElementById('mrStatus').value = 'Active';
+    document.getElementById('mrType').value = 'MENU_ITEM';
+    document.getElementById('mrServingSize').value = '1 serving';
+    document.getElementById('mrBatchYield').value = '1000';
+    document.getElementById('mrYieldUnit').value = 'ml';
+    document.getElementById('mrTargetPrice').value = '0.00';
+    document.getElementById('mrTargetFcPct').value = '28';
+    document.getElementById('mrVatMode').value = 'VAT_INCLUSIVE';
+    document.getElementById('mrAllergens').value = '';
+    document.getElementById('mrStorageLoc').value = '';
+    document.getElementById('mrShelfLife').value = '';
+    document.getElementById('mrPrepTime').value = '';
+    document.getElementById('mrProcedures').value = '';
+    document.getElementById('mrPlating').value = '';
+    document.getElementById('mrEquipment').value = '';
+    document.getElementById('mrStorage').value = '';
+    document.getElementById('mrAutoSavePantry').checked = true;
+
+    toggleRecipeTypeFields();
+    document.getElementById('mrIngredientsContainer').innerHTML = '';
+    addMasterIngredientRow();
+    recalcMasterCosting();
+
+    new bootstrap.Modal(document.getElementById('recipeEditorModal')).show();
+}
+
+function openAddVariantModal(sourceRecipeId) {
+    const rec = masterRecipesMap[sourceRecipeId];
+    if (!rec) return openCreateRecipeModal();
+
+    activeEditingRecipeId = '';
+    parentManuallyEdited = true;
+    const parentLabel = rec.Parent_Item || rec.Recipe_Name || '';
+
+    document.getElementById('mrActionType').value = 'create_recipe';
+    document.getElementById('mrRecipeId').value = '';
+    document.getElementById('mrModalTitle').textContent = `Add New Variant under "${parentLabel}"`;
+    document.getElementById('mrSubmitBtn').textContent = 'Save New Variant';
+
+    document.getElementById('mrName').value = parentLabel;
+    document.getElementById('mrParentItem').value = parentLabel;
+    document.getElementById('mrVariant').value = '';
+    document.getElementById('mrCategory').value = rec.Category || 'Espresso Based';
+    document.getElementById('mrStatus').value = 'Active';
+    document.getElementById('mrType').value = 'MENU_ITEM';
+    document.getElementById('mrServingSize').value = rec.Serving_Size || '1 serving';
+    document.getElementById('mrBatchYield').value = '1';
+    document.getElementById('mrYieldUnit').value = 'g';
+    document.getElementById('mrTargetPrice').value = Number(rec.Target_Selling_Price || 0).toFixed(2);
+    document.getElementById('mrTargetFcPct').value = rec.Target_Food_Cost_Pct || 28;
+    document.getElementById('mrVatMode').value = rec.Vat_Mode || 'VAT_INCLUSIVE';
+    document.getElementById('mrAllergens').value = rec.Allergens || '';
+    document.getElementById('mrStorageLoc').value = rec.Storage_Location || '';
+    document.getElementById('mrShelfLife').value = rec.Shelf_Life || '';
+    document.getElementById('mrPrepTime').value = rec.Prep_Time || '';
+    document.getElementById('mrProcedures').value = rec.Prep_Procedures || '';
+    document.getElementById('mrPlating').value = rec.Plating_Guide || '';
+    document.getElementById('mrEquipment').value = rec.Equipment_Notes || '';
+    document.getElementById('mrStorage').value = rec.Storage_Shelf_Life || '';
+    document.getElementById('mrAutoSavePantry').checked = true;
+
+    toggleRecipeTypeFields();
+    const container = document.getElementById('mrIngredientsContainer');
+    container.innerHTML = '';
+    if (rec.ingredients && rec.ingredients.length > 0) {
+        rec.ingredients.forEach(ln => {
+            if ((ln.Source_Type || 'INGREDIENT').toUpperCase() === 'SUB_RECIPE') {
+                addMasterSubRecipeRow(ln);
+            } else {
+                addMasterIngredientRow(ln);
+            }
+        });
+    } else {
+        addMasterIngredientRow();
+    }
+    recalcMasterCosting();
+
+    const modalEl = document.getElementById('recipeEditorModal');
+    const modal = new bootstrap.Modal(modalEl);
+    modal.show();
+    setTimeout(() => document.getElementById('mrVariant')?.focus(), 300);
+}
+
+function openEditRecipeModal(recipeId) {
+    const rec = masterRecipesMap[recipeId];
+    if (!rec) return;
+
+    activeEditingRecipeId = rec.Recipe_ID;
+    parentManuallyEdited = true;
+    document.getElementById('mrActionType').value = 'edit_recipe';
+    document.getElementById('mrRecipeId').value = rec.Recipe_ID;
+    document.getElementById('mrModalTitle').textContent = `Edit Master Recipe (${rec.Recipe_ID})`;
+    document.getElementById('mrSubmitBtn').textContent = 'Update Master Recipe';
+
+    document.getElementById('mrName').value = rec.Recipe_Name || '';
+    document.getElementById('mrParentItem').value = rec.Parent_Item || rec.Recipe_Name || '';
+    document.getElementById('mrVariant').value = rec.Variant_Name || 'Regular';
+    document.getElementById('mrCategory').value = rec.Category || 'Espresso Based';
+    document.getElementById('mrStatus').value = rec.Status || 'Active';
+    document.getElementById('mrType').value = rec.Recipe_Type || 'MENU_ITEM';
+    document.getElementById('mrServingSize').value = rec.Serving_Size || '1 serving';
+    document.getElementById('mrBatchYield').value = rec.Batch_Yield || 1;
+    document.getElementById('mrYieldUnit').value = rec.Yield_Unit || 'g';
+    document.getElementById('mrTargetPrice').value = Number(rec.Target_Selling_Price || 0).toFixed(2);
+    document.getElementById('mrTargetFcPct').value = rec.Target_Food_Cost_Pct || 28;
+    document.getElementById('mrVatMode').value = rec.Vat_Mode || 'VAT_INCLUSIVE';
+    document.getElementById('mrAllergens').value = rec.Allergens || '';
+    document.getElementById('mrStorageLoc').value = rec.Storage_Location || '';
+    document.getElementById('mrShelfLife').value = rec.Shelf_Life || '';
+    document.getElementById('mrPrepTime').value = rec.Prep_Time || '';
+    document.getElementById('mrProcedures').value = rec.Prep_Procedures || '';
+    document.getElementById('mrPlating').value = rec.Plating_Guide || '';
+    document.getElementById('mrEquipment').value = rec.Equipment_Notes || '';
+    document.getElementById('mrStorage').value = rec.Storage_Shelf_Life || '';
+
+    toggleRecipeTypeFields();
+    const container = document.getElementById('mrIngredientsContainer');
+    container.innerHTML = '';
+    if (rec.ingredients && rec.ingredients.length > 0) {
+        rec.ingredients.forEach(ln => {
+            if ((ln.Source_Type || 'INGREDIENT').toUpperCase() === 'SUB_RECIPE') {
+                addMasterSubRecipeRow(ln);
+            } else {
+                addMasterIngredientRow(ln);
+            }
+        });
+    } else {
+        addMasterIngredientRow();
+    }
+    recalcMasterCosting();
+
+    new bootstrap.Modal(document.getElementById('recipeEditorModal')).show();
+}
+
+// ============================================================================
+// 2. MASTER PANTRY MODAL
+// ============================================================================
+function recalcPantryModal(source) {
+    const pSize = parseFloat(document.getElementById('pmPackSize')?.value || '0') || 0;
+    const pCost = parseFloat(document.getElementById('pmPackCost')?.value || '0') || 0;
+    const uCost = parseFloat(document.getElementById('pmUnitCost')?.value || '0') || 0;
+    const yieldPct = Math.max(1, Math.min(100, parseFloat(document.getElementById('pmYieldPct')?.value || '100') || 100));
+    const unitLbl = document.getElementById('pmUnit')?.value || 'g';
+    const epQty = pSize * (yieldPct / 100.0);
+
+    document.getElementById('pmCostBasis').value = source;
+
+    let finalEpUnitCost = uCost;
+    if (source === 'pack' && epQty > 0) {
+        finalEpUnitCost = pCost / epQty;
+        document.getElementById('pmUnitCost').value = finalEpUnitCost.toFixed(4);
+    } else if (source === 'unit' && epQty > 0) {
+        document.getElementById('pmPackCost').value = (uCost * epQty).toFixed(2);
+    }
+
+    const prevTxt = document.getElementById('pmEpPreviewText');
+    const costPrev = document.getElementById('pmEpCostPreview');
+    if (prevTxt) {
+        const trimLoss = Math.max(0, 100 - yieldPct);
+        prevTxt.textContent = `Usable EP Yield: ${fmtQty(epQty)} ${unitLbl} (${yieldPct}% usable${trimLoss > 0 ? ', ' + trimLoss.toFixed(1) + '% trim loss' : ''}). Updates all linked recipes automatically.`;
+    }
+    if (costPrev) {
+        costPrev.textContent = `EP: PHP ${Number(finalEpUnitCost || 0).toFixed(4)}/${unitLbl}`;
+    }
+}
+
+function openAddPantryModal() {
+    document.getElementById('pmActionType').value = 'add_pantry_item';
+    document.getElementById('pmIngId').value = '';
+    document.getElementById('pmModalTitle').textContent = 'Add Pantry Ingredient';
+    document.getElementById('pmSubmitBtn').textContent = 'Save Pantry Ingredient';
+    document.getElementById('pmName').value = '';
+    document.getElementById('pmBrand').value = '';
+    document.getElementById('pmCategory').value = 'General';
+    document.getElementById('pmUnit').value = 'g';
+    document.getElementById('pmPurchaseUnit').value = 'Pack';
+    document.getElementById('pmPackSize').value = '1000';
+    document.getElementById('pmPackCost').value = '0.00';
+    document.getElementById('pmYieldPct').value = '100';
+    document.getElementById('pmUnitCost').value = '0.0000';
+    document.getElementById('pmSupplier').value = '';
+    document.getElementById('pmNotes').value = '';
+    document.getElementById('pmCostBasis').value = 'pack';
+    recalcPantryModal('pack');
+    new bootstrap.Modal(document.getElementById('pantryEditorModal')).show();
+}
+
+function openEditPantryModal(mid) {
+    const p = masterPantryMap[mid];
+    if (!p) return;
+    document.getElementById('pmActionType').value = 'edit_pantry_item';
+    document.getElementById('pmIngId').value = p.Master_Ing_ID;
+    document.getElementById('pmModalTitle').textContent = `Edit Pantry Ingredient (${p.Master_Ing_ID})`;
+    document.getElementById('pmSubmitBtn').textContent = 'Update & Recalculate Recipes';
+    document.getElementById('pmName').value = p.Ingredient_Name || '';
+    document.getElementById('pmBrand').value = p.Brand || '';
+    document.getElementById('pmCategory').value = p.Category || 'General';
+    document.getElementById('pmUnit').value = p.Unit || 'g';
+    document.getElementById('pmPurchaseUnit').value = p.Purchase_Unit || 'Pack';
+    document.getElementById('pmPackSize').value = p.Pack_Size || 1;
+    document.getElementById('pmPackCost').value = Number(p.Pack_Cost || 0).toFixed(2);
+    document.getElementById('pmYieldPct').value = Number(p.Yield_Pct || 100);
+    document.getElementById('pmUnitCost').value = Number(p.Unit_Cost || 0).toFixed(4);
+    document.getElementById('pmSupplier').value = p.Supplier || '';
+    document.getElementById('pmNotes').value = p.Notes || '';
+    document.getElementById('pmCostBasis').value = 'pack';
+    recalcPantryModal('pack');
+    new bootstrap.Modal(document.getElementById('pantryEditorModal')).show();
+}
+
+// ============================================================================
+// 3. SINGLE CLONE TO CLIENT STORE
+// ============================================================================
+function openCloneModal(recipeId) {
+    const rec = masterRecipesMap[recipeId];
+    if (!rec) return;
+    activeCloneRecipeId = recipeId;
+    lastPreviewClientCost = rec.Total_Cost || 0;
+
+    const form = document.getElementById('cloneRecipeForm');
+    form.action = `/consultancy/recipes/${encodeURIComponent(recipeId)}/clone`;
+
+    const isSub = rec.Recipe_Type === 'SUB_RECIPE';
+    const fullLabel = isSub ? rec.Recipe_Name : formatProductDisplayName(rec.Recipe_Name, rec.Variant_Name);
+
+    document.getElementById('cloneSourceLabel').textContent = `Source Template: ${rec.Recipe_ID} — ${fullLabel}`;
+    document.getElementById('cloneNameInput').value = fullLabel;
+    document.getElementById('cloneParentInput').value = rec.Parent_Item || rec.Recipe_Name || '';
+    document.getElementById('cloneVariantInput').value = rec.Variant_Name || 'Regular';
+    document.getElementById('cloneCategoryInput').value = rec.Category || 'General';
+    document.getElementById('clonePriceInput').value = Number(rec.Target_Selling_Price || 0).toFixed(2);
+    document.getElementById('cloneYieldInput').value = rec.Batch_Yield || 1;
+
+    const parentGrp = document.getElementById('cloneParentGroup');
+    const variantGrp = document.getElementById('cloneVariantGroup');
+    const priceGrp = document.getElementById('clonePriceGroup');
+    const yieldGrp = document.getElementById('cloneYieldGroup');
+    if (isSub) {
+        parentGrp.classList.add('d-none');
+        variantGrp.classList.add('d-none');
+        priceGrp.classList.add('d-none');
+        yieldGrp.classList.remove('d-none');
+    } else {
+        parentGrp.classList.remove('d-none');
+        variantGrp.classList.remove('d-none');
+        priceGrp.classList.remove('d-none');
+        yieldGrp.classList.add('d-none');
+    }
+
+    const sel = document.getElementById('cloneTargetClient');
+    sel.selectedIndex = 0;
+    document.getElementById('cloneConfirmBtn').disabled = true;
+    document.getElementById('clonePreviewBadge').textContent = 'Select a client store to inspect';
+    document.getElementById('clonePreviewContent').innerHTML = 'Choosing a client store will safely scan their Ingredients list (read-only). Empty stores automatically receive all required raw ingredients, prepped sub-recipes, and procedures.';
+
+    new bootstrap.Modal(document.getElementById('cloneToClientModal')).show();
+}
+
+async function runCloneDryPreview() {
+    const clientSlug = document.getElementById('cloneTargetClient').value;
+    const badge = document.getElementById('clonePreviewBadge');
+    const box = document.getElementById('clonePreviewContent');
+    const btn = document.getElementById('cloneConfirmBtn');
+
+    if (!clientSlug || !activeCloneRecipeId) {
+        btn.disabled = true;
+        return;
+    }
+
+    badge.textContent = 'Scanning client store...';
+    box.innerHTML = '<div class="ke-muted">Checking target store ingredients...</div>';
+    btn.disabled = true;
+
+    try {
+        const res = await fetch(`/consultancy/recipes/${encodeURIComponent(activeCloneRecipeId)}/preview-clone?client=${encodeURIComponent(clientSlug)}`);
+        const data = await res.json();
+
+        if (!data.ok) {
+            badge.textContent = 'Preview Error';
+            box.innerHTML = `<div class="ke-crimson-accent fw-bold">${escapeHtml(data.error || 'Could not inspect target store.')}</div>`;
+            return;
+        }
+
+        lastPreviewClientCost = data.estimated_client_cost || 0;
+        const subExtra = data.auto_sub_count > 0 ? ` | ${data.auto_sub_count} Auto Sub-Recipe` : '';
+        badge.textContent = `${data.matched_count} Matched | ${data.new_count} Auto-Create${subExtra}`;
+
+        let emptyNotice = '';
+        if (data.target_store_empty) {
+            emptyNotice = `<div class="mb-2 p-2 rounded small" style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); color: #a7f3d0;">
+                <b>Fresh Store Ready:</b> '${escapeHtml(clientSlug.toUpperCase())}' has 0 ingredients yet. All listed ingredients, sub-recipes, and SOP procedures will be auto-created cleanly at 0 stock using Master reference costs.
+            </div>`;
+        }
+
+        let rowsHtml = data.lines.map(ln => {
+            let stBadge = '';
+            if (ln.status === 'MATCHED') {
+                stBadge = `<span class="ke-badge-ok">Matched (${escapeHtml(ln.client_ing_id)})</span>`;
+            } else if (ln.status === 'AUTO_SUB') {
+                stBadge = `<span class="ke-badge-solid">Auto-Clone Sub-Recipe</span>`;
+            } else {
+                stBadge = `<span class="ke-badge-crimson">New (Auto-Create)</span>`;
+            }
+            const brText = ln.brand && ln.source_type !== 'SUB_RECIPE' ? ` (${escapeHtml(ln.brand)})` : '';
+            const subTag = ln.source_type === 'SUB_RECIPE' ? ' <span class="ke-badge-dark">SUB</span>' : '';
+            return `
+                <tr>
+                    <td class="text-white fw-bold">${escapeHtml(ln.master_name)}${brText}${subTag}</td>
+                    <td class="text-end font-monospace">${fmtQty(ln.qty)} ${escapeHtml(ln.unit)}</td>
+                    <td class="text-end font-monospace ke-muted">PHP ${Number(ln.unit_cost_used).toFixed(4)}</td>
+                    <td class="text-end font-monospace text-white">PHP ${fmtNum(ln.line_cost, 2)}</td>
+                    <td class="text-end">${stBadge}</td>
+                </tr>
+            `;
+        }).join('');
+
+        box.innerHTML = `
+            ${emptyNotice}
+            <div class="table-responsive">
+                <table class="table table-sm table-hq mb-2">
+                    <thead>
+                        <tr>
+                            <th>Ingredient / Sub-Recipe</th>
+                            <th class="text-end">Qty</th>
+                            <th class="text-end">Unit Cost Used</th>
+                            <th class="text-end">Line Cost</th>
+                            <th class="text-end">Store Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+            <div class="d-flex justify-content-between align-items-center pt-2 font-monospace" style="border-top: 1px solid #262830;" id="cloneLiveMarginBar"></div>
+        `;
+        updateCloneMarginDisplay();
+        btn.disabled = false;
+    } catch (err) {
+        badge.textContent = 'Network Error';
+        box.innerHTML = `<div class="ke-crimson-accent">Failed to preview clone: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+function updateCloneMarginDisplay() {
+    const bar = document.getElementById('cloneLiveMarginBar');
+    if (!bar) return;
+    const price = parseFloat(document.getElementById('clonePriceInput')?.value || '0') || 0;
+    const fc = price > 0 ? (lastPreviewClientCost / price) * 100.0 : 0;
+    const margin = price > 0 ? (price - lastPreviewClientCost) : 0;
+    bar.innerHTML = `
+        <span class="text-white">Client Est. Cost: <b class="ke-crimson-accent">PHP ${fmtNum(lastPreviewClientCost, 2)}</b></span>
+        <span class="ke-muted">Est. Food Cost: <b class="text-white">${fc.toFixed(1)}%</b> | Gross Profit: <b style="color: #6ee7b7;">PHP ${fmtNum(margin, 2)}</b></span>
+    `;
+}
+
+// ============================================================================
+// 4. PARENT + ALL VARIANTS CLONE & BULK CLONE WIZARD
+// ============================================================================
+function getSelectedRecipeIds() {
+    return Array.from(document.querySelectorAll('.bulk-recipe-chk:checked')).map(c => c.value);
+}
+
+function toggleGroupCheckboxes(groupId, isChecked) {
+    document.querySelectorAll(`.bulk-recipe-chk[data-group-id="${groupId}"]`).forEach(c => {
+        c.checked = isChecked;
+    });
+    updateBulkSelectionBar();
+}
+
+function onVariantCheckboxChanged(groupId) {
+    const allSubs = Array.from(document.querySelectorAll(`.bulk-recipe-chk[data-group-id="${groupId}"]`));
+    const pChk = document.querySelector(`.parent-group-chk[data-group-id="${groupId}"]`);
+    if (pChk && allSubs.length > 0) {
+        pChk.checked = allSubs.every(c => c.checked);
+    }
+    updateBulkSelectionBar();
+}
+
+function toggleSelectAllRecipes(isChecked) {
+    document.querySelectorAll('tr.parent-group-row:not(.d-none)').forEach(pRow => {
+        const gid = pRow.getAttribute('data-group-id');
+        const pChk = pRow.querySelector('.parent-group-chk');
+        if (pChk) pChk.checked = isChecked;
+        document.querySelectorAll(`.bulk-recipe-chk[data-group-id="${gid}"]`).forEach(c => {
+            c.checked = isChecked;
+        });
+    });
+    updateBulkSelectionBar();
+}
+
+function clearBulkSelections() {
+    const masterChk = document.getElementById('selectAllRecipesChk');
+    if (masterChk) masterChk.checked = false;
+    document.querySelectorAll('.parent-group-chk, .bulk-recipe-chk').forEach(c => { c.checked = false; });
+    updateBulkSelectionBar();
+}
+
+function updateBulkSelectionBar() {
+    const ids = getSelectedRecipeIds();
+    const bar = document.getElementById('bulkActionBar');
+    const badge = document.getElementById('bulkSelectedCountBadge');
+    if (!bar || !badge) return;
+    if (ids.length > 0) {
+        bar.style.display = 'flex';
+        badge.textContent = `${ids.length} Selected`;
+    } else {
+        bar.style.display = 'none';
+    }
+}
+
+function openExcelSyncModal(preferSelected = false) {
+    const ids = getSelectedRecipeIds();
+    const selRadio = document.getElementById('exportScopeSelected');
+    const allRadio = document.getElementById('exportScopeAll');
+    const selLabel = document.getElementById('exportSelectedLabel');
+
+    if (selLabel) selLabel.textContent = `Selected Only (${ids.length})`;
+    if (selRadio) selRadio.disabled = (ids.length === 0);
+
+    if (preferSelected && ids.length > 0 && selRadio) {
+        selRadio.checked = true;
+    } else if (allRadio) {
+        allRadio.checked = true;
+    }
+    syncExportScopeHidden();
+    new bootstrap.Modal(document.getElementById('excelSyncModal')).show();
+}
+
+function syncExportScopeHidden() {
+    const useSelected = document.getElementById('exportScopeSelected')?.checked;
+    const ids = useSelected ? getSelectedRecipeIds() : [];
+    const html = ids.map(id => `<input type="hidden" name="selected_ids[]" value="${escapeHtml(id)}">`).join('');
+    document.querySelectorAll('.export-selected-ids-slot').forEach(slot => {
+        slot.innerHTML = html;
+    });
+}
+
+function openCloneParentGroupModal(groupId) {
+    const grp = parentGroupsMap[groupId];
+    if (!grp || !grp.recipe_ids || grp.recipe_ids.length === 0) return;
+
+    activeBulkRecipeIds = grp.recipe_ids.slice();
+    document.getElementById('bulkCloneTitle').textContent = `Clone Parent Item & All Variants: ${grp.parent_name}`;
+    document.getElementById('bulkCloneSubtitle').textContent = `Deploying all ${grp.variant_count} variant(s) of "${grp.parent_name}" together in one atomic transaction`;
+    document.getElementById('bulkOverrideCategory').value = grp.category || '';
+    _prepareAndShowBulkModal(activeBulkRecipeIds);
+}
+
+function openBulkCloneModal() {
+    const ids = getSelectedRecipeIds();
+    if (ids.length === 0) return;
+
+    activeBulkRecipeIds = ids.slice();
+    document.getElementById('bulkCloneTitle').textContent = 'Bulk Clone Master Package to Client Store';
+    document.getElementById('bulkCloneSubtitle').textContent = `${ids.length} master recipe(s) selected for deployment`;
+    document.getElementById('bulkOverrideCategory').value = '';
+    _prepareAndShowBulkModal(activeBulkRecipeIds);
+}
+
+function _prepareAndShowBulkModal(ids) {
+    const hiddenContainer = document.getElementById('bulkHiddenIdsContainer');
+    hiddenContainer.innerHTML = ids.map(id => `<input type="hidden" name="recipe_ids[]" value="${escapeHtml(id)}">`).join('');
+
+    document.getElementById('bulkTargetClient').selectedIndex = 0;
+    document.getElementById('bulkCloneConfirmBtn').disabled = true;
+    document.getElementById('bulkPreviewBadge').textContent = 'Select a client store to scan';
+    document.getElementById('bulkPreviewContent').innerHTML = 'Sub-Recipes are automatically cloned before Menu Items so linked bases, variants, and procedures connect cleanly—even on an empty store.';
+
+    new bootstrap.Modal(document.getElementById('bulkCloneModal')).show();
+}
+
+async function runBulkClonePreview() {
+    const clientSlug = document.getElementById('bulkTargetClient').value;
+    const ids = activeBulkRecipeIds;
+    const badge = document.getElementById('bulkPreviewBadge');
+    const box = document.getElementById('bulkPreviewContent');
+    const btn = document.getElementById('bulkCloneConfirmBtn');
+
+    if (!clientSlug || !ids || ids.length === 0) {
+        btn.disabled = true;
+        return;
+    }
+
+    badge.textContent = 'Scanning store...';
+    box.innerHTML = '<div class="ke-muted">Checking selected recipes against target client store...</div>';
+    btn.disabled = true;
+
+    try {
+        const res = await fetch('/consultancy/recipes/preview-bulk-clone', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({target_client: clientSlug, recipe_ids: ids})
+        });
+        const data = await res.json();
+        if (!data.ok) {
+            badge.textContent = 'Preview Error';
+            box.innerHTML = `<div class="ke-crimson-accent fw-bold">${escapeHtml(data.error || 'Could not preview bulk clone.')}</div>`;
+            return;
+        }
+
+        badge.textContent = `${data.selected_count} Recipes | ${data.matched_ing_count} Matched Ing. | ${data.new_ing_count} New Ing.`;
+        let emptyNotice = '';
+        if (data.target_store_empty) {
+            emptyNotice = `<div class="mb-2 p-2 rounded small" style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); color: #a7f3d0;">
+                <b>Fresh Store Ready:</b> '${escapeHtml(clientSlug.toUpperCase())}' currently has 0 ingredients. All required ingredients, sub-recipes, products, and procedures will be provisioned cleanly.
+            </div>`;
+        }
+
+        let depNotice = '';
+        if (data.auto_sub_dependencies && data.auto_sub_dependencies.length > 0) {
+            depNotice = `<div class="mb-2 p-2 rounded small" style="background: rgba(153,27,27,0.16); border: 1px solid #7f1d1d; color: #fecaca;">
+                <b>Auto-Included Sub-Recipes:</b> ${data.auto_sub_dependencies.map(escapeHtml).join(', ')}
+            </div>`;
+        }
+
+        const rowsHtml = data.items.map(it => {
+            const st = it.already_exists
+                ? '<span class="ke-badge-crimson">Exists in Store</span>'
+                : '<span class="ke-badge-ok">Ready to Deploy</span>';
+            const typeBadge = it.type === 'SUB_RECIPE'
+                ? '<span class="ke-badge-crimson">Sub-Recipe</span>'
+                : `<span class="ke-badge-dark">${escapeHtml(it.variant_name || 'Regular')}</span>`;
+            const estCost = Number(it.estimated_client_cost || 0);
+            const initPrice = Number(it.target_price || 0);
+            const fcInit = initPrice > 0 ? ((estCost / initPrice) * 100.0).toFixed(1) + '%' : '—';
+
+            const priceCell = it.type === 'SUB_RECIPE'
+                ? '<span class="ke-muted small">Prep Base</span>'
+                : `<input type="number" step="0.01" min="0" name="price_override_${escapeHtml(it.recipe_id)}" value="${initPrice.toFixed(2)}" data-est-cost="${estCost}" class="form-control form-control-sm ke-input font-monospace text-end fw-bold" style="width: 110px; margin-left: auto;" oninput="updateBulkRowFc(this)">`;
+
+            return `
+                <tr>
+                    <td class="font-monospace ke-crimson-accent">${escapeHtml(it.recipe_id)}</td>
+                    <td class="fw-bold text-white">${escapeHtml(it.name)}</td>
+                    <td>${typeBadge}</td>
+                    <td class="text-end font-monospace text-white">PHP ${fmtNum(estCost, 2)}</td>
+                    <td class="text-end">${priceCell}</td>
+                    <td class="text-end font-monospace fw-bold bulk-row-fc-cell">${fcInit}</td>
+                    <td class="text-end">${st}</td>
+                </tr>
+            `;
+        }).join('');
+
+        box.innerHTML = `
+            ${emptyNotice}
+            ${depNotice}
+            <div class="table-responsive">
+                <table class="table table-sm table-hq mb-0">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Item / Variant</th>
+                            <th>Variant / Type</th>
+                            <th class="text-end">Client Est. Cost</th>
+                            <th class="text-end">Client Price (PHP)</th>
+                            <th class="text-end">Est. FC %</th>
+                            <th class="text-end">Store Check</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+        `;
+        btn.disabled = false;
+    } catch (err) {
+        badge.textContent = 'Network Error';
+        box.innerHTML = `<div class="ke-crimson-accent">Bulk preview failed: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+function updateBulkRowFc(inputEl) {
+    const tr = inputEl.closest('tr');
+    const fcCell = tr ? tr.querySelector('.bulk-row-fc-cell') : null;
+    if (!fcCell) return;
+    const estCost = parseFloat(inputEl.getAttribute('data-est-cost') || '0') || 0;
+    const price = parseFloat(inputEl.value || '0') || 0;
+    fcCell.textContent = price > 0 ? `${((estCost / price) * 100.0).toFixed(1)}%` : '—';
+}
+
+// ============================================================================
+// 5. BATCH / SIZE SCALER MODAL
+// ============================================================================
+function openBatchScalerModal(recipeId) {
+    const rec = masterRecipesMap[recipeId];
+    if (!rec) return;
+    activeScalerRecipeId = recipeId;
+    const fullLabel = formatProductDisplayName(rec.Recipe_Name, rec.Variant_Name);
+    document.getElementById('scalerRecipeLabel').textContent = `${rec.Recipe_ID} — ${fullLabel}`;
+    setScalerMultiplier(1);
+    new bootstrap.Modal(document.getElementById('batchScalerModal')).show();
+}
+
+function setScalerMultiplier(mult) {
+    document.getElementById('scalerCustomInput').value = mult;
+    document.querySelectorAll('.scale-preset-btn').forEach(btn => {
+        const val = parseFloat(btn.getAttribute('data-scale'));
+        btn.classList.toggle('active', Math.abs(val - mult) < 0.001);
+    });
+    renderScalerTable(mult);
+}
+
+function renderScalerTable(mult) {
+    const rec = masterRecipesMap[activeScalerRecipeId];
+    if (!rec) return;
+    const safeMult = Math.max(0.1, Math.min(100, Number(mult) || 1));
+
+    const tbody = document.getElementById('scalerTableBody');
+    let totalScaledCost = 0.0;
+    tbody.innerHTML = (rec.ingredients || []).map(ln => {
+        const baseQty = Number(ln.Quantity || 0);
+        const scaledQty = baseQty * safeMult;
+        const scaledCost = Number(ln.Line_Cost || 0) * safeMult;
+        totalScaledCost += scaledCost;
+        const brandNote = ln.Brand && (ln.Source_Type || 'INGREDIENT') !== 'SUB_RECIPE' ? ` <span class="ke-muted small">(${escapeHtml(ln.Brand)})</span>` : '';
+        return `
+            <tr>
+                <td class="fw-bold text-white">${escapeHtml(ln.Ingredient_Name)}${brandNote}</td>
+                <td class="text-end font-monospace ke-muted">${fmtQty(baseQty)} ${escapeHtml(ln.Unit)}</td>
+                <td class="text-end font-monospace fw-bold" style="color: #fca5a5;">${fmtQty(scaledQty)} ${escapeHtml(ln.Unit)}</td>
+                <td class="text-end font-monospace text-white">PHP ${fmtNum(scaledCost, 2)}</td>
+            </tr>
+        `;
+    }).join('');
+
+    const yieldLabel = rec.Recipe_Type === 'SUB_RECIPE'
+        ? `${fmtQty((rec.Batch_Yield || 1) * safeMult)} ${rec.Yield_Unit || 'g'}`
+        : `${fmtQty(safeMult)} x (${rec.Serving_Size || '1 serving'})`;
+    const scaledRev = Number(rec.Target_Selling_Price || 0) * safeMult;
+
+    document.getElementById('scalerOutputYield').textContent = yieldLabel;
+    document.getElementById('scalerTotalCost').textContent = `PHP ${fmtNum(totalScaledCost, 2)}`;
+    document.getElementById('scalerTotalRev').textContent = scaledRev > 0 ? `PHP ${fmtNum(scaledRev, 2)}` : '—';
+    document.getElementById('scalerPrintLink').href = `/consultancy/recipes/${encodeURIComponent(rec.Recipe_ID)}/print?mode=single&scale=${encodeURIComponent(safeMult)}`;
+}
+
+// ============================================================================
+// 6. SELECTED MENU COSTING SUMMARY & PULL FROM CLIENT STORE (REVERSE CLONE)
+// ============================================================================
+function submitSelectedCostingSummary() {
+    const ids = getSelectedRecipeIds();
+    if (ids.length === 0) {
+        window.open('/consultancy/recipes/costing-summary', '_blank');
+        return;
+    }
+    const slot = document.getElementById('costingSummaryHiddenIds');
+    slot.innerHTML = ids.map(id => `<input type="hidden" name="selected_ids[]" value="${escapeHtml(id)}">`).join('');
+    document.getElementById('selectedCostingSummaryForm').submit();
+}
+
+function openPullFromClientModal() {
+    const sel = document.getElementById('pullSourceClient');
+    if (sel) sel.selectedIndex = 0;
+    const search = document.getElementById('pullSearchInput');
+    if (search) search.value = '';
+    document.getElementById('pullStatusBadge').textContent = 'Select a client store above';
+    document.getElementById('pullItemsContainer').innerHTML = 'Pick a client store to scan their active Menu Products and Kitchen Prep Sub-Recipes (read-only). Missing raw ingredients and linked sub-recipes are pulled automatically.';
+    document.getElementById('pullSelectAllNewBtn').classList.add('d-none');
+    document.getElementById('pullConfirmBtn').disabled = true;
+    document.getElementById('pullSelectedCounter').textContent = '0 item(s) selected';
+    new bootstrap.Modal(document.getElementById('pullFromClientModal')).show();
+}
+
+async function loadClientItemsForPull() {
+    const clientSlug = document.getElementById('pullSourceClient')?.value;
+    const badge = document.getElementById('pullStatusBadge');
+    const box = document.getElementById('pullItemsContainer');
+    const btn = document.getElementById('pullConfirmBtn');
+    const selAllNew = document.getElementById('pullSelectAllNewBtn');
+
+    if (!clientSlug) return;
+    badge.textContent = 'Scanning client store...';
+    box.innerHTML = '<div class="ke-muted">Loading Menu Products and Kitchen Prep Sub-Recipes...</div>';
+    btn.disabled = true;
+    selAllNew.classList.add('d-none');
+    updatePullSelectionCount();
+
+    try {
+        const res = await fetch(`/consultancy/recipes/list-client-items?client=${encodeURIComponent(clientSlug)}`);
+        const data = await res.json();
+        if (!data.ok) {
+            badge.textContent = 'Scan Error';
+            box.innerHTML = `<div class="ke-crimson-accent fw-bold">${escapeHtml(data.error || 'Could not inspect client store.')}</div>`;
+            return;
+        }
+        if (!data.items || data.items.length === 0) {
+            badge.textContent = '0 Items Found';
+            box.innerHTML = '<div class="ke-muted">This client store has no active Products or Prepped Sub-Recipes yet.</div>';
+            return;
+        }
+
+        const newCnt = data.items.filter(x => !x.exists_in_hq).length;
+        badge.textContent = `${data.total_items} Items (${newCnt} New to HQ)`;
+        if (newCnt > 0) selAllNew.classList.remove('d-none');
+
+        const rowsHtml = data.items.map(it => {
+            const typeBadge = it.item_type === 'SUB_RECIPE'
+                ? '<span class="ke-badge-crimson">Sub-Recipe</span>'
+                : '<span class="ke-badge-dark">Menu Item</span>';
+            const statusBadge = it.exists_in_hq
+                ? '<span class="ke-badge-dark">In HQ Already</span>'
+                : '<span class="ke-badge-ok">New to HQ</span>';
+            const guideTag = it.has_guide ? ' <span class="ke-badge-dark" style="font-size:9px;">+SOP</span>' : '';
+            const priceDisp = it.item_type === 'SUB_RECIPE' ? '—' : `PHP ${fmtNum(it.selling_price, 2)}`;
+            const hay = `${it.item_id} ${it.name} ${it.category} ${it.item_type}`.toLowerCase();
+            return `
+                <tr class="pull-client-row" data-search="${escapeHtml(hay)}" data-is-new="${it.exists_in_hq ? '0' : '1'}">
+                    <td class="text-center">
+                        <input type="checkbox" name="pull_keys[]" value="${escapeHtml(it.pull_key)}" class="ke-checkbox pull-item-chk" onchange="updatePullSelectionCount()">
+                    </td>
+                    <td class="font-monospace small ke-muted">${escapeHtml(it.item_id)}</td>
+                    <td class="fw-bold text-white">${escapeHtml(it.name)}${guideTag}<div class="small ke-muted">${escapeHtml(it.category)}</div></td>
+                    <td>${typeBadge}</td>
+                    <td class="text-center font-monospace small">${it.bom_lines} line(s)</td>
+                    <td class="text-end font-monospace">${priceDisp}</td>
+                    <td class="text-end">${statusBadge}</td>
+                </tr>
+            `;
+        }).join('');
+
+        box.innerHTML = `
+            <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                <table class="table table-sm table-hq mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width: 34px;" class="text-center">
+                                <input type="checkbox" class="ke-checkbox" title="Select all visible" onchange="toggleAllPullVisible(this.checked)">
+                            </th>
+                            <th>ID</th>
+                            <th>Client Item / Category</th>
+                            <th>Type</th>
+                            <th class="text-center">BOM</th>
+                            <th class="text-end">Price</th>
+                            <th class="text-end">HQ Check</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pullClientTbody">${rowsHtml}</tbody>
+                </table>
+            </div>
+        `;
+        filterPullClientTable();
+        updatePullSelectionCount();
+    } catch (err) {
+        badge.textContent = 'Network Error';
+        box.innerHTML = `<div class="ke-crimson-accent">Failed to read client store: ${escapeHtml(err.message)}</div>`;
+    }
+}
+
+function filterPullClientTable() {
+    const q = (document.getElementById('pullSearchInput')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#pullClientTbody tr.pull-client-row').forEach(tr => {
+        const hay = tr.getAttribute('data-search') || '';
+        tr.classList.toggle('d-none', q.length > 0 && !hay.includes(q));
+    });
+}
+
+function toggleAllPullVisible(isChecked) {
+    document.querySelectorAll('#pullClientTbody tr.pull-client-row:not(.d-none) .pull-item-chk').forEach(chk => {
+        chk.checked = isChecked;
+    });
+    updatePullSelectionCount();
+}
+
+function selectAllNewPullItems() {
+    document.querySelectorAll('#pullClientTbody tr.pull-client-row:not(.d-none)').forEach(tr => {
+        const chk = tr.querySelector('.pull-item-chk');
+        if (chk) chk.checked = (tr.getAttribute('data-is-new') === '1');
+    });
+    updatePullSelectionCount();
+}
+
+function updatePullSelectionCount() {
+    const cnt = document.querySelectorAll('.pull-item-chk:checked').length;
+    const lbl = document.getElementById('pullSelectedCounter');
+    const btn = document.getElementById('pullConfirmBtn');
+    if (lbl) lbl.textContent = `${cnt} item(s) selected`;
+    if (btn) btn.disabled = (cnt === 0);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (document.getElementById('masterRecipesTbody')) {
+        applyRecipeFilters();
+    }
+    if (document.getElementById('masterPantryTbody')) {
+        applyPantryFilters();
+    }
+});
+</script>
+{% endblock %}

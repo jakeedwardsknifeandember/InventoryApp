@@ -1,0 +1,1371 @@
+{% extends "consultancy_base.html" %}
+{% block title %}Partner Fund Tracker | Knife &amp; Ember Consultancy{% endblock %}
+
+{% block styles %}
+<style>
+    .ke-scope-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-left: 4px solid #991b1b;
+        border-radius: 9px;
+        padding: 8px 10px;
+        margin-bottom: 18px;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .ke-scope-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .ke-scope-pill {
+        padding: 8px 15px;
+        border-radius: 6px;
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.7px;
+        text-transform: uppercase;
+        text-decoration: none;
+        color: #9ca3af;
+        border: 1px solid #262830;
+        background-color: #131418;
+        transition: all 0.15s ease;
+    }
+    .ke-scope-pill:hover {
+        color: #ffffff;
+        border-color: #7f1d1d;
+    }
+    .ke-scope-pill.active {
+        background-color: #991b1b;
+        border-color: #b91c1c;
+        color: #ffffff;
+        box-shadow: 0 2px 12px rgba(153, 27, 27, 0.38);
+    }
+    .ke-subtabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        border-bottom: 1px solid #262830;
+        margin-bottom: 18px;
+        padding-bottom: 10px;
+    }
+    .ke-subtab {
+        padding: 7px 14px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.7px;
+        text-transform: uppercase;
+        text-decoration: none;
+        color: #9ca3af;
+        background-color: #131418;
+        border: 1px solid #262830;
+    }
+    .ke-subtab:hover {
+        color: #ffffff;
+    }
+    .ke-subtab.active {
+        background-color: rgba(153, 27, 27, 0.22);
+        border-color: #991b1b;
+        color: #fca5a5;
+    }
+    .wallet-card {
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-left: 3px solid #991b1b;
+        border-radius: 8px;
+        padding: 13px 15px;
+        height: 100%;
+    }
+    .wallet-card.is-reserve {
+        border-left-color: #10b981;
+    }
+    .ke-progress-track {
+        background-color: #1d1f27;
+        border-radius: 4px;
+        height: 8px;
+        overflow: hidden;
+        margin-top: 5px;
+    }
+    .ke-progress-fill {
+        height: 100%;
+        background-color: #991b1b;
+    }
+    .ke-progress-fill.ok {
+        background-color: #10b981;
+    }
+    .ke-progress-fill.over {
+        background-color: #ef4444;
+    }
+    .quick-log-fab-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .ke-badge-inflow {
+        background-color: rgba(16, 185, 129, 0.14);
+        border: 1px solid rgba(16, 185, 129, 0.45);
+        color: #6ee7b7;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+    }
+    .ke-badge-expense {
+        background-color: rgba(239, 68, 68, 0.16);
+        border: 1px solid rgba(239, 68, 68, 0.45);
+        color: #fca5a5;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+    }
+    .ke-badge-payout {
+        background-color: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fcd34d;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+    }
+    .ke-badge-transfer {
+        background-color: rgba(59, 130, 246, 0.15);
+        border: 1px solid rgba(59, 130, 246, 0.45);
+        color: #93c5fd;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+    }
+    .split-preview-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px solid #1e2028;
+        font-size: 12.5px;
+    }
+    .admin-override-banner {
+        background-color: rgba(245, 158, 11, 0.11);
+        border: 1px solid rgba(245, 158, 11, 0.4);
+        border-left: 4px solid #f59e0b;
+        border-radius: 8px;
+        padding: 10px 14px;
+        margin-bottom: 16px;
+        font-size: 12px;
+        color: #fde68a;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .ke-log-note-box {
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-left: 3px solid #6b7280;
+        border-radius: 6px;
+        padding: 9px 12px;
+        margin-top: 10px;
+        font-size: 11.5px;
+        color: #9ca3af;
+        line-height: 1.45;
+    }
+    .ke-log-table-wrap {
+        max-height: 220px;
+        overflow-y: auto;
+        border: 1px solid #262830;
+        border-radius: 6px;
+        background-color: #0b0c0f;
+    }
+    .ke-badge-admin {
+        background-color: rgba(245, 158, 11, 0.16);
+        border: 1px solid rgba(245, 158, 11, 0.5);
+        color: #fcd34d;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    @media (max-width: 768px) {
+        .quick-log-fab-row .btn {
+            flex: 1 1 45%;
+            padding: 10px 8px;
+            font-size: 11px;
+        }
+        .hq-kpi-value {
+            font-size: 20px !important;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid #262830;">
+    <div>
+        <div style="font-size: 10px; font-weight: 700; letter-spacing: 2.2px; color: #b02a2e; text-transform: uppercase; margin-bottom: 4px;">
+            Knife &amp; Ember Finance &amp; Reserves
+        </div>
+        <h1 class="ke-page-title">Partner Fund Tracker</h1>
+        <div class="ke-page-subtitle">Real cash pool across wallets, clean Journal Entries, editable allocation guidance, PDC receivables &amp; isolated solo partner ledgers.</div>
+    </div>
+    {% if access_allowed and snap %}
+    <div class="quick-log-fab-row">
+        <button type="button" class="btn btn-ke-primary" onclick="openQuickEntryModal('EXPENSE')">+ Log Expense</button>
+        <button type="button" class="btn btn-ke-outline" style="border-color: #10b981; color: #6ee7b7;" onclick="openQuickEntryModal('INFLOW')">+ Log Inflow</button>
+        <button type="button" class="btn btn-ke-outline" onclick="openQuickEntryModal('PAYOUT')">+ Partner Payout</button>
+        <button type="button" class="btn btn-ke-outline" onclick="openQuickEntryModal('TRANSFER')">Transfer</button>
+        <a href="/consultancy/funds/print?scope={{ active_scope }}" target="_blank" class="btn btn-ke-outline">Statement PDF</a>
+        <a href="/consultancy/funds/export-excel?scope={{ active_scope }}" class="btn btn-ke-outline">Export .xlsx</a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ISOLATED LEDGER SCOPE SWITCHER (KE SHARED vs JAKE SOLO vs MYRVYNE SOLO) -->
+<div class="ke-scope-bar">
+    <div class="ke-scope-pills">
+        {% for sc in all_scopes %}
+        <a href="/consultancy/funds?scope={{ sc.Scope_Key }}&tab={{ active_tab }}"
+           class="ke-scope-pill {{ 'active' if sc.Scope_Key == active_scope else '' }}">
+            {{ sc.Display_Name }}{% if sc.Is_Private %} &bull; Private{% endif %}
+        </a>
+        {% endfor %}
+    </div>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+        {% if active_scope != 'KE_SHARED' %}
+            <span class="ke-badge-dark">Solo — Excluded from KE Totals</span>
+        {% else %}
+            <span class="ke-badge-crimson">Joint KE Books</span>
+        {% endif %}
+        {% if admin_override_active %}
+            <span class="ke-badge-admin">System Admin Override</span>
+        {% endif %}
+        {% if access_allowed %}
+            <button type="button" class="btn btn-ke-outline btn-ke-sm" data-bs-toggle="modal" data-bs-target="#ledgerPrivacyModal">
+                Privacy &amp; Log
+            </button>
+        {% endif %}
+    </div>
+</div>
+
+{% if not access_allowed %}
+<div class="hq-card text-center py-5">
+    <h4 class="ke-section-title mb-2" style="color: #fca5a5;">Private Solo Ledger Locked</h4>
+    <p class="ke-muted mb-3">This personal ledger is restricted to its assigned owner and <b>System Admin</b>. Joint Knife &amp; Ember records remain accessible under <b>KE Shared Fund</b>.</p>
+    <a href="/consultancy/funds?scope=KE_SHARED" class="btn btn-ke-primary">Return to KE Shared Fund</a>
+</div>
+{% else %}
+
+{% if admin_override_active %}
+<div class="admin-override-banner">
+    <span>
+        <b>System Admin Override Active:</b>
+        You have full view and edit access to <b>{{ snap.scope_settings.Display_Name }}</b>'s locked ledger (owner: <b>@{{ snap.scope_settings.Owner_Username }}</b>). Views, exports, prints, and edits are logged.
+    </span>
+    <button type="button" class="btn btn-ke-outline btn-ke-sm" style="border-color: rgba(245,158,11,0.5); color: #fde68a;" data-bs-toggle="modal" data-bs-target="#ledgerPrivacyModal">
+        View Access Log
+    </button>
+</div>
+{% endif %}
+
+<!-- SUB-TABS -->
+<div class="ke-subtabs">
+    <a href="/consultancy/funds?scope={{ active_scope }}&tab=overview" class="ke-subtab {{ 'active' if active_tab == 'overview' else '' }}">
+        1. Cash &amp; Allocation
+    </a>
+    <a href="/consultancy/funds?scope={{ active_scope }}&tab=journal" class="ke-subtab {{ 'active' if active_tab == 'journal' else '' }}">
+        2. Journal Entries ({{ snap.entries|length }})
+    </a>
+    <a href="/consultancy/funds?scope={{ active_scope }}&tab=receivables" class="ke-subtab {{ 'active' if active_tab == 'receivables' else '' }}">
+        3. Receivables &amp; PDCs ({{ snap.receivables|length }})
+    </a>
+    <a href="/consultancy/funds?scope={{ active_scope }}&tab=pnl" class="ke-subtab {{ 'active' if active_tab == 'pnl' else '' }}">
+        4. Partners &amp; Project P&amp;L
+    </a>
+</div>
+
+<!-- KPI SUMMARY ROW -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Total Real Cash Pool</div>
+            <div class="hq-kpi-value" style="font-size: 23px;">PHP {{ "{:,.2f}".format(snap.kpis.total_cash) }}</div>
+            <div class="hq-kpi-foot">
+                Operating: PHP {{ "{:,.2f}".format(snap.kpis.operating_wallets_cash) }}
+                &bull; Reserve: PHP {{ "{:,.2f}".format(snap.kpis.reserve_wallets_cash) }}
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Free Unrestricted Cash</div>
+            <div class="hq-kpi-value" style="font-size: 23px; color: {{ '#6ee7b7' if snap.kpis.free_unrestricted_cash > 1000 else '#fca5a5' }};">
+                PHP {{ "{:,.2f}".format(snap.kpis.free_unrestricted_cash) }}
+            </div>
+            <div class="hq-kpi-foot">
+                {{ 'Total cash pool' if snap.kpis.free_cash_basis == 'total' else 'Operating cash' }} minus PHP {{ "{:,.2f}".format(snap.kpis.emergency_target) }} Emergency Reserve
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Total Inflows / OpEx</div>
+            <div class="hq-kpi-value" style="font-size: 20px;">PHP {{ "{:,.2f}".format(snap.kpis.total_inflows) }}</div>
+            <div class="hq-kpi-foot">
+                True OpEx: PHP {{ "{:,.2f}".format(snap.kpis.total_opex) }}
+                &bull; Payouts: PHP {{ "{:,.2f}".format(snap.kpis.total_payouts) }}
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Pending AR / Reimb.</div>
+            <div class="hq-kpi-value" style="font-size: 20px;">PHP {{ "{:,.2f}".format(snap.kpis.ar_pending) }}</div>
+            <div class="hq-kpi-foot">
+                Owed OOP Reimb.: PHP {{ "{:,.2f}".format(snap.kpis.total_oop_pending) }}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if active_tab == 'overview' %}
+<!-- ====================================================================== -->
+<!-- TAB 1: WALLETS, EDITABLE SUGGESTED ALLOCATION % & PROJECT CALCULATOR   -->
+<!-- ====================================================================== -->
+<div class="hq-card">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h5 class="ke-section-title">Wallet Balances — {{ snap.scope_settings.Display_Name }}</h5>
+            <small class="ke-muted">{{ snap.scope_settings.Subtitle }}</small>
+        </div>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" data-bs-toggle="modal" data-bs-target="#walletsModal">
+            Manage Wallets / Opening Bal
+        </button>
+    </div>
+    <div class="row g-3">
+        {% set w_col = 'col-md-6' if snap.wallets|length <= 2 else 'col-md-4' %}
+        {% for w in snap.wallets %}
+        <div class="{{ w_col }}">
+            <div class="wallet-card {{ 'is-reserve' if w.Is_Reserve else '' }}">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="fw-bold text-white small">{{ w.Wallet_Name }}</span>
+                    <span class="{{ 'ke-badge-ok' if w.Is_Reserve else 'ke-badge-dark' }}">{{ 'Reserve' if w.Is_Reserve else w.Wallet_Type }}</span>
+                </div>
+                <div class="font-monospace fw-bold fs-4 {{ 'text-white' if w.current_balance >= 0 else 'ke-crimson-accent' }}">
+                    PHP {{ "{:,.2f}".format(w.current_balance) }}
+                </div>
+                <small class="ke-muted">{{ w.Notes or w.Wallet_ID }}</small>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% if active_scope == 'KE_SHARED' and snap.kpis.labor_unpaid_note > 0 %}
+    <div class="mt-3 p-2 rounded small" style="background: rgba(153, 27, 27, 0.14); border: 1px solid #7f1d1d; color: #fecaca;">
+        <b>Audit Reminder (2026 Legacy Import):</b> Under your current Labor target %, PHP <b>{{ "{:,.2f}".format(snap.kpis.labor_unpaid_note) }}</b> of allocated Labor (Anesi + Cafe Silvina) has not been paid out yet. Check the <b>Partners &amp; Project P&amp;L</b> tab before distributing cash reserves.
+    </div>
+    {% endif %}
+</div>
+
+<div class="row g-4">
+    <!-- EDITABLE SUGGESTED ALLOCATION % VS ACTUALS -->
+    <div class="col-lg-8">
+        <div class="hq-card">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div>
+                    <h5 class="ke-section-title">Suggested Allocation Guidance (Editable %)</h5>
+                    <small class="ke-muted">Planning overlay only — does not lock your cash pool. Edit % anytime and save (must total 100%).</small>
+                </div>
+                <span class="font-monospace fw-bold {{ 'ke-badge-ok' if (snap.kpis.alloc_pct_sum - 100)|abs < 0.1 else 'ke-badge-crimson' }}" id="allocPctSumBadge">
+                    Sum: {{ "%.1f"|format(snap.kpis.alloc_pct_sum) }}%
+                </span>
+            </div>
+
+            <form method="post" action="/consultancy/funds">
+                <input type="hidden" name="action_type" value="save_allocation_rules">
+                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                <input type="hidden" name="return_tab" value="overview">
+                <div class="table-responsive">
+                    <table class="table table-hq m-0">
+                        <thead>
+                            <tr>
+                                <th>Planning Bucket</th>
+                                <th style="width: 110px;">Target %</th>
+                                <th class="text-end">Target PHP</th>
+                                <th class="text-end">Actual PHP (%)</th>
+                                <th class="text-end">Variance</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ar in snap.alloc_rules %}
+                            <tr>
+                                <td>
+                                    <input type="hidden" name="rule_id[]" value="{{ ar.Rule_ID }}">
+                                    <input type="text" name="bucket_name[]" value="{{ ar.Bucket_Name }}" required class="form-control form-control-sm ke-input fw-bold alloc-bucket-name">
+                                    <div class="ke-progress-track">
+                                        {% set pct_ratio = (ar.actual_php / ar.target_php * 100) if ar.target_php > 0 else 0 %}
+                                        <div class="ke-progress-fill {{ 'over' if ar.actual_php > ar.target_php and ar.target_php > 0 else 'ok' }}"
+                                             style="width: {{ [pct_ratio, 100]|min }}%;"></div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" step="0.5" min="0" max="100" name="target_pct[]" value="{{ '{:g}'.format(ar.Target_Pct) }}"
+                                               class="form-control ke-input font-monospace fw-bold text-end alloc-pct-input"
+                                               oninput="recalcAllocSumAndSplit()">
+                                        <span class="input-group-text bg-dark border-secondary text-secondary">%</span>
+                                    </div>
+                                </td>
+                                <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(ar.target_php) }}</td>
+                                <td class="text-end font-monospace text-white fw-bold">
+                                    PHP {{ "{:,.2f}".format(ar.actual_php) }}
+                                    <div class="small ke-muted">{{ "%.1f"|format(ar.actual_pct) }}%</div>
+                                </td>
+                                <td class="text-end font-monospace fw-bold {{ 'ke-crimson-accent' if ar.variance_php < 0 else '' }}" style="{{ 'color: #6ee7b7;' if ar.variance_php >= 0 else '' }}">
+                                    {{ '+' if ar.variance_php >= 0 else '' }}PHP {{ "{:,.2f}".format(ar.variance_php) }}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="row g-2 align-items-end mt-3 pt-3" style="border-top: 1px solid #262830;">
+                    <div class="col-md-5">
+                        <label class="form-label-hq">Protected Emergency Reserve Floor (PHP)</label>
+                        <input type="number" step="0.01" min="0" name="emergency_reserve_target" value="{{ '%.2f'|format(snap.kpis.emergency_target) }}" class="form-control form-control-sm ke-input font-monospace fw-bold">
+                    </div>
+                    <div class="col-md-7 text-md-end">
+                        <button type="submit" class="btn btn-ke-primary btn-ke-sm" id="saveAllocBtn">Save Allocation % Rule</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- LIVE NEW PROJECT SPLIT CALCULATOR + TRUE OPEX BREAKDOWN -->
+    <div class="col-lg-4">
+        <div class="hq-card">
+            <h5 class="ke-section-title mb-2">New Project Split Preview</h5>
+            <small class="ke-muted d-block mb-3">Enter any incoming payment to preview the suggested split using your editable % rule above.</small>
+            <label class="form-label-hq">Incoming Payment Amount (PHP)</label>
+            <input type="number" step="100" min="0" id="splitCalcAmount" value="100000" class="form-control ke-input font-monospace fw-bold mb-2" oninput="recalcAllocSumAndSplit()">
+            <div class="d-flex gap-1 mb-3 flex-wrap">
+                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="setSplitPreset(50000)">50k</button>
+                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="setSplitPreset(100000)">100k</button>
+                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="setSplitPreset(200000)">200k</button>
+                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="setSplitPreset(300000)">300k</button>
+            </div>
+            <div id="splitCalcPreview"></div>
+        </div>
+
+        <div class="hq-card">
+            <h5 class="ke-section-title mb-3">True Expense Breakdown (OpEx)</h5>
+            {% for ox in snap.opex_breakdown %}
+            <div class="mb-2">
+                <div class="d-flex justify-content-between small">
+                    <span class="text-white fw-bold">{{ ox.account }}</span>
+                    <span class="font-monospace ke-crimson-accent">PHP {{ "{:,.2f}".format(ox.amount) }}</span>
+                </div>
+                <div class="d-flex justify-content-between small ke-muted" style="font-size: 10.5px;">
+                    <span>{{ "%.1f"|format(ox.pct_of_opex) }}% of OpEx</span>
+                    <span>{{ "%.1f"|format(ox.pct_of_rev) }}% of Revenue</span>
+                </div>
+                <div class="ke-progress-track"><div class="ke-progress-fill" style="width: {{ [ox.pct_of_opex, 100]|min }}%;"></div></div>
+            </div>
+            {% else %}
+            <div class="small ke-muted text-center py-3">No operating expenses logged yet in this ledger.</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+{% elif active_tab == 'journal' %}
+<!-- ====================================================================== -->
+<!-- TAB 2: JOURNAL ENTRIES LEDGER (FAST SEARCH, FILTER & OOP REIMBURSE)    -->
+<!-- ====================================================================== -->
+<div class="hq-card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input type="text" id="jeSearch" placeholder="Live search description, project, account, notes..." class="form-control form-control-sm ke-input" oninput="applyJournalFilters()">
+        </div>
+        <div class="col-md-2">
+            <select id="jeTypeFilter" class="form-select form-select-sm ke-select" onchange="applyJournalFilters()">
+                <option value="ALL">All Types</option>
+                <option value="INFLOW">Inflow</option>
+                <option value="EXPENSE">Expense</option>
+                <option value="PAYOUT">Partner Payout</option>
+                <option value="TRANSFER">Transfer</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select id="jeAcctFilter" class="form-select form-select-sm ke-select" onchange="applyJournalFilters()">
+                <option value="ALL">All Journal Accounts</option>
+                {% for grp, accts in journal_accounts.items() %}
+                    {% for ac in accts %}
+                        <option value="{{ ac }}">{{ ac }}</option>
+                    {% endfor %}
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select id="jeProjFilter" class="form-select form-select-sm ke-select" onchange="applyJournalFilters()">
+                <option value="ALL">All Projects</option>
+                {% for pr in snap.known_projects %}
+                    <option value="{{ pr }}">{{ pr }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-1">
+            <button type="button" class="btn btn-ke-outline btn-ke-sm w-100" onclick="resetJournalFilters()">Reset</button>
+        </div>
+    </div>
+    <div class="mt-2 small ke-muted" id="jeCountLbl">Showing {{ snap.entries|length }} journal entry(ies)</div>
+</div>
+
+<div class="hq-card p-3">
+    <div class="table-responsive">
+        <table class="table table-hq m-0" id="journalTable">
+            <thead>
+                <tr>
+                    <th style="width: 105px;">Date / ID</th>
+                    <th>Type</th>
+                    <th>Journal Account &amp; Description</th>
+                    <th>Project</th>
+                    <th>Wallet / Source</th>
+                    <th class="text-end">Amount (PHP)</th>
+                    <th class="text-end" style="width: 175px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="journalTbody">
+                {% for e in snap.entries %}
+                <tr class="je-row"
+                    data-search="{{ e.search_text|e }}"
+                    data-type="{{ e.Entry_Type }}"
+                    data-acct="{{ e.Account_Name|e }}"
+                    data-proj="{{ e.Project_Name|e }}">
+                    <td class="font-monospace small">
+                        <div class="text-white fw-bold">{{ e.Txn_Date }}</div>
+                        <span class="ke-muted" style="font-size: 10px;">{{ e.Entry_ID }}</span>
+                    </td>
+                    <td>
+                        {% if e.Entry_Type == 'INFLOW' %}
+                            <span class="ke-badge-inflow">Inflow</span>
+                        {% elif e.Entry_Type == 'EXPENSE' %}
+                            <span class="ke-badge-expense">Expense</span>
+                        {% elif e.Entry_Type == 'PAYOUT' %}
+                            <span class="ke-badge-payout">Payout</span>
+                        {% else %}
+                            <span class="ke-badge-transfer">Transfer</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-bold text-white">{{ e.Account_Name }}</div>
+                        <div class="small ke-muted">
+                            {{ e.Description or '—' }}
+                            {% if e.Recipient_Partner %} &bull; <b class="text-white">To: {{ e.Recipient_Partner }}</b>{% endif %}
+                        </div>
+                        {% if e.Notes %}
+                            <div class="small" style="color: #6b7280; font-size: 10.5px;">{{ e.Notes }}</div>
+                        {% endif %}
+                        {% if e.Reimbursed_Status == 'PENDING' %}
+                            <span class="ke-badge-crimson mt-1" style="font-size: 9px;">Owed to {{ e.Paid_By_Partner }}</span>
+                        {% elif e.Reimbursed_Status == 'REIMBURSED' %}
+                            <span class="ke-badge-ok mt-1" style="font-size: 9px;">Reimbursed ({{ e.Paid_By_Partner }})</span>
+                        {% endif %}
+                    </td>
+                    <td><span class="ke-badge-dark">{{ e.Project_Name }}</span></td>
+                    <td class="small ke-muted">
+                        {{ e.wallet_label }}
+                        {% if e.Entry_Type == 'TRANSFER' and e.to_wallet_label %}
+                            <div class="text-white">&rarr; {{ e.to_wallet_label }}</div>
+                        {% endif %}
+                    </td>
+                    <td class="text-end font-monospace fw-bold {{ 'text-white' if e.Entry_Type == 'TRANSFER' else ('ke-crimson-accent' if e.Entry_Type in ('EXPENSE', 'PAYOUT') else '') }}"
+                        style="{{ 'color: #6ee7b7;' if e.Entry_Type == 'INFLOW' else '' }}">
+                        {% if e.Entry_Type == 'INFLOW' %}+{% elif e.Entry_Type in ('EXPENSE', 'PAYOUT') %}-{% endif %}PHP {{ "{:,.2f}".format(e.Amount) }}
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                            {% if e.Reimbursed_Status == 'PENDING' %}
+                                <button type="button" class="btn btn-ke-primary btn-ke-sm" onclick="openReimburseModal('{{ e.Entry_ID }}', '{{ e.Paid_By_Partner }}', '{{ e.Amount }}')">Reimburse</button>
+                            {% endif %}
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEditEntryModal('{{ e.Entry_ID }}')">Edit</button>
+                            <form method="post" action="/consultancy/funds" class="d-inline" onsubmit="return confirm('Delete journal entry {{ e.Entry_ID }}?');">
+                                <input type="hidden" name="action_type" value="delete_entry">
+                                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                                <input type="hidden" name="return_tab" value="journal">
+                                <input type="hidden" name="entry_id" value="{{ e.Entry_ID }}">
+                                <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Del</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="text-center ke-muted py-5">No entries yet in this ledger. Tap <b>+ Log Inflow</b> or <b>+ Log Expense</b> above to record your first entry.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% elif active_tab == 'receivables' %}
+<!-- ====================================================================== -->
+<!-- TAB 3: RECEIVABLES, RETAINER PDC QUEUE & PHASE 2A PROPOSAL SYNC        -->
+<!-- ====================================================================== -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="hq-card h-100 mb-0">
+            <h5 class="ke-section-title mb-2">Sync Signed Proposal / Contract from Phase 2A</h5>
+            <small class="ke-muted d-block mb-3">Choose which ledger owns the contract — send shared deals to <b>KE Shared</b>, Jake's retainers to <b>Jake — Solo</b>, or Myrvyne's menu dev projects to <b>Myrvyne — Solo</b>.</small>
+            {% if unsynced_proposals %}
+            <form method="post" action="/consultancy/funds" class="row g-2 align-items-end">
+                <input type="hidden" name="action_type" value="sync_proposal_to_ar">
+                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                <input type="hidden" name="return_tab" value="receivables">
+                <div class="col-md-6">
+                    <label class="form-label-hq">Signed / Active Proposal</label>
+                    <select name="proposal_id" required class="form-select form-select-sm ke-select">
+                        {% for pr in unsynced_proposals %}
+                            <option value="{{ pr.Proposal_ID }}">{{ pr.Proposal_Code }} — {{ pr.Client_Company }} (PHP {{ "{:,.0f}".format(pr.Total_Contract_Value) }} | {{ pr.Engagement_Type }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label-hq">Assign To Ledger</label>
+                    <select name="target_scope" class="form-select form-select-sm ke-select">
+                        {% for sc in all_scopes %}
+                            <option value="{{ sc.Scope_Key }}" {% if sc.Scope_Key == active_scope %}selected{% endif %}>{{ sc.Display_Name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-ke-primary btn-ke-sm w-100">Sync</button>
+                </div>
+            </form>
+            {% else %}
+            <div class="small ke-muted p-2 rounded" style="background: #0b0c0f; border: 1px solid #262830;">
+                All Signed/Active proposals are already synced (or mark a proposal as <b>Signed</b> inside <b>Proposals &amp; Contracts</b> first).
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="hq-card h-100 mb-0">
+            <h5 class="ke-section-title mb-2">Add Manual Receivable / PDC</h5>
+            <form method="post" action="/consultancy/funds" class="row g-2">
+                <input type="hidden" name="action_type" value="add_receivable">
+                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                <input type="hidden" name="return_tab" value="receivables">
+                <div class="col-6"><input type="text" name="client_name" required placeholder="Client Name" class="form-control form-control-sm ke-input"></div>
+                <div class="col-6"><input type="text" name="label" required placeholder="e.g. Month 2 PDC / DP" class="form-control form-control-sm ke-input"></div>
+                <div class="col-4"><input type="number" step="0.01" min="1" name="amount" required placeholder="PHP" class="form-control form-control-sm ke-input font-monospace"></div>
+                <div class="col-4"><input type="date" name="due_date" value="{{ today_iso }}" class="form-control form-control-sm ke-input"></div>
+                <div class="col-4">
+                    <select name="payment_method" class="form-select form-select-sm ke-select">
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="PDC">PDC Check</option>
+                        <option value="GCash">GCash</option>
+                        <option value="Cash">Cash</option>
+                    </select>
+                </div>
+                <div class="col-8"><input type="text" name="check_number" placeholder="Check # (if PDC)" class="form-control form-control-sm ke-input"></div>
+                <div class="col-4"><button type="submit" class="btn btn-ke-outline btn-ke-sm w-100">+ Add AR</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="hq-card p-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h5 class="ke-section-title">Receivables &amp; PDC Queue ({{ snap.scope_settings.Display_Name }})</h5>
+        <span class="small font-monospace ke-muted">Pending: PHP {{ "{:,.2f}".format(snap.kpis.ar_pending) }} &bull; Cleared: PHP {{ "{:,.2f}".format(snap.kpis.ar_cleared) }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hq m-0">
+            <thead>
+                <tr>
+                    <th>Due Date</th>
+                    <th>Client &amp; Tranche</th>
+                    <th>Method / Check #</th>
+                    <th class="text-end">Amount</th>
+                    <th>Status</th>
+                    <th class="text-end" style="width: 280px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ar in snap.receivables %}
+                <tr>
+                    <td class="font-monospace small">{{ ar.Due_Date or '—' }}<div class="ke-muted" style="font-size: 10px;">{{ ar.Receivable_ID }}</div></td>
+                    <td>
+                        <div class="fw-bold text-white">{{ ar.Client_Name }}</div>
+                        <div class="small ke-muted">{{ ar.Label }}{% if ar.Proposal_Code %} &bull; {{ ar.Proposal_Code }}{% endif %}</div>
+                    </td>
+                    <td class="small ke-muted">{{ ar.Payment_Method }}{% if ar.Check_Number %}<div class="font-monospace text-white">#{{ ar.Check_Number }}</div>{% endif %}</td>
+                    <td class="text-end font-monospace fw-bold text-white">PHP {{ "{:,.2f}".format(ar.Amount) }}</td>
+                    <td>
+                        <span class="{{ 'ke-badge-ok' if ar.Status == 'Cleared' else ('ke-badge-crimson' if ar.Status == 'Bounced' else 'ke-badge-dark') }}">{{ ar.Status }}</span>
+                    </td>
+                    <td class="text-end">
+                        {% if ar.Status != 'Cleared' %}
+                        <button type="button" class="btn btn-ke-primary btn-ke-sm" onclick="openClearArModal('{{ ar.Receivable_ID }}', '{{ ar.Client_Name|e }}', '{{ ar.Amount }}')">Clear &rarr; Log Inflow</button>
+                        <form method="post" action="/consultancy/funds" class="d-inline" onsubmit="return confirm('Mark {{ ar.Receivable_ID }} as Bounced and add a PHP 2,500 replacement fee receivable?');">
+                            <input type="hidden" name="action_type" value="update_receivable_status">
+                            <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                            <input type="hidden" name="return_tab" value="receivables">
+                            <input type="hidden" name="receivable_id" value="{{ ar.Receivable_ID }}">
+                            <input type="hidden" name="new_status" value="Bounced">
+                            <input type="hidden" name="add_bounce_fee" value="yes">
+                            <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Bounced</button>
+                        </form>
+                        <form method="post" action="/consultancy/funds" class="d-inline" onsubmit="return confirm('Remove receivable {{ ar.Receivable_ID }}?');">
+                            <input type="hidden" name="action_type" value="delete_receivable">
+                            <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                            <input type="hidden" name="return_tab" value="receivables">
+                            <input type="hidden" name="receivable_id" value="{{ ar.Receivable_ID }}">
+                            <button type="submit" class="btn btn-ke-outline btn-ke-sm">X</button>
+                        </form>
+                        {% else %}
+                        <span class="small ke-muted font-monospace">Posted: {{ ar.Cleared_Entry_ID }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center ke-muted py-5">No receivables or PDC checks queued under {{ snap.scope_settings.Display_Name }}.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+<!-- ====================================================================== -->
+<!-- TAB 4: PARTNERS SUMMARY & PROJECT-LEVEL PROFITABILITY (P&L)            -->
+<!-- ====================================================================== -->
+<div class="hq-card">
+    <h5 class="ke-section-title mb-3">Partner Payouts &amp; Out-of-Pocket Reimbursements</h5>
+    <div class="table-responsive">
+        <table class="table table-hq m-0">
+            <thead>
+                <tr>
+                    <th>Partner</th>
+                    <th class="text-end">Prof. Fee (Draw)</th>
+                    <th class="text-end">Closer Comm.</th>
+                    <th class="text-end">Labor Paid</th>
+                    <th class="text-end">Reimbursed</th>
+                    <th class="text-end">Total Paid Out</th>
+                    <th class="text-end" style="color: #fca5a5 !important;">Owed OOP Reimb.</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pr in snap.partner_rows %}
+                <tr>
+                    <td class="fw-bold text-white">{{ pr.partner }}</td>
+                    <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(pr.prof_fee) }}</td>
+                    <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(pr.commission) }}</td>
+                    <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(pr.labor) }}</td>
+                    <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(pr.reimbursed) }}</td>
+                    <td class="text-end font-monospace fw-bold text-white">PHP {{ "{:,.2f}".format(pr.total_paid) }}</td>
+                    <td class="text-end font-monospace fw-bold {{ 'ke-crimson-accent' if pr.oop_owed > 0 else 'ke-muted' }}">PHP {{ "{:,.2f}".format(pr.oop_owed) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="hq-card">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h5 class="ke-section-title">Project Profitability (Revenue vs. Direct OpEx vs. Partner Draws)</h5>
+            <small class="ke-muted">Shared agency overhead appears under <b>KE General Overhead</b>. Operating Profit excludes Partner Draws.</small>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hq m-0">
+            <thead>
+                <tr>
+                    <th>Project / Cost Center</th>
+                    <th class="text-center">Entries</th>
+                    <th class="text-end">Revenue</th>
+                    <th class="text-end">Direct OpEx</th>
+                    <th class="text-end">Operating Profit</th>
+                    <th class="text-end">Partner Payouts</th>
+                    <th class="text-end">Net Cash Left</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in snap.projects_pnl %}
+                <tr>
+                    <td class="fw-bold text-white">{{ p.project }}</td>
+                    <td class="text-center font-monospace small ke-muted">{{ p.txns }}</td>
+                    <td class="text-end font-monospace" style="color: #6ee7b7;">PHP {{ "{:,.2f}".format(p.revenue) }}</td>
+                    <td class="text-end font-monospace ke-crimson-accent">PHP {{ "{:,.2f}".format(p.opex) }}</td>
+                    <td class="text-end font-monospace fw-bold {{ 'text-white' if p.operating_profit >= 0 else 'ke-crimson-accent' }}">
+                        PHP {{ "{:,.2f}".format(p.operating_profit) }}
+                        {% if p.revenue > 0 %}<div class="small ke-muted">{{ "%.1f"|format(p.op_margin_pct) }}%</div>{% endif %}
+                    </td>
+                    <td class="text-end font-monospace ke-muted">PHP {{ "{:,.2f}".format(p.payouts) }}</td>
+                    <td class="text-end font-monospace fw-bold {{ 'text-white' if p.net_left >= 0 else 'ke-crimson-accent' }}">PHP {{ "{:,.2f}".format(p.net_left) }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center ke-muted py-4">No project activity recorded yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- ====================================================================== -->
+<!-- MODAL 1: QUICK LOG / EDIT JOURNAL ENTRY (MOBILE-FIRST)                 -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="journalEntryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/funds">
+                <input type="hidden" name="action_type" id="jeActionType" value="add_entry">
+                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                <input type="hidden" name="return_tab" value="{{ active_tab }}">
+                <input type="hidden" name="entry_id" id="jeEntryId" value="">
+
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" id="jeModalTitle">Log Journal Entry</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-6 col-md-4">
+                            <label class="form-label-hq">Entry Type *</label>
+                            <select name="entry_type" id="jeTypeInput" class="form-select ke-select fw-bold" onchange="syncJeModalFields()">
+                                <option value="EXPENSE">Expense (Outflow)</option>
+                                <option value="INFLOW">Inflow (Revenue / Cash In)</option>
+                                <option value="PAYOUT">Partner Payout / Draw</option>
+                                <option value="TRANSFER">Internal Transfer (Wallet &rarr; Wallet)</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label-hq">Date *</label>
+                            <input type="date" name="txn_date" id="jeDateInput" value="{{ today_iso }}" required class="form-control ke-input">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label-hq" style="color: #fca5a5;">Amount (PHP) *</label>
+                            <input type="number" step="0.01" min="0.01" name="amount" id="jeAmountInput" required placeholder="0.00" class="form-control ke-input font-monospace fw-bold fs-6">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Journal Account *</label>
+                            <select name="account_name" id="jeAccountInput" class="form-select ke-select fw-bold"></select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Project / Cost Center</label>
+                            <input type="text" name="project_name" id="jeProjectInput" list="knownProjectsList" value="{{ 'KE General Overhead' if active_scope == 'KE_SHARED' else 'Personal Overhead' }}" class="form-control ke-input">
+                            <datalist id="knownProjectsList">
+                                <option value="KE General Overhead"></option>
+                                {% for pr in snap.known_projects %}
+                                    <option value="{{ pr }}"></option>
+                                {% endfor %}
+                            </datalist>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label-hq" id="jeWalletLabel">Paid From / Received Into Wallet *</label>
+                            <select name="wallet_id" id="jeWalletInput" class="form-select ke-select"></select>
+                        </div>
+                        <div class="col-md-6 d-none" id="jeToWalletGroup">
+                            <label class="form-label-hq">Destination Wallet *</label>
+                            <select name="to_wallet_id" id="jeToWalletInput" class="form-select ke-select">
+                                {% for w in snap.wallets %}
+                                    <option value="{{ w.Wallet_ID }}">{{ w.Wallet_Name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6 d-none" id="jeRecipientGroup">
+                            <label class="form-label-hq">Recipient Partner</label>
+                            <select name="recipient_partner" id="jeRecipientInput" class="form-select ke-select">
+                                {% for pn in partner_names %}
+                                    <option value="{{ pn }}">{{ pn }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label-hq">Description / Vendor / Receipt Detail *</label>
+                            <input type="text" name="description" id="jeDescInput" required placeholder="e.g. Fuel Bulacan-Tagaytay, Meta Ads, Google Workspace, Client DP" class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Notes / Reference # (Optional)</label>
+                            <input type="text" name="notes" id="jeNotesInput" placeholder="e.g. Official Receipt #, GCash Ref #, Bank Transfer Ref" class="form-control ke-input">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="jeSubmitBtn">Save Journal Entry</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 2: CLEAR RECEIVABLE -> AUTO-POST INFLOW -->
+<div class="modal fade" id="clearArModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/funds">
+                <input type="hidden" name="action_type" value="update_receivable_status">
+                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                <input type="hidden" name="return_tab" value="receivables">
+                <input type="hidden" name="receivable_id" id="clearArId">
+                <input type="hidden" name="new_status" value="Cleared">
+                <div class="modal-hq-header"><h5 class="ke-section-title m-0">Mark Cleared &amp; Post Inflow</h5></div>
+                <div class="modal-body p-4">
+                    <p class="small ke-muted" id="clearArLabel"></p>
+                    <label class="form-label-hq">Deposit Into Wallet *</label>
+                    <select name="clear_wallet_id" required class="form-select ke-select">
+                        {% for w in snap.wallets %}
+                            <option value="{{ w.Wallet_ID }}">{{ w.Wallet_Name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Confirm Cleared &amp; Post</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 3: REIMBURSE OUT-OF-POCKET EXPENSE -->
+<div class="modal fade" id="reimburseOopModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/funds">
+                <input type="hidden" name="action_type" value="reimburse_oop">
+                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                <input type="hidden" name="return_tab" value="journal">
+                <input type="hidden" name="entry_id" id="reimbEntryId">
+                <div class="modal-hq-header"><h5 class="ke-section-title m-0">Reimburse Partner Out-of-Pocket</h5></div>
+                <div class="modal-body p-4">
+                    <p class="small ke-muted" id="reimbLabel"></p>
+                    <label class="form-label-hq">Pay From Wallet *</label>
+                    <select name="pay_wallet_id" required class="form-select ke-select">
+                        {% for w in snap.wallets %}
+                            <option value="{{ w.Wallet_ID }}">{{ w.Wallet_Name }} (Bal: PHP {{ "{:,.2f}".format(w.current_balance) }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Record Reimbursement</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 4: MANAGE WALLETS -->
+<div class="modal fade" id="walletsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                <h5 class="ke-section-title m-0">Manage Wallets — {{ snap.scope_settings.Display_Name }}</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="p-3 rounded mb-4" style="background: #0b0c0f; border: 1px solid #262830;">
+                    <div class="form-label-hq mb-2" style="color: #fca5a5;">Add New Wallet / Bank Account</div>
+                    <form method="post" action="/consultancy/funds" class="row g-2">
+                        <input type="hidden" name="action_type" value="add_wallet">
+                        <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                        <input type="hidden" name="return_tab" value="overview">
+                        <div class="col-md-4"><input type="text" name="wallet_name" required placeholder="e.g. UnionBank Business" class="form-control form-control-sm ke-input"></div>
+                        <div class="col-md-3">
+                            <select name="wallet_type" class="form-select form-select-sm ke-select">
+                                <option value="BANK">Bank Account</option>
+                                <option value="DIGITAL_BANK">Digital Bank</option>
+                                <option value="EWALLET">GCash / Maya</option>
+                                <option value="CASH">Petty Cash</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2"><input type="number" step="0.01" name="opening_balance" value="0" placeholder="Opening" class="form-control form-control-sm ke-input font-monospace"></div>
+                        <div class="col-md-3 d-flex align-items-center gap-2">
+                            <input type="checkbox" name="is_reserve" value="yes" id="newWltRes"><label for="newWltRes" class="small mb-0">Reserve</label>
+                            <button type="submit" class="btn btn-ke-primary btn-ke-sm ms-auto">+ Add</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="form-label-hq mb-2">Active Wallets ({{ snap.wallets|length }})</div>
+                {% for w in snap.wallets %}
+                <div class="mb-2 p-2 rounded" style="background: #0b0c0f; border: 1px solid #262830;">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-10">
+                            <form method="post" action="/consultancy/funds" class="row g-2 align-items-center m-0">
+                                <input type="hidden" name="action_type" value="update_wallet_opening">
+                                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                                <input type="hidden" name="return_tab" value="overview">
+                                <input type="hidden" name="wallet_id" value="{{ w.Wallet_ID }}">
+                                <div class="col-md-5">
+                                    <input type="text" name="wallet_name" value="{{ w.Wallet_Name }}" required class="form-control form-control-sm ke-input">
+                                    <div class="small ke-muted mt-1" style="font-size: 10px;">
+                                        Current: <span class="font-monospace text-white">PHP {{ "{:,.2f}".format(w.current_balance) }}</span> &bull; {{ w.tx_count }} entry(ies)
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <input type="number" step="0.01" name="opening_balance" value="{{ '%.2f'|format(w.Opening_Balance) }}" class="form-control form-control-sm ke-input font-monospace" title="Opening balance">
+                                </div>
+                                <div class="col-md-2 d-flex align-items-center gap-1">
+                                    <input type="checkbox" name="is_reserve" value="yes" {% if w.Is_Reserve %}checked{% endif %}><span class="small ke-muted">Reserve</span>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-ke-outline btn-ke-sm w-100">Save</button>
+                                </div>
+                            </form>
+                        </div>
+                        <div class="col-md-2">
+                            <form method="post" action="/consultancy/funds" class="m-0"
+                                  onsubmit="return confirm('{{ 'Hide' if w.tx_count > 0 else 'Permanently delete' }} wallet {{ w.Wallet_Name|e }}?{{ ' Historical journal entries will remain intact and you can restore it anytime.' if w.tx_count > 0 else '' }}');">
+                                <input type="hidden" name="action_type" value="delete_wallet">
+                                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                                <input type="hidden" name="return_tab" value="overview">
+                                <input type="hidden" name="wallet_id" value="{{ w.Wallet_ID }}">
+                                <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm w-100"
+                                        {% if snap.wallets|length <= 1 %}disabled title="Keep at least one active wallet"{% endif %}>
+                                    {{ 'Hide' if w.tx_count > 0 else 'Delete' }}
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+                <small class="ke-muted d-block mt-2">
+                    Wallets with <b>0 entries</b> are deleted permanently; wallets with <b>historical entries</b> and a <b>PHP 0.00</b> balance are hidden cleanly so past Journal Entries stay accurate.
+                </small>
+
+                {% if snap.hidden_wallets %}
+                <div class="mt-4 pt-3" style="border-top: 1px solid #262830;">
+                    <div class="form-label-hq mb-2 ke-muted">Hidden / Optional Wallets ({{ snap.hidden_wallets|length }})</div>
+                    {% for hw in snap.hidden_wallets %}
+                    <div class="d-flex justify-content-between align-items-center mb-2 p-2 rounded" style="background: #0b0c0f; border: 1px dashed #323540;">
+                        <div>
+                            <span class="small text-white fw-bold">{{ hw.Wallet_Name }}</span>
+                            <span class="small ke-muted ms-2 font-monospace">PHP {{ "{:,.2f}".format(hw.current_balance) }} &bull; {{ hw.tx_count }} historical entry(ies)</span>
+                        </div>
+                        <form method="post" action="/consultancy/funds" class="m-0">
+                            <input type="hidden" name="action_type" value="restore_wallet">
+                            <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                            <input type="hidden" name="return_tab" value="overview">
+                            <input type="hidden" name="wallet_id" value="{{ hw.Wallet_ID }}">
+                            <button type="submit" class="btn btn-ke-outline btn-ke-sm">Restore</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 5: LEDGER PRIVACY SETTINGS & ACCESS LOG -->
+<div class="modal fade" id="ledgerPrivacyModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/funds">
+                <input type="hidden" name="action_type" value="save_ledger_settings">
+                <input type="hidden" name="ledger_scope" value="{{ active_scope }}">
+                <input type="hidden" name="return_tab" value="{{ active_tab }}">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0">Ledger Privacy, Owner Lock &amp; Access Log</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Tab Display Name</label>
+                            <input type="text" name="display_name" value="{{ snap.scope_settings.Display_Name }}" required class="form-control ke-input">
+                        </div>
+                        <div class="col-12 order-last">
+                            <label class="form-label-hq">Ledger Subtitle / Description</label>
+                            <input type="text" name="subtitle" value="{{ snap.scope_settings.Subtitle }}" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Assigned Owner Login (For Privacy Lock)</label>
+                            <select name="owner_username" class="form-select ke-select">
+                                <option value="">-- Open / Shared Visibility --</option>
+                                {% for pu in partner_users %}
+                                    <option value="{{ pu.Username }}" {% if snap.scope_settings.Owner_Username|lower == pu.Username|lower %}selected{% endif %}>
+                                        {{ pu.Display_Name }} (@{{ pu.Username }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="is_private" value="yes" id="privSwitch" {% if snap.scope_settings.Is_Private %}checked{% endif %}>
+                        <label class="form-check-label small text-white fw-semibold" for="privSwitch">
+                            Restrict this tab to the assigned owner and System Admin — both have full view &amp; edit access
+                        </label>
+                    </div>
+
+                    <div class="ke-log-note-box">
+                        <b class="text-white">Transparency &amp; Access Log Note:</b>
+                        This lock is an app-level permission check inside Flask, not encryption. Server backups and direct SQLite file access (<span class="font-monospace">data/consultancy_hq.db</span>) on PythonAnywhere still contain all ledgers. Every System Admin override view, export, print, or edit on a locked ledger — plus lock changes and blocked attempts — is recorded below and stamped into journal entry notes for edits.
+                    </div>
+
+                    <div class="mt-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="form-label-hq m-0">Recent Access Log ({{ access_logs|length }})</span>
+                            <span class="small ke-muted">Latest 25 events &bull; Also included in Excel export (<span class="font-monospace">Access_Log</span> sheet)</span>
+                        </div>
+                        <div class="ke-log-table-wrap">
+                            <table class="table table-hq table-sm m-0">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 140px;">Timestamp</th>
+                                        <th style="width: 115px;">Actor</th>
+                                        <th style="width: 135px;">Event</th>
+                                        <th>Detail</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for lg in access_logs %}
+                                    <tr>
+                                        <td class="font-monospace small ke-muted">{{ lg.Logged_At }}</td>
+                                        <td class="font-monospace small text-white">@{{ lg.Actor_Username }}</td>
+                                        <td>
+                                            {% if lg.Access_Type == 'DENIED' %}
+                                                <span class="ke-badge-crimson">Denied</span>
+                                            {% elif lg.Access_Type == 'LOCK_CHANGE' %}
+                                                <span class="ke-badge-ok">Lock Change</span>
+                                            {% elif lg.Access_Type == 'ADMIN_EDIT' %}
+                                                <span class="ke-badge-admin">Admin Edit</span>
+                                            {% elif lg.Access_Type == 'EXPORT_EXCEL' %}
+                                                <span class="ke-badge-admin">Export</span>
+                                            {% elif lg.Access_Type == 'PRINT_STATEMENT' %}
+                                                <span class="ke-badge-admin">Print PDF</span>
+                                            {% else %}
+                                                <span class="ke-badge-transfer">Admin View</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="small ke-muted">{{ lg.Action_Detail }}</td>
+                                    </tr>
+                                    {% else %}
+                                    <tr>
+                                        <td colspan="4" class="text-center small ke-muted py-3">
+                                            No privacy lock changes or System Admin override events recorded yet for this ledger.
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Save Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if access_allowed and snap %}
+<script>
+const journalAccountsMap = {{ journal_accounts|tojson }};
+const scopeWalletsList = {{ snap.wallets|tojson }};
+const allScopeWalletsList = {{ snap.all_wallets|tojson }};
+const partnerNamesList = {{ partner_names|tojson }};
+const entriesList = {{ snap.entries|tojson }};
+const todayIso = {{ today_iso|tojson }};
+const entriesMap = {};
+entriesList.forEach(e => { entriesMap[e.Entry_ID] = e; });
+
+function fmtPhp(val) {
+    return 'PHP ' + Number(val || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function escapeHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function syncJeModalFields(presetAccount = '', presetWallet = '') {
+    const et = document.getElementById('jeTypeInput')?.value || 'EXPENSE';
+    const acctSel = document.getElementById('jeAccountInput');
+    const wltSel = document.getElementById('jeWalletInput');
+    const toGrp = document.getElementById('jeToWalletGroup');
+    const recGrp = document.getElementById('jeRecipientGroup');
+    const wLbl = document.getElementById('jeWalletLabel');
+
+    const acctOptions = journalAccountsMap[et] || [];
+    acctSel.innerHTML = acctOptions.map(a => `<option value="${escapeHtml(a)}" ${a === presetAccount ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('');
+
+    let wHtml = scopeWalletsList.map(w => `<option value="${escapeHtml(w.Wallet_ID)}" ${w.Wallet_ID === presetWallet ? 'selected' : ''}>${escapeHtml(w.Wallet_Name)} (PHP ${Number(w.current_balance || 0).toLocaleString(undefined, {minimumFractionDigits: 2})})</option>`).join('');
+    if (presetWallet && !presetWallet.startsWith('OOP::') && !scopeWalletsList.some(w => w.Wallet_ID === presetWallet)) {
+        const hw = allScopeWalletsList.find(w => w.Wallet_ID === presetWallet);
+        if (hw) {
+            wHtml = `<option value="${escapeHtml(hw.Wallet_ID)}" selected>${escapeHtml(hw.Wallet_Name)} (Hidden — Historical)</option>` + wHtml;
+        }
+    }
+    if (et === 'EXPENSE') {
+        partnerNamesList.forEach(pn => {
+            const val = 'OOP::' + pn;
+            wHtml += `<option value="${escapeHtml(val)}" ${val === presetWallet ? 'selected' : ''}>Out-of-Pocket — ${escapeHtml(pn)} (Needs Reimbursement)</option>`;
+        });
+    }
+    wltSel.innerHTML = wHtml;
+
+    if (et === 'TRANSFER') {
+        toGrp.classList.remove('d-none');
+        recGrp.classList.add('d-none');
+        wLbl.textContent = 'Source Wallet *';
+    } else if (et === 'PAYOUT') {
+        toGrp.classList.add('d-none');
+        recGrp.classList.remove('d-none');
+        wLbl.textContent = 'Paid From Wallet *';
+    } else if (et === 'INFLOW') {
+        toGrp.classList.add('d-none');
+        recGrp.classList.add('d-none');
+        wLbl.textContent = 'Received Into Wallet *';
+    } else {
+        toGrp.classList.add('d-none');
+        recGrp.classList.add('d-none');
+        wLbl.textContent = 'Paid From Wallet / Partner *';
+    }
+}
+
+function openQuickEntryModal(defaultType) {
+    document.getElementById('jeActionType').value = 'add_entry';
+    document.getElementById('jeEntryId').value = '';
+    document.getElementById('jeModalTitle').textContent = defaultType === 'INFLOW' ? 'Log Inflow / Client Payment' : (defaultType === 'PAYOUT' ? 'Log Partner Payout' : (defaultType === 'TRANSFER' ? 'Log Internal Wallet Transfer' : 'Log Expense On-the-Spot'));
+    document.getElementById('jeSubmitBtn').textContent = 'Save Journal Entry';
+    document.getElementById('jeTypeInput').value = defaultType;
+    document.getElementById('jeDateInput').value = todayIso;
+    document.getElementById('jeAmountInput').value = '';
+    document.getElementById('jeDescInput').value = '';
+    document.getElementById('jeNotesInput').value = '';
+    syncJeModalFields();
+    new bootstrap.Modal(document.getElementById('journalEntryModal')).show();
+}
+
+function openEditEntryModal(eid) {
+    const e = entriesMap[eid];
+    if (!e) return;
+    document.getElementById('jeActionType').value = 'edit_entry';
+    document.getElementById('jeEntryId').value = e.Entry_ID;
+    document.getElementById('jeModalTitle').textContent = `Edit Journal Entry (${e.Entry_ID})`;
+    document.getElementById('jeSubmitBtn').textContent = 'Update Entry';
+    document.getElementById('jeTypeInput').value = e.Entry_Type;
+    document.getElementById('jeDateInput').value = e.Txn_Date;
+    document.getElementById('jeAmountInput').value = Number(e.Amount || 0).toFixed(2);
+    document.getElementById('jeProjectInput').value = e.Project_Name || '';
+    document.getElementById('jeDescInput').value = e.Description || '';
+    document.getElementById('jeNotesInput').value = e.Notes || '';
+    const presetW = (!e.Wallet_ID && e.Paid_By_Partner) ? ('OOP::' + e.Paid_By_Partner) : (e.Wallet_ID || '');
+    syncJeModalFields(e.Account_Name, presetW);
+    if (e.To_Wallet_ID) document.getElementById('jeToWalletInput').value = e.To_Wallet_ID;
+    if (e.Recipient_Partner) document.getElementById('jeRecipientInput').value = e.Recipient_Partner;
+    new bootstrap.Modal(document.getElementById('journalEntryModal')).show();
+}
+
+function openClearArModal(arId, clientName, amt) {
+    document.getElementById('clearArId').value = arId;
+    document.getElementById('clearArLabel').innerHTML = `Mark <b>${escapeHtml(arId)}</b> (${escapeHtml(clientName)} — <b>${fmtPhp(amt)}</b>) as Cleared and automatically post an <b>Inflow</b> journal entry.`;
+    new bootstrap.Modal(document.getElementById('clearArModal')).show();
+}
+
+function openReimburseModal(eid, partnerName, amt) {
+    document.getElementById('reimbEntryId').value = eid;
+    document.getElementById('reimbLabel').innerHTML = `Reimburse <b>${escapeHtml(partnerName)}</b> for out-of-pocket expense <b>${escapeHtml(eid)}</b> (<b>${fmtPhp(amt)}</b>).`;
+    new bootstrap.Modal(document.getElementById('reimburseOopModal')).show();
+}
+
+function setSplitPreset(v) {
+    const el = document.getElementById('splitCalcAmount');
+    if (el) { el.value = v; recalcAllocSumAndSplit(); }
+}
+
+function recalcAllocSumAndSplit() {
+    const pctInputs = document.querySelectorAll('.alloc-pct-input');
+    const nameInputs = document.querySelectorAll('.alloc-bucket-name');
+    const baseAmt = Math.max(0, parseFloat(document.getElementById('splitCalcAmount')?.value || '0') || 0);
+    let sum = 0.0;
+    let previewHtml = '';
+
+    pctInputs.forEach((inp, idx) => {
+        const p = Math.max(0, parseFloat(inp.value || '0') || 0);
+        sum += p;
+        const bName = nameInputs[idx]?.value || `Bucket ${idx + 1}`;
+        previewHtml += `<div class="split-preview-row"><span class="text-white">${escapeHtml(bName)} <span class="ke-muted small">(${p}%)</span></span><span class="font-monospace fw-bold" style="color:#6ee7b7;">${fmtPhp(baseAmt * p / 100.0)}</span></div>`;
+    });
+
+    const badge = document.getElementById('allocPctSumBadge');
+    const saveBtn = document.getElementById('saveAllocBtn');
+    const isValid = Math.abs(sum - 100.0) < 0.05;
+    if (badge) {
+        badge.textContent = `Sum: ${sum.toFixed(1)}%`;
+        badge.className = 'font-monospace fw-bold ' + (isValid ? 'ke-badge-ok' : 'ke-badge-crimson');
+    }
+    if (saveBtn) saveBtn.disabled = !isValid;
+
+    const prevBox = document.getElementById('splitCalcPreview');
+    if (prevBox) prevBox.innerHTML = previewHtml;
+}
+
+function applyJournalFilters() {
+    const q = (document.getElementById('jeSearch')?.value || '').trim().toLowerCase();
+    const t = document.getElementById('jeTypeFilter')?.value || 'ALL';
+    const ac = document.getElementById('jeAcctFilter')?.value || 'ALL';
+    const pr = document.getElementById('jeProjFilter')?.value || 'ALL';
+    let vis = 0;
+    document.querySelectorAll('#journalTbody tr.je-row').forEach(tr => {
+        let ok = true;
+        if (q && !(tr.getAttribute('data-search') || '').includes(q)) ok = false;
+        if (ok && t !== 'ALL' && tr.getAttribute('data-type') !== t) ok = false;
+        if (ok && ac !== 'ALL' && tr.getAttribute('data-acct') !== ac) ok = false;
+        if (ok && pr !== 'ALL' && tr.getAttribute('data-proj') !== pr) ok = false;
+        tr.classList.toggle('d-none', !ok);
+        if (ok) vis++;
+    });
+    const lbl = document.getElementById('jeCountLbl');
+    if (lbl) lbl.textContent = `Showing ${vis} journal entry(ies)`;
+}
+
+function resetJournalFilters() {
+    document.getElementById('jeSearch').value = '';
+    document.getElementById('jeTypeFilter').value = 'ALL';
+    document.getElementById('jeAcctFilter').value = 'ALL';
+    document.getElementById('jeProjFilter').value = 'ALL';
+    applyJournalFilters();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (document.querySelector('.alloc-pct-input')) recalcAllocSumAndSplit();
+});
+</script>
+{% endif %}
+{% endblock %}

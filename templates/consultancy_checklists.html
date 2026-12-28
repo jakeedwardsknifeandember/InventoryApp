@@ -1,0 +1,554 @@
+{% extends "consultancy_base.html" %}
+{% block title %}Project Checklists | Knife &amp; Ember Consultancy{% endblock %}
+
+{% block styles %}
+<style>
+    .ke-subtabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        border-bottom: 1px solid #262830;
+        margin-bottom: 18px;
+        padding-bottom: 10px;
+    }
+    .ke-subtab {
+        padding: 8px 15px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.7px;
+        text-transform: uppercase;
+        text-decoration: none;
+        color: #9ca3af;
+        background-color: #131418;
+        border: 1px solid #262830;
+    }
+    .ke-subtab:hover { color: #ffffff; }
+    .ke-subtab.active {
+        background-color: rgba(153, 27, 27, 0.24);
+        border-color: #991b1b;
+        color: #fca5a5;
+    }
+    .chk-project-card {
+        background-color: #131418;
+        border: 1px solid #262830;
+        border-left: 4px solid #991b1b;
+        border-radius: 10px;
+        padding: 18px 20px;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .chk-project-card.completed {
+        border-left-color: #10b981;
+    }
+    .ke-progress-track {
+        background-color: #1d1f27;
+        border-radius: 4px;
+        height: 8px;
+        overflow: hidden;
+    }
+    .ke-progress-fill {
+        height: 100%;
+        background-color: #991b1b;
+    }
+    .ke-progress-fill.ok {
+        background-color: #10b981;
+    }
+    .mod-card {
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-left: 3px solid #991b1b;
+        border-radius: 8px;
+        padding: 14px 16px;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .mod-card.phase-pre { border-left-color: #f59e0b; }
+    .mod-card.phase-rest { border-left-color: #3b82f6; }
+    .mod-card.phase-hand { border-left-color: #10b981; }
+    .ke-badge-amber {
+        background-color: rgba(245, 158, 11, 0.16);
+        border: 1px solid rgba(245, 158, 11, 0.5);
+        color: #fcd34d;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    .ke-badge-blue {
+        background-color: rgba(59, 130, 246, 0.16);
+        border: 1px solid rgba(59, 130, 246, 0.45);
+        color: #93c5fd;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid #262830;">
+    <div>
+        <div style="font-size: 10px; font-weight: 700; letter-spacing: 2.2px; color: #b02a2e; text-transform: uppercase; margin-bottom: 4px;">
+            Knife &amp; Ember Operations Delivery
+        </div>
+        <h1 class="ke-page-title">Project Checklists</h1>
+        <div class="ke-page-subtitle">Pre-Opening Site Readiness Gates, customizable multi-day training roadmaps, reusable module blocks &amp; printable Handover Certificates.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-ke-primary" data-bs-toggle="modal" data-bs-target="#newProjectModal">
+            + New Project Checklist
+        </button>
+        {% if active_view == 'modules' %}
+        <button type="button" class="btn btn-ke-outline" onclick="openModuleModal('add')">
+            + New Reusable Module
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- SUB-TABS -->
+<div class="ke-subtabs">
+    <a href="/consultancy/checklists?view=projects" class="ke-subtab {{ 'active' if active_view == 'projects' else '' }}">
+        1. Client Project Checklists ({{ projects|length }})
+    </a>
+    <a href="/consultancy/checklists?view=modules" class="ke-subtab {{ 'active' if active_view == 'modules' else '' }}">
+        2. Reusable Training Modules ({{ modules|length }})
+    </a>
+</div>
+
+<!-- KPI ROW -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Active Openings</div>
+            <div class="hq-kpi-value">{{ kpis.active_projects }}</div>
+            <div class="hq-kpi-foot">{{ kpis.total_projects }} total project checklist(s)</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Completed &amp; Handed Over</div>
+            <div class="hq-kpi-value" style="color: #6ee7b7;">{{ kpis.completed_projects }}</div>
+            <div class="hq-kpi-foot">Ready for archival &amp; after-care</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Blocked Tasks Across Sites</div>
+            <div class="hq-kpi-value" style="color: {{ '#fca5a5' if kpis.blocked_tasks > 0 else '#ffffff' }};">{{ kpis.blocked_tasks }}</div>
+            <div class="hq-kpi-foot">Items flagged for client/site resolution</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Reusable Module Blocks</div>
+            <div class="hq-kpi-value">{{ kpis.module_count }}</div>
+            <div class="hq-kpi-foot">Drop onto any day in any project</div>
+        </div>
+    </div>
+</div>
+
+{% if active_view == 'projects' %}
+<!-- FILTER BAR -->
+<div class="hq-card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-5">
+            <input type="text" id="projSearch" class="form-control form-control-sm ke-input" placeholder="Search client name, project code, proposal reference..." oninput="filterProjects()">
+        </div>
+        <div class="col-md-3">
+            <select id="projStatusFilter" class="form-select form-select-sm ke-select" onchange="filterProjects()">
+                <option value="ALL">All Project Statuses</option>
+                {% for st in project_statuses %}
+                    <option value="{{ st }}">{{ st }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4 text-md-end small ke-muted" id="projCountLbl">
+            Showing {{ projects|length }} project(s)
+        </div>
+    </div>
+</div>
+
+<!-- PROJECTS GRID -->
+{% if projects %}
+<div class="row g-3" id="projectsGrid">
+    {% for p in projects %}
+    <div class="col-lg-6 proj-card-wrap" data-search="{{ p.search_text|e }}" data-status="{{ p.Status }}">
+        <div class="chk-project-card {{ 'completed' if p.Status == 'Completed' else '' }}">
+            <div>
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                        <div class="font-monospace small ke-muted">{{ p.Project_Code }}{% if p.Linked_Proposal_Code %} &bull; Linked: {{ p.Linked_Proposal_Code }}{% endif %}</div>
+                        <h5 class="ke-section-title m-0 mt-1" style="font-size: 15px;">{{ p.Project_Title }}</h5>
+                        <div class="small text-white mt-1">{{ p.Client_Name }}{% if p.Client_Rep %} &bull; <span class="ke-muted">{{ p.Client_Rep }}</span>{% endif %}</div>
+                    </div>
+                    <div class="text-end">
+                        <span class="{{ 'ke-badge-ok' if p.Status == 'Completed' else ('ke-badge-crimson' if p.Status == 'On Hold' else 'ke-badge-amber') }}">{{ p.Status }}</span>
+                        <div class="small ke-muted mt-1">{{ p.stats.training_days_actual }} Day(s) &bull; {{ p.stats.stage_count }} Stage(s)</div>
+                    </div>
+                </div>
+
+                <!-- PROGRESS -->
+                <div class="mt-3 mb-2">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="ke-muted">Overall Completion ({{ p.stats.done_items }}/{{ p.stats.total_items }} tasks)</span>
+                        <span class="font-monospace fw-bold text-white">{{ "%.0f"|format(p.stats.progress_pct) }}%</span>
+                    </div>
+                    <div class="ke-progress-track">
+                        <div class="ke-progress-fill {{ 'ok' if p.stats.progress_pct >= 99.9 else '' }}" style="width: {{ p.stats.progress_pct }}%;"></div>
+                    </div>
+                </div>
+
+                <!-- GATE & PENDING BADGES -->
+                <div class="d-flex flex-wrap gap-2 mt-3 mb-3">
+                    {% if p.stats.pre_open_total > 0 %}
+                        {% if p.stats.site_go %}
+                            <span class="ke-badge-ok">Pre-Opening Gate: GO</span>
+                        {% else %}
+                            <span class="ke-badge-crimson">Pre-Opening: {{ p.stats.pre_open_crit_open }} Critical Open</span>
+                        {% endif %}
+                    {% endif %}
+                    <span class="ke-badge-dark">Client Open: {{ p.stats.client_pending }}</span>
+                    <span class="ke-badge-dark">K&amp;E Open: {{ p.stats.ke_pending }}</span>
+                    {% if p.stats.blocked_items > 0 %}
+                        <span class="ke-badge-crimson">Blocked: {{ p.stats.blocked_items }}</span>
+                    {% endif %}
+                    {% if p.Target_Launch_Date %}
+                        <span class="ke-badge-blue">Target Launch: {{ p.Target_Launch_Date }}</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- CARD ACTIONS -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3" style="border-top: 1px solid #262830;">
+                <div class="d-flex flex-wrap gap-1">
+                    <a href="/consultancy/checklists/{{ p.Project_ID }}" class="btn btn-ke-primary btn-ke-sm">Open Workspace</a>
+                    <a href="/consultancy/checklists/{{ p.Project_ID }}/print?doc=checklist" target="_blank" class="btn btn-ke-outline btn-ke-sm">Print Checklist</a>
+                    <a href="/consultancy/checklists/{{ p.Project_ID }}/print?doc=handover" target="_blank" class="btn btn-ke-outline btn-ke-sm">Handover Cert</a>
+                </div>
+                <div class="d-flex gap-1">
+                    <form method="post" action="/consultancy/checklists" class="d-inline">
+                        <input type="hidden" name="action_type" value="duplicate_project">
+                        <input type="hidden" name="project_id" value="{{ p.Project_ID }}">
+                        <button type="submit" class="btn btn-ke-outline btn-ke-sm">Clone</button>
+                    </form>
+                    <form method="post" action="/consultancy/checklists" class="d-inline" onsubmit="return confirm('Delete project checklist {{ p.Project_Code }} and all its tasks?');">
+                        <input type="hidden" name="action_type" value="delete_project">
+                        <input type="hidden" name="project_id" value="{{ p.Project_ID }}">
+                        <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Del</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="hq-card text-center py-5">
+    <h5 class="ke-section-title mb-2">No Project Checklists Created Yet</h5>
+    <p class="ke-muted mb-3">Launch a client project from a flexible preset (3-day, 5-day, 10-day, 12-day, or blank custom) and customize every training day, reorder modules, and print client-ready A4 packets.</p>
+    <button type="button" class="btn btn-ke-primary" data-bs-toggle="modal" data-bs-target="#newProjectModal">
+        + Create First Project Checklist
+    </button>
+</div>
+{% endif %}
+
+{% else %}
+<!-- ====================================================================== -->
+<!-- VIEW 2: REUSABLE TRAINING MODULE LIBRARY                               -->
+<!-- ====================================================================== -->
+<div class="hq-card mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h5 class="ke-section-title m-0">Reusable Training &amp; Opening Module Blocks</h5>
+            <small class="ke-muted">Edit these building blocks globally or add new ones (e.g., Pizza Oven Setup, Commissary Logistics). Inside any client project, drop any module onto Day 2, Day 5, or wherever it fits best.</small>
+        </div>
+        <button type="button" class="btn btn-ke-primary btn-ke-sm" onclick="openModuleModal('add')">+ Add Custom Module</button>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% for m in modules %}
+    <div class="col-md-6 col-xl-4">
+        <div class="mod-card {{ 'phase-pre' if m.Stage_Phase == 'PRE_OPENING' else ('phase-rest' if m.Stage_Phase == 'REST_DAY' else ('phase-hand' if m.Stage_Phase == 'HANDOVER' else '')) }}">
+            <div>
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <span class="font-monospace small ke-muted">{{ m.Module_ID }}</span>
+                    <span class="{{ 'ke-badge-amber' if m.Stage_Phase == 'PRE_OPENING' else ('ke-badge-blue' if m.Stage_Phase == 'REST_DAY' else ('ke-badge-ok' if m.Stage_Phase == 'HANDOVER' else 'ke-badge-crimson')) }}">
+                        {{ m.phase_label }}
+                    </span>
+                </div>
+                <h6 class="fw-bold text-white mb-1">{{ m.Module_Name }}</h6>
+                <p class="small ke-muted mb-2">{{ m.Description or 'Reusable checklist block' }}</p>
+                <div class="small ke-muted mb-2">
+                    <b class="text-white">{{ m.task_items|length }}</b> default task(s) &bull; Tag: <span class="text-white">{{ m.Category_Tag }}</span>
+                </div>
+                <ul class="small ke-muted ps-3 mb-3" style="font-size: 11.5px;">
+                    {% for it in m.task_items[:4] %}
+                        <li class="mb-1">{{ it.text[:95] }}{% if it.text|length > 95 %}...{% endif %}</li>
+                    {% endfor %}
+                    {% if m.task_items|length > 4 %}
+                        <li class="text-white">+ {{ m.task_items|length - 4 }} more task(s)...</li>
+                    {% endif %}
+                </ul>
+            </div>
+            <div class="d-flex justify-content-end gap-2 pt-2" style="border-top: 1px solid #1e2028;">
+                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openModuleModal('edit', '{{ m.Module_ID }}')">Edit Block</button>
+                <form method="post" action="/consultancy/checklists" class="d-inline" onsubmit="return confirm('Delete reusable module {{ m.Module_Name|e }}? Existing client projects will keep their copied tasks.');">
+                    <input type="hidden" name="action_type" value="delete_module">
+                    <input type="hidden" name="return_view" value="modules">
+                    <input type="hidden" name="module_id" value="{{ m.Module_ID }}">
+                    <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- ====================================================================== -->
+<!-- MODAL 1: CREATE NEW PROJECT CHECKLIST (PRESETS + PROPOSAL LINK)        -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="newProjectModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/checklists">
+                <input type="hidden" name="action_type" value="create_project">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0">Create Client Project Checklist</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Starting Preset (Fully Editable After Creation) *</label>
+                            <select name="preset_key" id="presetKeySel" class="form-select ke-select fw-bold" onchange="syncPresetDefaults()">
+                                {% for pk, pv in presets.items() %}
+                                    <option value="{{ pk }}" data-days="{{ pv.days }}" data-type="{{ pv.project_type }}">{{ pv.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Link Phase 2A Proposal / Contract (Optional)</label>
+                            <select name="linked_proposal_id" id="linkedPropSel" class="form-select ke-select" onchange="autoFillFromProposal()">
+                                <option value="">-- Standalone Project (No Proposal Link) --</option>
+                                {% for pr in proposals_list %}
+                                    <option value="{{ pr.Proposal_ID }}">
+                                        {{ pr.Proposal_Code }} — {{ pr.Client_Company }} ({{ pr.Status }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Client / Establishment Name *</label>
+                            <input type="text" name="client_name" id="npClientName" required placeholder="e.g. Anesi Cafe / Riva Coffee" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Project Checklist Title</label>
+                            <input type="text" name="project_title" id="npProjectTitle" placeholder="Auto-generated if left blank" class="form-control ke-input">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Client Representative</label>
+                            <input type="text" name="client_rep" id="npClientRep" placeholder="Owner / Ops Manager" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Project Category</label>
+                            <select name="project_type" id="npProjType" class="form-select ke-select">
+                                {% for tk, tv in project_types.items() %}
+                                    <option value="{{ tk }}">{{ tv }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Planned On-Site Days</label>
+                            <input type="number" min="1" max="60" name="planned_training_days" id="npPlannedDays" value="10" class="form-control ke-input font-monospace">
+                        </div>
+
+                        <div class="col-md-8">
+                            <label class="form-label-hq">Store Site Address</label>
+                            <input type="text" name="client_address" id="npClientAddr" placeholder="Store location for printable packet & handover certificate" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Linked Client DB (Optional)</label>
+                            <select name="linked_client_slug" id="npClientSlug" class="form-select ke-select">
+                                <option value="">-- None --</option>
+                                {% for c in clients %}
+                                    <option value="{{ c.username }}">{{ c.username }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Training Start Date</label>
+                            <input type="date" name="start_date" value="{{ today_iso }}" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Target Launch Date</label>
+                            <input type="date" name="target_launch_date" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Extra Day Rate (PHP)</label>
+                            <input type="number" step="100" min="0" name="site_ready_clause_rate" id="npSiteRate" value="7500" class="form-control ke-input font-monospace">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Completion Milestone (PHP)</label>
+                            <input type="number" step="0.01" min="0" name="final_milestone_amount" id="npFinalAmt" value="0" class="form-control ke-input font-monospace">
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label-hq">Project Notes / Scope Reminders</label>
+                            <textarea name="notes" rows="2" placeholder="e.g. 28 menu items, 6 staff (hybrid barista/cook), Admin & Inventory scheduled on Day 2." class="form-control ke-input"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary">Create Checklist Project</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: ADD / EDIT REUSABLE TRAINING MODULE BLOCK                     -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="moduleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/checklists">
+                <input type="hidden" name="action_type" id="modActionType" value="add_module">
+                <input type="hidden" name="return_view" value="modules">
+                <input type="hidden" name="module_id" id="modIdInput" value="">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" id="modModalTitle">Add Reusable Training Module</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Module Block Name *</label>
+                            <input type="text" name="module_name" id="modNameInput" required placeholder="e.g. Pizza Station & Dough Fermentation" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Default Phase *</label>
+                            <select name="stage_phase" id="modPhaseInput" class="form-select ke-select">
+                                {% for pk, pv in stage_phases.items() %}
+                                    <option value="{{ pk }}">{{ pv }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Category Tag</label>
+                            <input type="text" name="category_tag" id="modTagInput" value="Training" class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Description</label>
+                            <input type="text" name="description" id="modDescInput" placeholder="Short summary of when to use this module" class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Default Checklist Tasks (One Per Line)</label>
+                            <textarea name="default_items_text" id="modItemsInput" rows="10" class="form-control ke-input font-monospace" style="font-size: 12px;"
+                                      placeholder="Category | Owner (Client / Knife & Ember / Joint) | Task text (add * at end for Critical Gate)&#10;Inventory & FIFO | Joint | Label all containers with prep and expiry dates *"></textarea>
+                            <small class="ke-muted">Format: <span class="font-monospace">Category | Owner | Task description</span> (append <span class="font-monospace">*</span> to mark as Critical). Plain lines also work.</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="modSubmitBtn">Save Module Block</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const proposalsList = {{ proposals_list|tojson }};
+const proposalsMap = {};
+proposalsList.forEach(p => { proposalsMap[p.Proposal_ID] = p; });
+
+const modulesMap = {{ modules_map|tojson }};
+
+function syncPresetDefaults() {
+    const sel = document.getElementById('presetKeySel');
+    if (!sel) return;
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt) return;
+    document.getElementById('npPlannedDays').value = opt.getAttribute('data-days') || '10';
+    document.getElementById('npProjType').value = opt.getAttribute('data-type') || 'STORE_OPENING';
+}
+
+function autoFillFromProposal() {
+    const pid = document.getElementById('linkedPropSel')?.value || '';
+    const p = proposalsMap[pid];
+    if (!p) return;
+    document.getElementById('npClientName').value = p.Client_Company || '';
+    document.getElementById('npClientRep').value = p.Client_Rep || '';
+    document.getElementById('npClientAddr').value = p.Client_Address || '';
+    if (p.Linked_Client_Slug) document.getElementById('npClientSlug').value = p.Linked_Client_Slug.toLowerCase();
+    if (p.Training_Days && Number(p.Training_Days) > 0) document.getElementById('npPlannedDays').value = p.Training_Days;
+    if (p.Extra_Training_Day_Rate && Number(p.Extra_Training_Day_Rate) > 0) document.getElementById('npSiteRate').value = p.Extra_Training_Day_Rate;
+    if (p.final_tranche_amount && Number(p.final_tranche_amount) > 0) document.getElementById('npFinalAmt').value = p.final_tranche_amount;
+}
+
+function filterProjects() {
+    const q = (document.getElementById('projSearch')?.value || '').trim().toLowerCase();
+    const st = document.getElementById('projStatusFilter')?.value || 'ALL';
+    let vis = 0;
+    document.querySelectorAll('.proj-card-wrap').forEach(el => {
+        let ok = true;
+        if (q && !(el.getAttribute('data-search') || '').includes(q)) ok = false;
+        if (ok && st !== 'ALL' && el.getAttribute('data-status') !== st) ok = false;
+        el.classList.toggle('d-none', !ok);
+        if (ok) vis++;
+    });
+    const lbl = document.getElementById('projCountLbl');
+    if (lbl) lbl.textContent = `Showing ${vis} project(s)`;
+}
+
+function openModuleModal(mode, modId = '') {
+    if (mode === 'edit' && modulesMap[modId]) {
+        const m = modulesMap[modId];
+        document.getElementById('modActionType').value = 'edit_module';
+        document.getElementById('modIdInput').value = m.Module_ID;
+        document.getElementById('modModalTitle').textContent = `Edit Reusable Module (${m.Module_ID})`;
+        document.getElementById('modSubmitBtn').textContent = 'Update Module Block';
+        document.getElementById('modNameInput').value = m.Module_Name || '';
+        document.getElementById('modPhaseInput').value = m.Stage_Phase || 'TRAINING_DAY';
+        document.getElementById('modTagInput').value = m.Category_Tag || 'Training';
+        document.getElementById('modDescInput').value = m.Description || '';
+        const lines = (m.task_items || []).map(it => `${it.category || 'General'} | ${it.owner || 'Knife & Ember'} | ${it.text || ''}${it.critical ? ' *' : ''}`);
+        document.getElementById('modItemsInput').value = lines.join('\n');
+    } else {
+        document.getElementById('modActionType').value = 'add_module';
+        document.getElementById('modIdInput').value = '';
+        document.getElementById('modModalTitle').textContent = 'Add Reusable Training Module';
+        document.getElementById('modSubmitBtn').textContent = 'Create Module Block';
+        document.getElementById('modNameInput').value = '';
+        document.getElementById('modPhaseInput').value = 'TRAINING_DAY';
+        document.getElementById('modTagInput').value = 'Training';
+        document.getElementById('modDescInput').value = '';
+        document.getElementById('modItemsInput').value = '';
+    }
+    new bootstrap.Modal(document.getElementById('moduleModal')).show();
+}
+</script>
+{% endblock %}

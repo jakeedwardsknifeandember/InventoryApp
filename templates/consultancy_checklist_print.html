@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{% if doc_mode == 'handover' %}Certificate of Completion &amp; Handover — {{ project.Client_Name }}{% else %}{{ project.Project_Title }}{% endif %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        @page { size: A4 portrait; margin: 14mm 15mm 16mm 15mm; }
+        body {
+            font-family: 'Inter', Arial, sans-serif;
+            color: #111827;
+            background: #e5e7eb;
+            margin: 0;
+            padding: 20px;
+            font-size: 11px;
+            line-height: 1.45;
+        }
+        .no-print-bar {
+            max-width: 210mm;
+            margin: 0 auto 14px auto;
+            background: #131418;
+            color: #fff;
+            padding: 10px 16px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .no-print-bar a, .no-print-bar button {
+            background: #23252d;
+            color: #e5e7eb;
+            border: 1px solid #3c3f4c;
+            border-radius: 5px;
+            padding: 6px 11px;
+            font-size: 11px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .no-print-bar a.active, .no-print-bar button.primary {
+            background: #991b1b;
+            border-color: #b91c1c;
+            color: #ffffff;
+        }
+        .sheet {
+            max-width: 210mm;
+            margin: 0 auto;
+            background: #ffffff;
+            padding: 14mm 15mm;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+            box-sizing: border-box;
+        }
+        .doc-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 3px solid #991b1b;
+            padding-bottom: 10px;
+            margin-bottom: 14px;
+        }
+        .brand-name {
+            font-family: 'Cinzel', Georgia, serif;
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 1.4px;
+            color: #111827;
+        }
+        .brand-sub {
+            font-size: 9.5px;
+            color: #4b5563;
+            margin-top: 2px;
+        }
+        .doc-tag {
+            text-align: right;
+        }
+        .doc-tag .title {
+            font-family: 'Cinzel', Georgia, serif;
+            font-size: 13px;
+            font-weight: 700;
+            color: #991b1b;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+        }
+        .meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px 18px;
+            background: #f9fafb;
+            border: 1px solid #d1d5db;
+            border-left: 4px solid #991b1b;
+            padding: 10px 12px;
+            margin-bottom: 14px;
+            font-size: 10.5px;
+        }
+        .meta-row b { color: #111827; }
+        .stage-block {
+            margin-bottom: 14px;
+            page-break-inside: avoid;
+        }
+        .stage-banner {
+            background: #111827;
+            color: #ffffff;
+            padding: 6px 10px;
+            font-weight: 700;
+            font-size: 11px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 4px solid #991b1b;
+        }
+        .stage-banner.pre { border-left-color: #d97706; }
+        .stage-banner.hand { border-left-color: #059669; }
+        table.chk-tbl {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 10.2px;
+        }
+        table.chk-tbl th {
+            background: #f3f4f6;
+            color: #374151;
+            text-align: left;
+            padding: 5px 7px;
+            border: 1px solid #d1d5db;
+            font-size: 9.2px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        table.chk-tbl td {
+            padding: 5px 7px;
+            border: 1px solid #d1d5db;
+            vertical-align: top;
+        }
+        .box-cell {
+            width: 24px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 12px;
+        }
+        .chk-box {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 1.4px solid #111827;
+            line-height: 11px;
+            text-align: center;
+            font-size: 10px;
+        }
+        .chk-box.done {
+            background: #111827;
+            color: #ffffff;
+        }
+        .pill {
+            display: inline-block;
+            padding: 1px 5px;
+            border-radius: 3px;
+            font-size: 8.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            border: 1px solid #9ca3af;
+            color: #374151;
+        }
+        .pill-crit {
+            border-color: #991b1b;
+            color: #991b1b;
+            background: #fef2f2;
+        }
+        .pill-done {
+            border-color: #059669;
+            color: #065f46;
+            background: #ecfdf5;
+        }
+        .clause-box {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-left: 4px solid #991b1b;
+            padding: 9px 12px;
+            margin-top: 14px;
+            font-size: 10px;
+            page-break-inside: avoid;
+        }
+        .cert-box {
+            border: 2px solid #991b1b;
+            background: #f9fafb;
+            padding: 12px 14px;
+            margin-bottom: 14px;
+            font-size: 10.8px;
+        }
+        .sig-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 28px;
+            margin-top: 26px;
+            page-break-inside: avoid;
+        }
+        .sig-col {
+            padding-top: 28px;
+            border-top: 1.2px solid #111827;
+            font-size: 10px;
+        }
+        .sig-name {
+            font-weight: 700;
+            font-size: 11px;
+            color: #111827;
+        }
+        .footer-note {
+            margin-top: 18px;
+            border-top: 1px solid #d1d5db;
+            padding-top: 6px;
+            font-size: 9px;
+            color: #6b7280;
+            display: flex;
+            justify-content: space-between;
+        }
+        @media print {
+            body { background: #ffffff; padding: 0; }
+            .no-print-bar { display: none !important; }
+            .sheet { box-shadow: none; padding: 0; max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+<div class="no-print-bar">
+    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <a href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=checklist&scope=all" class="{{ 'active' if doc_mode == 'checklist' and scope_filter == 'all' else '' }}">Full Checklist</a>
+        <a href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=checklist&scope=pre_opening" class="{{ 'active' if doc_mode == 'checklist' and scope_filter == 'pre_opening' else '' }}">Pre-Opening Gate</a>
+        <a href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=checklist&scope=training" class="{{ 'active' if doc_mode == 'checklist' and scope_filter == 'training' else '' }}">Training Roadmap</a>
+        <a href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=checklist&scope=client_only" class="{{ 'active' if doc_mode == 'checklist' and scope_filter == 'client_only' else '' }}">Client Tasks</a>
+        <a href="/consultancy/checklists/{{ project.Project_ID }}/print?doc=handover" class="{{ 'active' if doc_mode == 'handover' else '' }}">Handover Certificate</a>
+    </div>
+    <div style="display: flex; gap: 6px;">
+        <a href="/consultancy/checklists/{{ project.Project_ID }}">&larr; Back</a>
+        <button type="button" class="primary" onclick="window.print()">Print / Save PDF</button>
+    </div>
+</div>
+
+<div class="sheet">
+    <!-- HEADER -->
+    <div class="doc-header">
+        <div>
+            <div class="brand-name">{{ provider.short_name }}</div>
+            <div class="brand-sub">{{ provider.company_name }}</div>
+            <div class="brand-sub">{{ provider.address }} &bull; {{ provider.phone }}</div>
+            <div class="brand-sub">{{ provider.emails }}</div>
+        </div>
+        <div class="doc-tag">
+            {% if doc_mode == 'handover' %}
+                <div class="title">Certificate of Completion &amp; Handover</div>
+                <div class="brand-sub">Project Ref: <b>{{ project.Project_Code }}</b></div>
+            {% else %}
+                <div class="title">Project Execution Checklist</div>
+                <div class="brand-sub">
+                    Scope:
+                    <b>{% if scope_filter == 'pre_opening' %}Pre-Opening Site Gate{% elif scope_filter == 'training' %}On-Site Training Roadmap{% elif scope_filter == 'client_only' %}Client Action Items{% else %}Full Opening &amp; Training Packet{% endif %}</b>
+                </div>
+            {% endif %}
+            <div class="brand-sub">Generated: {{ today_str }}</div>
+        </div>
+    </div>
+
+    <!-- PROJECT METADATA -->
+    <div class="meta-grid">
+        <div class="meta-row"><b>Client / Store:</b> {{ project.Client_Name }}</div>
+        <div class="meta-row"><b>Project Code:</b> {{ project.Project_Code }}{% if project.Linked_Proposal_Code %} ({{ project.Linked_Proposal_Code }}){% endif %}</div>
+        <div class="meta-row"><b>Representative:</b> {{ project.Client_Rep or '_______________________' }}</div>
+        <div class="meta-row"><b>On-Site Schedule:</b> {{ project.stats.training_days_actual }} Day(s) {% if project.Start_Date %}(Start: {{ project.Start_Date }}){% endif %}</div>
+        <div class="meta-row"><b>Site Address:</b> {{ project.Client_Address or '_______________________' }}</div>
+        <div class="meta-row"><b>Target Launch:</b> {{ project.Target_Launch_Date or 'TBD' }} &bull; <b>Progress:</b> {{ "%.0f"|format(project.stats.progress_pct) }}% ({{ project.stats.done_items }}/{{ project.stats.total_items }})</div>
+    </div>
+
+    {% if doc_mode == 'checklist' %}
+    <!-- ====================================================================== -->
+    <!-- MODE 1: PRINTABLE PROJECT CHECKLIST PACKET                             -->
+    <!-- ====================================================================== -->
+    {% for st in filtered_stages %}
+    <div class="stage-block">
+        <div class="stage-banner {{ 'pre' if st.Stage_Phase == 'PRE_OPENING' else ('hand' if st.Stage_Phase == 'HANDOVER' else '') }}">
+            <span>{{ st.Stage_Label }} &mdash; {{ st.Stage_Title }}</span>
+            <span style="font-weight: 500; font-size: 9.5px;">
+                {% if st.Target_Date %}{{ st.Target_Date }} &bull; {% endif %}{{ st.done_count }}/{{ st.active_count }} Done
+            </span>
+        </div>
+        {% if st.Notes %}
+            <div style="background: #f9fafb; border: 1px solid #d1d5db; border-top: none; padding: 4px 8px; font-size: 9.5px; color: #374151;">
+                <b>Schedule Note:</b> {{ st.Notes }}
+            </div>
+        {% endif %}
+        <table class="chk-tbl">
+            <thead>
+                <tr>
+                    <th class="box-cell">OK</th>
+                    <th style="width: 118px;">Category</th>
+                    <th>Deliverable / Inspection Item</th>
+                    <th style="width: 82px;">Owner</th>
+                    <th style="width: 68px;">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for it in st.task_items %}
+                <tr>
+                    <td class="box-cell">
+                        <span class="chk-box {{ 'done' if it.Status == 'Done' else '' }}">{% if it.Status == 'Done' %}&#10003;{% endif %}</span>
+                    </td>
+                    <td>
+                        <b>{{ it.Category }}</b>
+                        {% if it.Is_Critical %}<br><span class="pill pill-crit">Critical</span>{% endif %}
+                    </td>
+                    <td>
+                        {{ it.Item_Text }}
+                        {% if it.Field_Notes %}
+                            <div style="font-size: 9.2px; color: #4b5563; margin-top: 2px;"><i>Field Note: {{ it.Field_Notes }}</i></div>
+                        {% endif %}
+                    </td>
+                    <td><span class="pill">{{ it.Owner_Role }}</span></td>
+                    <td>
+                        <span class="pill {{ 'pill-done' if it.Status == 'Done' else ('pill-crit' if it.Status == 'Blocked' else '') }}">{{ it.Status }}</span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" style="text-align: center; color: #6b7280;">No checklist items recorded for this stage.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endfor %}
+
+    {% if scope_filter in ('all', 'pre_opening', 'client_only') %}
+    <div class="clause-box">
+        <b>PRE-OPENING SITE READINESS (GO / NO-GO) CLAUSE:</b>
+        All <b>Critical</b> Pre-Opening items assigned to the Client (electrical/plumbing utilities, commercial equipment power testing, smallwares, POS readiness, and training marketlist) must be verified ready at least three (3) days prior to Day 1 of on-site training. Should critical utilities, equipment, or training ingredients remain unavailable on Day 1 causing an operational pause or delay, on-site training days will be rescheduled and any additional consultant days beyond the contracted schedule shall be billed at <b>PHP {{ "{:,.2f}".format(project.Site_Ready_Clause_Rate) }} / day</b> plus applicable travel/lodging expenses.
+    </div>
+    {% endif %}
+
+    <div class="sig-grid">
+        <div class="sig-col">
+            <div class="sig-name">{{ project.Client_Rep or 'Authorized Client Representative' }}</div>
+            <div>{{ project.Client_Name }}</div>
+            <div style="color: #6b7280; margin-top: 4px;">Signature over Printed Name &amp; Date</div>
+        </div>
+        <div class="sig-col">
+            <div class="sig-name">{{ provider.representative }}</div>
+            <div>{{ provider.title }}, {{ provider.company_name }}</div>
+            <div style="color: #6b7280; margin-top: 4px;">Signature over Printed Name &amp; Date</div>
+        </div>
+    </div>
+
+    {% else %}
+    <!-- ====================================================================== -->
+    <!-- MODE 2: CERTIFICATE OF PROJECT COMPLETION & HANDOVER SIGN-OFF          -->
+    <!-- ====================================================================== -->
+    <div class="cert-box">
+        <div style="font-family: 'Cinzel', Georgia, serif; font-size: 13px; font-weight: 700; color: #991b1b; margin-bottom: 6px; letter-spacing: 0.6px;">
+            FORMAL PROJECT TURNOVER &amp; ACCEPTANCE
+        </div>
+        This certifies that <b>{{ provider.company_name }}</b> has completed the contracted consultancy, on-site staff training
+        (<b>{{ project.stats.training_days_actual }} on-site training / supervision day(s)</b>), and operational setup deliverables for
+        <b>{{ project.Client_Name }}</b> under Project Reference <b>{{ project.Project_Code }}</b>{% if project.Linked_Proposal_Code %} (Contract Reference: <b>{{ project.Linked_Proposal_Code }}</b>){% endif %}.
+        By signing below, the Client acknowledges receipt and acceptance of the completed operational systems, recipes, training sessions, and documentation listed below.
+    </div>
+
+    <div class="stage-block">
+        <div class="stage-banner hand">
+            <span>1. MASTER DELIVERABLES &amp; TECHNICAL HANDOVER CHECKLIST</span>
+            <span>{{ handover_items|selectattr('Status', 'equalto', 'Done')|list|length }}/{{ handover_items|length }} Completed</span>
+        </div>
+        <table class="chk-tbl">
+            <thead>
+                <tr>
+                    <th class="box-cell">OK</th>
+                    <th style="width: 130px;">Category</th>
+                    <th>Handover Deliverable / Sign-Off Item</th>
+                    <th style="width: 80px;">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for it in handover_items %}
+                <tr>
+                    <td class="box-cell"><span class="chk-box {{ 'done' if it.Status == 'Done' else '' }}">{% if it.Status == 'Done' %}&#10003;{% endif %}</span></td>
+                    <td><b>{{ it.Category }}</b></td>
+                    <td>
+                        {{ it.Item_Text }}
+                        {% if it.Field_Notes %}<div style="font-size: 9px; color: #4b5563;"><i>{{ it.Field_Notes }}</i></div>{% endif %}
+                    </td>
+                    <td><span class="pill {{ 'pill-done' if it.Status == 'Done' else '' }}">{{ it.Status }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" style="text-align: center; color: #6b7280;">No dedicated Handover stage items found. Add a Launch &amp; Handover stage in the workspace.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="stage-block">
+        <div class="stage-banner">
+            <span>2. TRAINING SCHEDULE COMPLETION SUMMARY</span>
+            <span>Overall Tasks: {{ project.stats.done_items }}/{{ project.stats.total_items }} ({{ "%.0f"|format(project.stats.progress_pct) }}%)</span>
+        </div>
+        <table class="chk-tbl">
+            <thead>
+                <tr>
+                    <th style="width: 110px;">Stage / Day</th>
+                    <th>Focus / Module Executed</th>
+                    <th style="width: 85px;">Date</th>
+                    <th style="width: 85px;">Completion</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for st in project.stages %}
+                <tr>
+                    <td><b>{{ st.Stage_Label }}</b></td>
+                    <td>{{ st.Stage_Title }}</td>
+                    <td>{{ st.Target_Date or '—' }}</td>
+                    <td>{{ st.done_count }}/{{ st.active_count }} ({{ "%.0f"|format(st.pct) }}%)</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if open_punch_items %}
+    <div class="stage-block">
+        <div class="stage-banner pre">
+            <span>3. 14-DAY POST-LAUNCH PRIORITY PUNCH LIST (OPEN ITEMS FOR CLIENT FOLLOW-UP)</span>
+            <span>{{ open_punch_items|length }} Item(s)</span>
+        </div>
+        <table class="chk-tbl">
+            <thead>
+                <tr>
+                    <th style="width: 95px;">Stage</th>
+                    <th>Open Action Item</th>
+                    <th style="width: 82px;">Owner</th>
+                    <th style="width: 68px;">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in open_punch_items[:15] %}
+                <tr>
+                    <td><b>{{ row.stage }}</b></td>
+                    <td>{{ row.item.Item_Text }}{% if row.item.Field_Notes %} <i style="color:#4b5563;">({{ row.item.Field_Notes }})</i>{% endif %}</td>
+                    <td><span class="pill">{{ row.item.Owner_Role }}</span></td>
+                    <td><span class="pill {{ 'pill-crit' if row.item.Status == 'Blocked' else '' }}">{{ row.item.Status }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    <div class="clause-box" style="background: #f9fafb; border-color: #d1d5db; border-left-color: #111827;">
+        <b>COMPLETION SETTLEMENT &amp; AFTER-CARE ADVISORY:</b><br>
+        Final Completion Milestone Due: <b>PHP {{ "{:,.2f}".format(project.Final_Milestone_Amount) }}</b> &bull; Invoice Status: <b>{{ project.Final_Invoice_Status }}</b>.<br>
+        Master editable digital files (Operations Manual, Recipe Guide, Costing Workbook, and Operational Forms) are released immediately upon full settlement of the completion milestone. Following turnover, Knife &amp; Ember provides up to <b>two (2) weeks of remote post-launch advisory check-ins</b> for operational troubleshooting, inventory variance calibration, and workflow guidance.
+    </div>
+
+    <div class="sig-grid">
+        <div class="sig-col">
+            <div class="sig-name">{{ project.Client_Rep or 'Authorized Client Representative' }}</div>
+            <div>ACCEPTED &amp; RECEIVED BY &mdash; {{ project.Client_Name }}</div>
+            <div style="color: #6b7280; margin-top: 4px;">Signature over Printed Name &amp; Date</div>
+        </div>
+        <div class="sig-col">
+            <div class="sig-name">{{ provider.representative }}</div>
+            <div>TURNED OVER BY &mdash; {{ provider.company_name }}</div>
+            <div style="color: #6b7280; margin-top: 4px;">Signature over Printed Name &amp; Date</div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="footer-note">
+        <span>CONFIDENTIAL &mdash; {{ provider.company_name }}</span>
+        <span>{{ project.Project_Code }} &bull; {{ today_str }}</span>
+    </div>
+</div>
+</body>
+</html>

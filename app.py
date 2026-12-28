@@ -1,4 +1,4 @@
-# app.py - COMPLETE MAIN CORE SAAS ENGINE WITH INTEGRATED ANALYTICS, WHOLESALE ROLLUP, LOGBOOK, MENU ENGINEERING & BUSINESS MODE GOVERNANCE
+# app.py - COMPLETE MAIN CORE SAAS ENGINE WITH INTEGRATED ANALYTICS, WHOLESALE ROLLUP, LOGBOOK, MENU ENGINEERING, BUSINESS MODE GOVERNANCE & CONSULTANCY HQ
 from flask import Flask, redirect, session, render_template, request, flash, g
 from modules.database import InventoryDB
 import sqlite3
@@ -24,6 +24,7 @@ from routes.admin import admin_bp, get_users_db_connection, get_tenant_business_
 from routes.corrections import corrections_bp
 from routes.pos import pos_bp
 from routes.distribution import distribution_bp
+from routes.consultancy import consultancy_bp
 
 app = Flask(__name__)
 app.secret_key = 'knife-and-ember-secret-saas-key'
@@ -45,6 +46,7 @@ app.register_blueprint(admin_bp)
 app.register_blueprint(corrections_bp)
 app.register_blueprint(pos_bp)
 app.register_blueprint(distribution_bp)
+app.register_blueprint(consultancy_bp)
 
 USER_DB_PATH = "data/users.db"
 

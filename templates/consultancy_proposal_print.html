@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ prop.Proposal_Code }} — {{ 'Service Agreement' if doc_mode == 'agreement' else 'Consultancy Proposal' }} | Knife &amp; Ember</title>
+    <link rel="icon" type="image/png" href="/static/logo.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 10mm;
+        }
+        body {
+            background: radial-gradient(circle at 50% 0%, #26080b 0%, #140607 40%, #0c0506 100%);
+            color: #131418;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .print-toolbar {
+            max-width: 820px;
+            margin: 0 auto 14px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            background: #131418;
+            border: 1px solid #262830;
+            border-top: 3px solid #991b1b;
+            border-radius: 10px;
+            padding: 12px 16px;
+            color: #ffffff;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+        .mode-switcher-bar {
+            display: inline-grid;
+            grid-template-columns: auto auto;
+            gap: 4px;
+            background-color: #0b0c0f;
+            border: 1px solid #262830;
+            border-radius: 7px;
+            padding: 3px;
+        }
+        .mode-link {
+            text-decoration: none;
+            color: #9ca3af;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            padding: 6px 12px;
+            border-radius: 5px;
+        }
+        .mode-link:hover {
+            color: #ffffff;
+        }
+        .mode-link.active {
+            background-color: #991b1b;
+            color: #ffffff;
+        }
+        .btn-ke-print {
+            background-color: #991b1b;
+            border: 1px solid #991b1b;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.9px;
+            text-transform: uppercase;
+            border-radius: 6px;
+            padding: 7px 16px;
+            cursor: pointer;
+        }
+        .btn-ke-print:hover {
+            background-color: #b91c1c;
+        }
+        .btn-ke-back {
+            background-color: #181a1f;
+            border: 1px solid #323540;
+            color: #e5e7eb;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            border-radius: 6px;
+            padding: 7px 13px;
+            text-decoration: none;
+        }
+        .btn-ke-back:hover {
+            color: #ffffff;
+            border-color: #4b5563;
+        }
+        .sheet {
+            width: 100%;
+            max-width: 820px;
+            margin: 0 auto;
+            background: #ffffff;
+            padding: 0 0 28px 0;
+            border: 1px solid #262830;
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+        }
+        .brand-header-bar {
+            background: #131418;
+            color: #ffffff;
+            padding: 18px 28px;
+            border-bottom: 4px solid #991b1b;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .brand-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .brand-logo-img {
+            width: 48px;
+            height: 48px;
+            object-fit: contain;
+            mix-blend-mode: lighten;
+            flex-shrink: 0;
+        }
+        .brand-kicker {
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 2.2px;
+            color: #f87171;
+            text-transform: uppercase;
+        }
+        .doc-title {
+            font-family: Georgia, 'Times New Roman', serif;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            margin: 2px 0 0 0;
+            color: #ffffff;
+            line-height: 1.2;
+        }
+        .doc-subtitle {
+            font-size: 11px;
+            color: #d1d5db;
+            margin-top: 3px;
+        }
+        .sheet-body {
+            padding: 20px 28px 0 28px;
+            font-size: 11.5px;
+            line-height: 1.5;
+        }
+        .parties-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .party-box {
+            border: 1px solid #d1d5db;
+            border-top: 3px solid #991b1b;
+            border-radius: 4px;
+            padding: 9px 12px;
+            background: #f9fafb;
+            font-size: 11px;
+            line-height: 1.45;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .party-label {
+            font-size: 9.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #991b1b;
+            margin-bottom: 4px;
+        }
+        .section-bar {
+            font-family: Georgia, 'Times New Roman', serif;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            background: #131418;
+            color: #ffffff;
+            border-left: 4px solid #991b1b;
+            padding: 5px 11px;
+            margin-top: 15px;
+            margin-bottom: 8px;
+            break-after: avoid;
+            page-break-after: avoid;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .doc-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 10px;
+        }
+        .doc-table thead {
+            display: table-header-group;
+        }
+        .doc-table tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .doc-table th {
+            background: #f3f4f6;
+            color: #131418;
+            font-size: 9.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            padding: 5px 8px;
+            border: 1px solid #9ca3af;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .doc-table td {
+            font-size: 11px;
+            padding: 5px 8px;
+            border: 1px solid #d1d5db;
+            vertical-align: top;
+        }
+        .doc-table tr.total-row td {
+            background: #131418;
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 12px;
+            border-color: #131418;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .deliv-list {
+            margin: 4px 0 0 0;
+            padding-left: 16px;
+            font-size: 10.5px;
+            color: #374151;
+            line-height: 1.4;
+        }
+        .cap-box {
+            border: 1px solid #d1d5db;
+            border-left: 4px solid #991b1b;
+            background: #fdf2f2;
+            padding: 9px 12px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            font-size: 11px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .roadmap-card {
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            padding: 8px 11px;
+            margin-bottom: 7px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .roadmap-day-badge {
+            display: inline-block;
+            background: #991b1b;
+            color: #ffffff;
+            font-size: 9.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            padding: 2px 7px;
+            border-radius: 3px;
+            margin-right: 6px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .article-block {
+            margin-bottom: 11px;
+        }
+        .article-para {
+            margin: 0 0 6px 0;
+            text-align: justify;
+            font-size: 11px;
+            line-height: 1.48;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .pdc-box {
+            border: 1px solid #9ca3af;
+            border-radius: 4px;
+            padding: 10px 13px;
+            background: #f9fafb;
+            margin: 10px 0;
+            font-size: 11px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .initials-line {
+            margin-top: 8px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #131418;
+        }
+        .sig-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 28px;
+            margin-top: 24px;
+            padding-top: 12px;
+            border-top: 2px solid #131418;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .sig-box {
+            font-size: 11px;
+            line-height: 1.45;
+        }
+        .sig-line {
+            border-bottom: 1.5px solid #131418;
+            height: 36px;
+            margin-bottom: 5px;
+        }
+        .witness-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 28px;
+            margin-top: 16px;
+            font-size: 10.5px;
+            color: #4b5563;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        @media print {
+            body {
+                background: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .print-toolbar {
+                display: none !important;
+            }
+            .sheet {
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- NON-PRINTING TOOLBAR -->
+    <div class="print-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a href="/consultancy/proposals" class="btn-ke-back">&larr; Back to Proposals</a>
+            <div class="mode-switcher-bar">
+                <a href="/consultancy/proposals/{{ prop.Proposal_ID }}/print?doc=proposal" class="mode-link {{ 'active' if doc_mode == 'proposal' else '' }}">
+                    Client Proposal / Rate Deck
+                </a>
+                <a href="/consultancy/proposals/{{ prop.Proposal_ID }}/print?doc=agreement" class="mode-link {{ 'active' if doc_mode == 'agreement' else '' }}">
+                    Binding Service Agreement
+                </a>
+            </div>
+        </div>
+        <button type="button" class="btn-ke-print" onclick="window.print()">Print / Save PDF (A4)</button>
+    </div>
+
+    <!-- PRINTABLE A4 DOCUMENT -->
+    <div class="sheet">
+        <div class="brand-header-bar">
+            <div class="brand-left">
+                <img src="/static/logo.png" alt="Knife and Ember Logo" class="brand-logo-img">
+                <div>
+                    <div class="brand-kicker">{{ provider.company_name }}</div>
+                    <h1 class="doc-title">
+                        {% if doc_mode == 'agreement' %}
+                            {% if prop.Engagement_Type == 'RETAINER' %}
+                                FOOD SAFETY COMPLIANCE &amp; QUALITY RETAINER AGREEMENT
+                            {% elif prop.Engagement_Type == 'STORE_OPENING' %}
+                                STORE OPENING CONSULTANCY SERVICE AGREEMENT
+                            {% else %}
+                                MASTER FOOD CONSULTANCY SERVICE AGREEMENT
+                            {% endif %}
+                        {% else %}
+                            {{ prop.Title }}
+                        {% endif %}
+                    </h1>
+                    <div class="doc-subtitle">
+                        {% if doc_mode == 'agreement' %}
+                            Binding Commercial Service Contract &bull; {{ prop.engagement_label }}
+                        {% else %}
+                            Helping cafes and restaurants build efficient kitchen systems, profitable menus, and streamlined operations.
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            <div class="text-end" style="font-size: 10.5px; min-width: 170px;">
+                <div class="fw-bold font-monospace" style="color: #fca5a5;">REF: {{ prop.Proposal_Code }}</div>
+                <div>Date Issued: <b>{{ prop.Issue_Date or today_str }}</b></div>
+                {% if doc_mode == 'proposal' %}
+                    <div style="color: #d1d5db;">Valid Until: <b>{{ prop.Valid_Until }}</b></div>
+                {% else %}
+                    <div style="color: #d1d5db;">Effective Date: <b>{{ prop.Effective_Date or '________________' }}</b></div>
+                {% endif %}
+                <div style="color: #9ca3af; font-size: 9.5px; margin-top: 2px;">{{ 'Non-VAT Registered' if prop.Tax_Mode == 'NON_VAT' else prop.Tax_Mode }}</div>
+            </div>
+        </div>
+
+        <div class="sheet-body">
+            {% if doc_mode == 'agreement' %}
+            <p class="mb-3" style="text-align: justify;">
+                This Service Agreement ("Agreement") is entered into as of <b>{{ prop.Effective_Date or '________________________' }}</b>
+                ("Effective Date") by and between the contracting parties identified below, for consultancy services to be rendered
+                within the Republic of the Philippines:
+            </p>
+            {% endif %}
+
+            <!-- PROVIDER & CLIENT PARTIES BLOCK -->
+            <div class="parties-grid">
+                <div class="party-box">
+                    <div class="party-label">Service Provider / Consultant</div>
+                    <div class="fw-bold">{{ provider.company_name }}</div>
+                    <div>Represented by: <b>{{ provider.representative }}</b> ({{ provider.auditor_title if prop.Engagement_Type == 'RETAINER' else provider.title }})</div>
+                    <div>Principal Office: {{ provider.address }}</div>
+                    <div>Email: {{ provider.emails }}</div>
+                    <div>Contact: {{ provider.phone }}</div>
+                </div>
+                <div class="party-box">
+                    <div class="party-label">{{ 'Client / Establishment' if doc_mode == 'agreement' else 'Prepared Exclusively For' }}</div>
+                    <div class="fw-bold">{{ prop.Client_Company }}</div>
+                    <div>Authorized Rep: <b>{{ prop.Client_Rep or '________________________________' }}</b>{% if prop.Client_Designation %} ({{ prop.Client_Designation }}){% endif %}</div>
+                    <div>Primary Site: {{ prop.Client_Address or '________________________________' }}</div>
+                    {% if prop.Secondary_Address %}
+                        <div>Secondary / Commissary: {{ prop.Secondary_Address }}</div>
+                    {% endif %}
+                    <div>Contact: {{ prop.Client_Phone or '—' }}{% if prop.Client_Email %} | {{ prop.Client_Email }}{% endif %}</div>
+                </div>
+            </div>
+
+            <!-- SCHEDULE A: SCOPE OF SERVICES & FEE BREAKDOWN -->
+            <div class="section-bar">{{ 'Schedule A — Scope of Work, Deliverables & Fee Breakdown' if doc_mode == 'agreement' else '1. Scope of Services & Investment Summary' }}</div>
+
+            {% if prop.Engagement_Type in ('RETAINER', 'HYBRID') %}
+            <table class="doc-table">
+                <thead>
+                    <tr>
+                        <th>Contracted Retainer Plan</th>
+                        <th class="text-end" style="width: 115px;">Month 1 Setup</th>
+                        <th class="text-end" style="width: 135px;">Monthly Retainer</th>
+                        <th class="text-center" style="width: 85px;">Lock-In Term</th>
+                        <th class="text-end" style="width: 125px;">Retainer Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>
+                            <div class="fw-bold">{{ prop.Retainer_Term_Months }}-Month {{ 'Multi-Site ' if prop.Retainer_AddSite_Monthly > 0 else '' }}Food Safety Compliance &amp; Quality Retainer</div>
+                            <div class="small text-muted">
+                                Primary Store: PHP {{ "{:,.2f}".format(prop.Retainer_Monthly_Fee) }}/mo
+                                {% if prop.Retainer_AddSite_Monthly > 0 %}
+                                    + Secondary / Commissary Facility: PHP {{ "{:,.2f}".format(prop.Retainer_AddSite_Monthly) }}/mo
+                                {% endif %}
+                                &bull; {{ retainer_recurring_cycles }} recurring billing cycle(s) (Months 2–{{ prop.Retainer_Term_Months }})
+                            </div>
+                        </td>
+                        <td class="text-end font-monospace fw-bold">PHP {{ "{:,.2f}".format(prop.Retainer_Setup_Fee) }}</td>
+                        <td class="text-end font-monospace fw-bold">PHP {{ "{:,.2f}".format(retainer_combined_monthly) }}/mo</td>
+                        <td class="text-center font-monospace fw-bold">{{ prop.Retainer_Term_Months }} mos</td>
+                        <td class="text-end font-monospace fw-bold">PHP {{ "{:,.2f}".format(prop.Retainer_Setup_Fee + retainer_recurring_cycles * retainer_combined_monthly) }}</td>
+                    </tr>
+                </tbody>
+            </table>
+            {% endif %}
+
+            {% if prop.line_items %}
+            <table class="doc-table">
+                <thead>
+                    <tr>
+                        <th>Service Module &amp; Deliverables</th>
+                        <th class="text-center" style="width: 75px;">Qty / Unit</th>
+                        <th class="text-end" style="width: 115px;">Unit Rate</th>
+                        <th class="text-end" style="width: 120px;">Line Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for it in prop.line_items %}
+                    <tr>
+                        <td>
+                            <div class="fw-bold">{{ it.Item_Name }} <span style="font-size: 9.5px; color: #6b7280; font-weight: 600;">[{{ it.Item_Group }}]</span></div>
+                            {% if it.Deliverables %}
+                            <ul class="deliv-list">
+                                {% for line in it.Deliverables.splitlines() if line.strip() %}
+                                    <li>{{ line.strip().lstrip('•-* ') }}</li>
+                                {% endfor %}
+                            </ul>
+                            {% endif %}
+                        </td>
+                        <td class="text-center font-monospace">{{ "{:g}".format(it.Quantity) }} {{ it.Unit_Label }}</td>
+                        <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(it.Unit_Price) }}</td>
+                        <td class="text-end font-monospace fw-bold">PHP {{ "{:,.2f}".format(it.Line_Total) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+
+            <!-- FINANCIAL TOTALS TABLE -->
+            <table class="doc-table">
+                <tbody>
+                    <tr>
+                        <td class="text-end fw-bold" style="background: #f9fafb;">Gross Contract Subtotal</td>
+                        <td class="text-end font-monospace fw-bold" style="width: 155px; background: #f9fafb;">PHP {{ "{:,.2f}".format(prop.Subtotal) }}</td>
+                    </tr>
+                    {% if prop.Discount_Amount and prop.Discount_Amount > 0 %}
+                    <tr>
+                        <td class="text-end">Less: Preferential Discount{% if prop.Discount_Note %} ({{ prop.Discount_Note }}){% endif %}</td>
+                        <td class="text-end font-monospace" style="color: #065f46;">- PHP {{ "{:,.2f}".format(prop.Discount_Amount) }}</td>
+                    </tr>
+                    {% endif %}
+                    {% if prop.Content_Restriction_Enabled %}
+                    <tr>
+                        <td class="text-end">Add: Full Confidentiality &amp; Content Restriction Fee ({{ "{:g}".format(prop.Content_Restriction_Pct) }}%)</td>
+                        <td class="text-end font-monospace" style="color: #991b1b;">+ PHP {{ "{:,.2f}".format(prop.Content_Restriction_Fee) }}</td>
+                    </tr>
+                    {% endif %}
+                    <tr class="total-row">
+                        <td class="text-end">TOTAL CONTRACT INVESTMENT ({{ 'NON-VAT' if prop.Tax_Mode == 'NON_VAT' else prop.Tax_Mode }})</td>
+                        <td class="text-end font-monospace">PHP {{ "{:,.2f}".format(prop.Total_Contract_Value) }}</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <!-- SEPARATE FOOD & DRINK MENU CAPS & ADD-ON RATE SCHEDULE -->
+            {% if prop.clauses.get('menu_caps_food_drink') and prop.Engagement_Type != 'RETAINER' and (prop.Food_Items_Included > 0 or prop.Drink_Items_Included > 0) %}
+            <div class="cap-box">
+                <div class="fw-bold text-uppercase mb-1" style="font-size: 10px; letter-spacing: 0.8px; color: #991b1b;">
+                    Menu Scope Caps &amp; Separate Food / Drink Add-On Rates
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <b>Included Allocation:</b> Up to <b>{{ prop.Food_Items_Included }} Food</b> item(s) &amp; <b>{{ prop.Drink_Items_Included }} Drink</b> item(s) (up to {{ prop.Revision_Rounds }} tasting revision round(s) per item).
+                    </div>
+                    <div class="col-6">
+                        <b>Excess Per-Item Rates:</b> Food = <b>PHP {{ "{:,.2f}".format(prop.Excess_Food_Rate) }}/item</b> &bull; Drink = <b>PHP {{ "{:,.2f}".format(prop.Excess_Drink_Rate) }}/item</b>.
+                    </div>
+                    <div class="col-12" style="font-size: 10.5px; color: #374151;">
+                        <b>Other Optional Add-Ons:</b> Extra On-Site Training/Supervision Day: <b>PHP {{ "{:,.2f}".format(prop.Extra_Training_Day_Rate) }}/day</b> &bull;
+                        Overtime (beyond {{ prop.Daily_Hours_Cap }} hrs/day): <b>PHP {{ "{:,.2f}".format(prop.Overtime_Hourly_Rate) }}/hr</b> &bull;
+                        Additional Layout / Site Visit: <b>PHP {{ "{:,.2f}".format(prop.Extra_Layout_Visit_Rate) }}/visit</b>.
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- PAYMENT SCHEDULE / TRANCHES -->
+            {% if prop.tranches %}
+            <div class="section-bar">
+                {% if prop.Engagement_Type == 'RETAINER' %}
+                    {{ 'Schedule B — Retainer Payment & PDC Billing Schedule' if doc_mode == 'agreement' else '2. Retainer Payment & Billing Schedule' }}
+                {% else %}
+                    {{ 'Schedule B — Payment Schedule & Milestone Tranches' if doc_mode == 'agreement' else '2. Payment Terms & Schedule' }}
+                {% endif %}
+            </div>
+            <table class="doc-table">
+                <thead>
+                    <tr>
+                        <th style="width: 32%;">{{ 'Billing Component' if prop.Engagement_Type == 'RETAINER' else 'Milestone / Tranche' }}</th>
+                        <th class="text-center" style="width: 10%;">Basis</th>
+                        <th class="text-end" style="width: 18%;">Amount (PHP)</th>
+                        <th>Payment Trigger &amp; Due Timing</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tr in prop.tranches %}
+                    <tr>
+                        <td class="fw-bold">{{ tr.label }}</td>
+                        <td class="text-center font-monospace">{{ ("%.0f%%"|format(tr.pct)) if tr.pct > 0 else 'Fixed' }}</td>
+                        <td class="text-end font-monospace fw-bold" style="color: #991b1b;">PHP {{ "{:,.2f}".format(tr.amount) }}</td>
+                        <td>{{ tr.due_when }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+
+            <!-- PDC HANDOVER LEDGER (SHOWN IN AGREEMENT MODE FOR RETAINERS / HYBRID) -->
+            {% if doc_mode == 'agreement' and prop.Engagement_Type in ('RETAINER', 'HYBRID') %}
+            <div class="pdc-box">
+                <div class="fw-bold text-uppercase mb-1" style="font-size: 10px; letter-spacing: 0.8px; color: #991b1b;">
+                    Retainer Commitment Security &amp; Post-Dated Check (PDC) Handover Acknowledgment
+                </div>
+                <div>
+                    <b>Elected Payment Mode:</b>
+                    {% if prop.Payment_Mode == 'PDC' %}
+                        [ X ] Option A: Secured by Post-Dated Checks (PDCs) dated strictly for the 5th day of each month (Months 2–{{ prop.Retainer_Term_Months }}).
+                    {% elif prop.Payment_Mode == 'DEPOSIT' %}
+                        [ X ] Option B: Non-PDC Bank Transfer + 1-Month Advance Security Deposit upon signing.
+                    {% elif prop.Payment_Mode == 'LUMP_SUM' %}
+                        [ X ] Option C: 100% Full Lump-Sum Advance upon signing via cleared bank transfer.
+                    {% else %}
+                        [ X ] Milestone Payment Schedule per Schedule B.
+                    {% endif %}
+                </div>
+                <div class="row g-2 mt-1">
+                    <div class="col-6"><b>Bank Name &amp; Branch:</b> {{ prop.PDC_Bank or '_____________________________' }}</div>
+                    <div class="col-6"><b>Account Name:</b> {{ prop.PDC_Account_Name or '_____________________________' }}</div>
+                    <div class="col-12"><b>Check Numbers Issued ({{ retainer_recurring_cycles }} PDCs @ PHP {{ "{:,.2f}".format(retainer_combined_monthly) }}):</b> {{ prop.PDC_Check_Numbers or '_______________________________________________________' }}</div>
+                </div>
+                <div class="initials-line">Client Initials Confirming Elected Plan, Pricing &amp; PDC Schedule: ________________________</div>
+            </div>
+            {% endif %}
+
+            <!-- EDITABLE IMPLEMENTATION / 10-DAY ROADMAP (IF PRESENT) -->
+            {% if prop.roadmap %}
+            <div class="section-bar">{{ 'Schedule C — Implementation & On-Site Training Roadmap' if doc_mode == 'agreement' else '3. Implementation & On-Site Training Roadmap' }}</div>
+            {% for rm in prop.roadmap %}
+            <div class="roadmap-card">
+                <div class="fw-bold mb-1">
+                    <span class="roadmap-day-badge">{{ rm.day }}</span>
+                    <span>{{ rm.title }}</span>
+                </div>
+                {% if rm.tasks %}
+                <ul class="deliv-list">
+                    {% for t_line in rm.tasks.splitlines() if t_line.strip() %}
+                        <li>{{ t_line.strip().lstrip('•-* ') }}</li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                {% if rm.result %}
+                <div class="mt-1" style="font-size: 10.5px; color: #991b1b;"><b>Expected Result:</b> {{ rm.result }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% endif %}
+
+            <!-- PROPOSAL MODE: CONCISE COMMERCIAL TERMS vs AGREEMENT MODE: FULL ZERO-LOOPHOLE ARTICLES -->
+            {% if doc_mode == 'proposal' %}
+            <div class="section-bar">4. Key Commercial Guidelines, Exclusions &amp; Validity</div>
+            <div class="article-block">
+                <p class="article-para"><b>Quotation Validity:</b> This proposal is valid for thirty (30) calendar days from issue date (until <b>{{ prop.Valid_Until }}</b>). Pricing and calendar slots are subject to re-confirmation after expiration.</p>
+                <p class="article-para"><b>Tax Basis:</b> All stated professional fees are <b>{{ 'Non-VAT' if prop.Tax_Mode == 'NON_VAT' else prop.Tax_Mode }}</b>. Corporate withholding agents deducting EWT shall furnish BIR Form 2307 upon payment release.</p>
+                {% if prop.clauses.get('client_expenses') %}
+                <p class="article-para"><b>Client-Covered Direct Expenses:</b> Actual transportation (fuel, tolls, ride-hailing, airfare/ferry), overnight accommodation outside Metro Manila/Bulacan (or beyond 50 km), team meals on active training days, and all Training Marketlist raw ingredients/consumables are directly provided or reimbursed by the Client.</p>
+                {% endif %}
+                {% if prop.clauses.get('separate_visit_logistics') %}
+                <p class="article-para"><b>Multi-Site &amp; Out-of-Town Logistics:</b> Standard fees cover Metro Manila and Bulacan assuming concurrent same-day routing. Out-of-town visits are billed at PHP {{ "{:,.2f}".format(prop.Out_Of_Town_Fee) }}/visit; client-requested separate audit days for multi-site facilities incur PHP {{ "{:,.2f}".format(prop.Separate_Visit_Fee) }}/extra dispatch.</p>
+                {% endif %}
+                {% if prop.clauses.get('construction_delay') %}
+                <p class="article-para"><b>Project Timeline &amp; Readiness:</b> Project execution runs within {{ prop.Project_Window_Days }} calendar days from signing, with written site-readiness confirmation required 72 hours prior to Day 1. Full legal terms, IP licensing, and disclaimers are governed by our formal Binding Service Agreement upon approval.</p>
+                {% endif %}
+                <p class="article-para"><b>Confidentiality &amp; Content Option:</b> {{ 'Full non-documentation confidentiality has been elected (+' ~ ("{:g}".format(prop.Content_Restriction_Pct)) ~ '%).' if prop.Content_Restriction_Enabled else 'Should the Client request full project non-documentation and marketing confidentiality, a ' ~ ("{:g}".format(prop.Content_Restriction_Pct)) ~ '% Content Restriction Fee applies.' }}</p>
+            </div>
+            {% else %}
+            <div class="section-bar">Terms, Covenants &amp; Binding Legal Provisions</div>
+            {% for art in legal_articles %}
+            <div class="article-block">
+                <div class="fw-bold text-uppercase mb-1" style="font-family: Georgia, serif; font-size: 11.5px; color: #991b1b; border-bottom: 1px solid #e5e7eb; padding-bottom: 2px; break-after: avoid;">
+                    Article {{ loop.index }}. {{ art.title }}
+                </div>
+                {% for para in art.paragraphs %}
+                    <p class="article-para"><b>{{ loop.index }}.</b> {{ para }}</p>
+                {% endfor %}
+            </div>
+            {% endfor %}
+            {% endif %}
+
+            <!-- EXECUTION & SIGNATURE BLOCKS -->
+            {% if doc_mode == 'agreement' %}
+            <p class="mt-3 mb-2" style="font-size: 11px; text-align: justify;">
+                <b>IN WITNESS WHEREOF</b>, the contracting parties hereto have affixed their signatures and executed this
+                legally binding Service Agreement on the date and year first written above, affirming that they have read,
+                understood, and voluntarily agreed to every Article and Schedule hereof.
+            </p>
+            {% endif %}
+
+            <div class="sig-grid">
+                <div class="sig-box">
+                    <div class="party-label">{{ 'Service Provider' if doc_mode == 'agreement' else 'Prepared & Submitted By' }}</div>
+                    <div class="sig-line"></div>
+                    <div class="fw-bold">{{ provider.representative|upper }}</div>
+                    <div>{{ provider.auditor_title if prop.Engagement_Type == 'RETAINER' else provider.title }}</div>
+                    <div>{{ provider.company_name }}</div>
+                    <div class="text-muted mt-1">Date Signed: _______________________</div>
+                </div>
+                <div class="sig-box">
+                    <div class="party-label">{{ 'Client Authorized Representative & Solidary Guarantor' if (doc_mode == 'agreement' and prop.clauses.get('solidary_guaranty')) else 'Client Acceptance & Conforme' }}</div>
+                    <div class="sig-line"></div>
+                    <div class="fw-bold">{{ (prop.Client_Rep|upper) if prop.Client_Rep else 'SIGNATURE OVER PRINTED NAME' }}</div>
+                    <div>Designation / Title: {{ prop.Client_Designation or '________________________' }}</div>
+                    <div>Establishment / Company: <b>{{ prop.Client_Company }}</b></div>
+                    <div class="text-muted mt-1">Date Signed: _______________________</div>
+                </div>
+            </div>
+
+            {% if doc_mode == 'agreement' %}
+            <div class="witness-row">
+                <div>
+                    <div style="border-bottom: 1px solid #9ca3af; height: 24px; margin-bottom: 3px;"></div>
+                    <div>Signed in the Presence of (Witness 1)</div>
+                </div>
+                <div>
+                    <div style="border-bottom: 1px solid #9ca3af; height: 24px; margin-bottom: 3px;"></div>
+                    <div>Signed in the Presence of (Witness 2)</div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,1705 @@
+{% extends "consultancy_base.html" %}
+{% block title %}Proposals &amp; Agreements | Knife &amp; Ember Consultancy{% endblock %}
+
+{% block styles %}
+<style>
+    .ke-view-switcher {
+        display: inline-grid;
+        grid-template-columns: auto auto;
+        gap: 4px;
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-radius: 8px;
+        padding: 4px;
+    }
+    .ke-view-pill {
+        padding: 8px 16px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+        text-decoration: none;
+        color: #9ca3af;
+        transition: all 0.15s ease;
+    }
+    .ke-view-pill:hover {
+        color: #ffffff;
+        background-color: #181a20;
+    }
+    .ke-view-pill.active {
+        background-color: #991b1b;
+        color: #ffffff;
+        box-shadow: 0 2px 10px rgba(153, 27, 27, 0.35);
+    }
+    .preset-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 12px 14px;
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-left: 3px solid #991b1b;
+        border-radius: 8px;
+        margin-bottom: 16px;
+    }
+    .mode-context-banner {
+        background-color: rgba(153, 27, 27, 0.14);
+        border: 1px solid #7f1d1d;
+        border-left: 4px solid #991b1b;
+        border-radius: 8px;
+        padding: 10px 14px;
+        margin-bottom: 14px;
+        font-size: 12px;
+        color: #fecaca;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .builder-section {
+        background-color: #0f1014;
+        border: 1px solid #24262f;
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 16px;
+    }
+    .builder-sec-title {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 13px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: #fca5a5;
+        margin-bottom: 12px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid #262830;
+    }
+    .line-box {
+        background-color: #131418;
+        border: 1px solid #262830;
+        border-radius: 7px;
+        padding: 11px;
+        margin-bottom: 9px;
+    }
+    .total-summary-bar {
+        background-color: #0b0c0f;
+        border: 1px solid #3a191b;
+        border-left: 4px solid #991b1b;
+        border-radius: 8px;
+        padding: 14px 18px;
+        margin-top: 12px;
+    }
+    .auto-schedule-box {
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-left: 3px solid #10b981;
+        border-radius: 8px;
+        padding: 12px 14px;
+        margin-top: 10px;
+    }
+    .clause-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+        gap: 8px;
+    }
+    .clause-card {
+        background-color: #131418;
+        border: 1px solid #262830;
+        border-radius: 6px;
+        padding: 8px 11px;
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        cursor: pointer;
+    }
+    .clause-card:hover {
+        border-color: #7f1d1d;
+    }
+    .ke-checkbox {
+        width: 15px;
+        height: 15px;
+        accent-color: #991b1b;
+        cursor: pointer;
+        margin-top: 2px;
+        flex-shrink: 0;
+    }
+    th.ke-sortable {
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+    }
+    th.ke-sortable:hover {
+        color: #ffffff !important;
+    }
+    th.ke-sortable .sort-arrow {
+        margin-left: 4px;
+        font-size: 9px;
+        color: #6b7280;
+    }
+    th.ke-sortable.sort-asc .sort-arrow,
+    th.ke-sortable.sort-desc .sort-arrow {
+        color: #f87171;
+    }
+    .status-select-inline {
+        background-color: #0b0c0f !important;
+        border: 1px solid #323540 !important;
+        color: #ffffff !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        padding: 3px 24px 3px 8px !important;
+        border-radius: 5px !important;
+        width: auto !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-4 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid #262830;">
+    <div>
+        <div style="font-size: 10px; font-weight: 700; letter-spacing: 2.2px; color: #b02a2e; text-transform: uppercase; margin-bottom: 4px;">
+            Knife &amp; Ember Commercial Desk
+        </div>
+        <h1 class="ke-page-title">Proposals &amp; Service Agreements</h1>
+        <div class="ke-page-subtitle">Adaptive per-service templates: dedicated Retainer, Store Opening, Modular One-Time, and Hybrid builders with zero irrelevant fields.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+        <div class="ke-view-switcher">
+            <a href="/consultancy/proposals?view=proposals" class="ke-view-pill {{ 'active' if active_view == 'proposals' else '' }}">
+                Proposals ({{ kpis.total_proposals }})
+            </a>
+            <a href="/consultancy/proposals?view=catalog" class="ke-view-pill {{ 'active' if active_view == 'catalog' else '' }}">
+                Service Catalog ({{ kpis.catalog_count }})
+            </a>
+        </div>
+        {% if active_view == 'proposals' %}
+            <button type="button" class="btn btn-ke-primary" onclick="openCreateProposalModal('STORE_OPENING')">
+                + New Proposal / Agreement
+            </button>
+        {% else %}
+            <button type="button" class="btn btn-ke-primary" onclick="openAddServiceModal()">
+                + Add Service to Catalog
+            </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- KPI SUMMARY ROW -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Signed / Active Contracts</div>
+            <div class="hq-kpi-value">{{ kpis.signed_count }}</div>
+            <div class="hq-kpi-foot">Locked agreements &amp; ongoing deals</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Contracted Revenue Value</div>
+            <div class="hq-kpi-value" style="font-size: 22px;">PHP {{ "{:,.2f}".format(kpis.signed_value) }}</div>
+            <div class="hq-kpi-foot">Signed, Active &amp; Completed totals</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Open Pipeline</div>
+            <div class="hq-kpi-value" style="font-size: 22px;">PHP {{ "{:,.2f}".format(kpis.pipeline_value) }}</div>
+            <div class="hq-kpi-foot">{{ kpis.pipeline_count }} proposal(s) in Draft / Sent / Negotiating</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Service Catalog Modules</div>
+            <div class="hq-kpi-value">{{ kpis.catalog_count }}</div>
+            <div class="hq-kpi-foot">Ready-to-mix consultancy services</div>
+        </div>
+    </div>
+</div>
+
+{% if active_view == 'proposals' %}
+<!-- QUICK START PRESET LAUNCHER -->
+<div class="preset-strip align-items-center justify-content-between">
+    <div class="d-flex align-items-center flex-wrap gap-2">
+        <span class="small fw-bold text-uppercase" style="letter-spacing: 0.9px; color: #fca5a5;">Choose Service Template:</span>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openCreateProposalModal('RETAINER_STD')">Food Safety Retainer (Single Site)</button>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openCreateProposalModal('RETAINER_MULTI')">Multi-Site Retainer (Store + Commissary)</button>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openCreateProposalModal('STORE_OPENING')">Turnkey Store Opening (PHP 300k)</button>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openCreateProposalModal('MENU_ONLY')">Menu Development Only (Food &amp; Drink)</button>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openCreateProposalModal('LAYOUT_ONLY')">Kitchen / Bar Layout Only</button>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openCreateProposalModal('SEMINAR_ONLY')">Food Safety Seminar (25 Pax)</button>
+        <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openCreateProposalModal('HYBRID')">Hybrid Bundle</button>
+    </div>
+</div>
+
+<!-- LIVE FILTER BAR -->
+<div class="hq-card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input type="text" id="livePropSearch" placeholder="Live search code, client, rep, title..." class="form-control form-control-sm ke-input" oninput="applyProposalFilters()">
+        </div>
+        <div class="col-md-3">
+            <select id="livePropType" class="form-select form-select-sm ke-select" onchange="applyProposalFilters()">
+                <option value="ALL">All Engagement Types</option>
+                {% for k, lbl in engagement_types.items() %}
+                    <option value="{{ k }}">{{ lbl }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select id="livePropStatus" class="form-select form-select-sm ke-select" onchange="applyProposalFilters()">
+                <option value="ALL">All Pipeline Statuses</option>
+                {% for st in proposal_statuses %}
+                    <option value="{{ st }}">{{ st }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button type="button" class="btn btn-ke-outline btn-ke-sm w-100" onclick="resetProposalFilters()">Reset Filters</button>
+        </div>
+    </div>
+</div>
+
+<!-- PROPOSALS TABLE -->
+<div class="hq-card p-3">
+    <div class="table-responsive">
+        <table class="table table-hq m-0" id="proposalsTable">
+            <thead>
+                <tr>
+                    <th class="ke-sortable" data-sort-col="code" data-sort-type="text" style="width: 120px;" onclick="sortProposalsTable(this)">
+                        Ref Code <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable" data-sort-col="client" data-sort-type="text" onclick="sortProposalsTable(this)">
+                        Client &amp; Proposal Title <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable" data-sort-col="type" data-sort-type="text" onclick="sortProposalsTable(this)">
+                        Engagement Mode <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable text-end" data-sort-col="value" data-sort-type="num" onclick="sortProposalsTable(this)">
+                        Contract Value <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="ke-sortable" data-sort-col="status" data-sort-type="text" onclick="sortProposalsTable(this)">
+                        Status <span class="sort-arrow">&#8693;</span>
+                    </th>
+                    <th class="text-end" style="width: 345px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="proposalsTbody">
+                {% for p in proposals %}
+                <tr class="proposal-row"
+                    data-search="{{ p.search_text|e }}"
+                    data-type="{{ p.Engagement_Type }}"
+                    data-status="{{ p.Status }}"
+                    data-sort-code="{{ p.Proposal_Code|lower }}"
+                    data-sort-client="{{ p.Client_Company|lower }}"
+                    data-sort-type="{{ p.engagement_label|lower }}"
+                    data-sort-value="{{ p.Total_Contract_Value or 0.0 }}"
+                    data-sort-status="{{ p.Status|lower }}">
+                    <td class="font-monospace fw-bold">
+                        <div class="ke-crimson-accent">{{ p.Proposal_Code }}</div>
+                        <small class="ke-muted" style="font-size: 10px;">{{ p.Issue_Date }}</small>
+                    </td>
+                    <td>
+                        <div class="fw-bold text-white">{{ p.Client_Company }}</div>
+                        <div class="small ke-muted">
+                            {{ p.Title }}
+                            {% if p.Client_Rep %} &bull; Rep: {{ p.Client_Rep }}{% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        <span class="{{ 'ke-badge-crimson' if p.Engagement_Type == 'RETAINER' else ('ke-badge-solid' if p.Engagement_Type == 'STORE_OPENING' else 'ke-badge-dark') }}">
+                            {{ p.engagement_label }}
+                        </span>
+                        <div class="small ke-muted mt-1">
+                            {% if p.Engagement_Type in ('RETAINER', 'HYBRID') %}
+                                {{ p.Retainer_Term_Months }} mos &bull; {{ 'Non-VAT' if p.Tax_Mode == 'NON_VAT' else p.Tax_Mode }}
+                            {% else %}
+                                {{ p.line_items|length }} service line(s) &bull; {{ 'Non-VAT' if p.Tax_Mode == 'NON_VAT' else p.Tax_Mode }}
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td class="text-end font-monospace fw-bold text-white">
+                        PHP {{ "{:,.2f}".format(p.Total_Contract_Value or 0.0) }}
+                        {% if p.Content_Restriction_Enabled %}
+                            <div class="small ke-crimson-accent" style="font-size: 10px;">+{{ "{:g}".format(p.Content_Restriction_Pct) }}% Confidentiality</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <form method="post" action="/consultancy/proposals" class="d-inline">
+                            <input type="hidden" name="action_type" value="update_status">
+                            <input type="hidden" name="proposal_id" value="{{ p.Proposal_ID }}">
+                            <select name="status" class="form-select form-select-sm status-select-inline" onchange="this.form.submit()">
+                                {% for st in proposal_statuses %}
+                                    <option value="{{ st }}" {% if p.Status == st %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </form>
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                            <a href="/consultancy/proposals/{{ p.Proposal_ID }}/print?doc=proposal" target="_blank" class="btn btn-ke-primary btn-ke-sm" title="Print Client Rate Deck / Proposal">
+                                Proposal PDF
+                            </a>
+                            <a href="/consultancy/proposals/{{ p.Proposal_ID }}/print?doc=agreement" target="_blank" class="btn btn-ke-outline btn-ke-sm" title="Print Binding Service Agreement">
+                                Contract PDF
+                            </a>
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEditProposalModal('{{ p.Proposal_ID }}')">
+                                Edit
+                            </button>
+                            <form method="post" action="/consultancy/proposals" class="d-inline">
+                                <input type="hidden" name="action_type" value="duplicate_proposal">
+                                <input type="hidden" name="proposal_id" value="{{ p.Proposal_ID }}">
+                                <button type="submit" class="btn btn-ke-outline btn-ke-sm">Copy</button>
+                            </form>
+                            <form method="post" action="/consultancy/proposals" class="d-inline" onsubmit="return confirm('Delete proposal {{ p.Proposal_Code }} permanently?');">
+                                <input type="hidden" name="action_type" value="delete_proposal">
+                                <input type="hidden" name="proposal_id" value="{{ p.Proposal_ID }}">
+                                <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Del</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr id="emptyPropsRow">
+                    <td colspan="6" class="text-center ke-muted py-5">
+                        No proposals created yet. Pick any service template above to launch a tailored Proposal &amp; Binding Service Agreement form.
+                    </td>
+                </tr>
+                {% endfor %}
+                <tr id="noPropMatchRow" class="d-none">
+                    <td colspan="6" class="text-center ke-muted py-5">No proposals match your current filter.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+<!-- ====================================================================== -->
+<!-- TAB 2: MASTER SERVICE CATALOG (MODULAR CONSULTANCY RATE CARD)          -->
+<!-- ====================================================================== -->
+<div class="hq-card p-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h5 class="ke-section-title">Master Service Catalog &amp; Standard Rate Card</h5>
+            <small class="ke-muted">Manage your reusable consultancy services, default rates, and deliverable descriptions. All prices remain customizable per client inside each proposal.</small>
+        </div>
+        <input type="text" id="liveCatalogSearch" placeholder="Search services..." class="form-control form-control-sm ke-input" style="max-width: 260px;" oninput="filterCatalogTable()">
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hq m-0">
+            <thead>
+                <tr>
+                    <th style="width: 95px;">ID</th>
+                    <th>Service &amp; Default Deliverables</th>
+                    <th>Category</th>
+                    <th>Billing Type</th>
+                    <th class="text-end">Default Rate</th>
+                    <th class="text-end" style="width: 150px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="catalogTbody">
+                {% for s in catalog_items %}
+                <tr class="catalog-row" data-search="{{ (s.Service_ID ~ ' ' ~ s.Service_Name ~ ' ' ~ s.Category ~ ' ' ~ s.Default_Deliverables)|lower|e }}">
+                    <td class="font-monospace ke-crimson-accent fw-bold">{{ s.Service_ID }}</td>
+                    <td>
+                        <div class="fw-bold text-white">{{ s.Service_Name }}</div>
+                        <div class="small ke-muted mt-1" style="white-space: pre-line; max-height: 54px; overflow: hidden;">{{ s.Default_Deliverables }}</div>
+                    </td>
+                    <td><span class="ke-badge-dark">{{ s.Category }}</span></td>
+                    <td><span class="ke-badge-crimson">{{ s.Billing_Type }}</span></td>
+                    <td class="text-end font-monospace fw-bold text-white">
+                        PHP {{ "{:,.2f}".format(s.Default_Rate or 0.0) }}
+                        <div class="small ke-muted">/ {{ s.Unit_Label }}</div>
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1">
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEditServiceModal('{{ s.Service_ID }}')">Edit</button>
+                            <form method="post" action="/consultancy/proposals/catalog" class="d-inline" onsubmit="return confirm('Delete {{ s.Service_Name }} from Service Catalog?');">
+                                <input type="hidden" name="action_type" value="delete_service">
+                                <input type="hidden" name="service_id" value="{{ s.Service_ID }}">
+                                <button type="submit" class="btn btn-ke-crimson-outline btn-ke-sm">Del</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- ====================================================================== -->
+<!-- MODAL 1: ADAPTIVE PER-SERVICE PROPOSAL & AGREEMENT BUILDER             -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="proposalBuilderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/proposals" id="proposalBuilderForm">
+                <input type="hidden" name="action_type" id="pbActionType" value="create_proposal">
+                <input type="hidden" name="proposal_id" id="pbProposalId" value="">
+
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="ke-section-title m-0" id="pbModalTitle">Build Proposal &amp; Service Agreement</h5>
+                        <small class="ke-muted" id="pbModalSub">Tailored automatically to the selected service type.</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body p-4" style="max-height: 78vh; overflow-y: auto;">
+                    <div class="mode-context-banner" id="pbModeBanner">
+                        <span id="pbModeBannerText">Active Template Mode</span>
+                        <span class="ke-badge-solid" id="pbModeBadge">ADAPTIVE</span>
+                    </div>
+
+                    <!-- SECTION 1: ENGAGEMENT MODE & CLIENT INFO -->
+                    <div class="builder-section">
+                        <div class="builder-sec-title">1. Engagement Mode &amp; Client Profile</div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-3">
+                                <label class="form-label-hq" style="color: #fca5a5;">Engagement Type *</label>
+                                <select name="engagement_type" id="pbEngType" class="form-select ke-select fw-bold" onchange="onEngagementTypeChanged(true)">
+                                    {% for k, lbl in engagement_types.items() %}
+                                        <option value="{{ k }}">{{ lbl }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label-hq">Proposal / Agreement Title *</label>
+                                <input type="text" name="title" id="pbTitle" required placeholder="e.g. Food Safety Retainer — Client Brand" class="form-control ke-input">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Pipeline Status</label>
+                                <select name="status" id="pbStatus" class="form-select ke-select">
+                                    {% for st in proposal_statuses %}
+                                        <option value="{{ st }}">{{ st }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Link Portal Store</label>
+                                <select name="linked_client_slug" id="pbLinkedClient" class="form-select ke-select">
+                                    <option value="">-- Prospect --</option>
+                                    {% for c in clients %}
+                                        <option value="{{ c.username }}">{{ c.username|upper }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label-hq">Client / Establishment Name *</label>
+                                <input type="text" name="client_company" id="pbClientCompany" required placeholder="e.g. Riva Cafe / Brand Corp." class="form-control ke-input">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-hq">Authorized Representative (Signatory)</label>
+                                <input type="text" name="client_rep" id="pbClientRep" placeholder="Full Name of Owner / Officer" class="form-control ke-input">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-hq">Designation / Title</label>
+                                <input type="text" name="client_designation" id="pbClientDesig" placeholder="e.g. Owner / Managing Director" class="form-control ke-input">
+                            </div>
+                            <div class="col-md-6" id="pbPrimaryAddrCol">
+                                <label class="form-label-hq">Primary Store / Site Address</label>
+                                <input type="text" name="client_address" id="pbClientAddr" placeholder="Complete store address (anywhere in the Philippines)" class="form-control ke-input">
+                            </div>
+                            <div class="col-md-6" id="pbSecAddrCol">
+                                <label class="form-label-hq">Secondary / Commissary Facility Address (Optional)</label>
+                                <input type="text" name="secondary_address" id="pbSecAddr" placeholder="Fill if multi-site or store + commissary" class="form-control ke-input">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq">Client Email</label>
+                                <input type="text" name="client_email" id="pbClientEmail" placeholder="client@domain.com" class="form-control form-control-sm ke-input">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq">Client Contact Number</label>
+                                <input type="text" name="client_phone" id="pbClientPhone" placeholder="+63 9XX XXX XXXX" class="form-control form-control-sm ke-input">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Issue Date</label>
+                                <input type="date" name="issue_date" id="pbIssueDate" value="{{ today_iso }}" class="form-control form-control-sm ke-input">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Valid Until (30d)</label>
+                                <input type="date" name="valid_until" id="pbValidUntil" value="{{ valid_iso }}" class="form-control form-control-sm ke-input">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Effective Date</label>
+                                <input type="date" name="effective_date" id="pbEffectiveDate" class="form-control form-control-sm ke-input">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 2A: RETAINER PLAN & MULTI-SITE PRICING (ONLY FOR RETAINER & HYBRID) -->
+                    <div class="builder-section d-none" id="pbRetainerSection">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <div class="builder-sec-title m-0 border-0 pb-0">2. Retainer Plan, Term &amp; Multi-Site Rates</div>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="applyRetainerTier(3, 35000, 17500, 0)">3-Mo Standard (17.5k)</button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="applyRetainerTier(6, 35000, 16000, 0)">6-Mo Partner (16k)</button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="applyRetainerTier(12, 35000, 15000, 0)">12-Mo Annual (15k)</button>
+                                <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm" onclick="applyRetainerTier(12, 15000, 15000, 10000)">12-Mo Store+Comm (25k/mo)</button>
+                            </div>
+                        </div>
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Lock-in Term (Mos)</label>
+                                <input type="number" min="1" max="36" name="retainer_term_months" id="pbRetTerm" value="12" class="form-control ke-input font-monospace fw-bold" oninput="recalcProposalTotals()">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq" style="color: #fca5a5;">Month 1 Setup (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="retainer_setup_fee" id="pbRetSetup" value="35000" class="form-control ke-input font-monospace fw-bold" oninput="recalcProposalTotals()">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Std Setup Ref</label>
+                                <input type="number" step="0.01" min="0" name="retainer_base_setup_ref" id="pbRetBaseSetup" value="35000" class="form-control ke-input font-monospace" title="Reference standard fee used for Discount Clawback if Month 1 is discounted">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq" style="color: #fca5a5;">Primary Store / Mo (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="retainer_monthly_fee" id="pbRetMonthly" value="15000" class="form-control ke-input font-monospace fw-bold" oninput="recalcProposalTotals()">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq">Commissary / 2nd Site / Mo</label>
+                                <input type="number" step="0.01" min="0" name="retainer_addsite_monthly" id="pbRetAddSite" value="0" class="form-control ke-input font-monospace fw-bold" oninput="recalcProposalTotals()">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label-hq">Separate-Visit Logistics (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="separate_visit_fee" id="pbSepVisitFee" value="2500" class="form-control form-control-sm ke-input font-monospace" title="Charged if client requests Store & Commissary audits on separate days">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq">Out-of-Town Visit Fee (PHP)</label>
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="checkbox" class="ke-checkbox" name="out_of_town_enabled" value="yes" id="pbOotEnabled">
+                                    <input type="number" step="0.01" min="0" name="out_of_town_fee" id="pbOotFee" value="2500" class="form-control form-control-sm ke-input font-monospace" title="Per physical visit outside Metro Manila/Bulacan">
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq">Emergency On-Site LGU Visit</label>
+                                <input type="number" step="0.01" min="0" id="pbRetEmergencyLgu" value="5000" class="form-control form-control-sm ke-input font-monospace" oninput="document.getElementById('pbExtraLayout').value = this.value">
+                            </div>
+                            <div class="col-md-3 d-flex align-items-end">
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm w-100" id="pbRetAddCompanionBtn" onclick="toggleRetainerAddonBox()">
+                                    + Bundle One-Time Add-On (Optional)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 2B: CONTRACTED SERVICES / OPTIONAL COMPANION ADD-ONS -->
+                    <div class="builder-section" id="pbServicesSection">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <div>
+                                <div class="builder-sec-title m-0 border-0 pb-0" id="pbServicesSecTitle">2. Contracted Services, Scope &amp; Custom Pricing</div>
+                                <small class="ke-muted d-none" id="pbServicesRetainerHint">Only add separate one-time services here (e.g., 25-Pax Seminar). Do NOT re-add monthly retainer fees—they are already calculated in Section 2 above.</small>
+                            </div>
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="addProposalServiceRow()">+ Add Service Line</button>
+                        </div>
+                        <div id="pbItemsContainer"></div>
+                    </div>
+
+                    <!-- FINANCIAL TOTALS, TAX & CONFIDENTIALITY BAR (ALWAYS VISIBLE) -->
+                    <div class="builder-section">
+                        <div class="builder-sec-title">Contract Value, Tax Basis &amp; Confidentiality Option</div>
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label-hq">Tax Treatment</label>
+                                <select name="tax_mode" id="pbTaxMode" class="form-select form-select-sm ke-select">
+                                    <option value="NON_VAT" selected>Non-VAT (Default)</option>
+                                    <option value="VAT_EXCLUSIVE">VAT-Exclusive (+12%)</option>
+                                    <option value="VAT_INCLUSIVE">VAT-Inclusive</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Extra Discount (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="discount_amount" id="pbDiscount" value="0" class="form-control form-control-sm ke-input font-monospace" oninput="recalcProposalTotals()">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq">Discount Note</label>
+                                <input type="text" name="discount_note" id="pbDiscountNote" placeholder="e.g. Loyalty / Bundled Promo" class="form-control form-control-sm ke-input">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-hq">Content Restriction / Confidentiality Surcharge</label>
+                                <div class="d-flex align-items-center gap-2 mt-1">
+                                    <input type="checkbox" class="ke-checkbox" name="content_restriction_enabled" value="yes" id="pbCrEnabled" onchange="recalcProposalTotals()">
+                                    <label for="pbCrEnabled" class="small text-white mb-0">Client requests non-documentation (+</label>
+                                    <input type="number" step="0.5" min="0" max="50" name="content_restriction_pct" id="pbCrPct" value="10" class="form-control form-control-sm ke-input font-monospace text-end" style="width: 60px;" oninput="recalcProposalTotals()">
+                                    <span class="small ke-muted">%)</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="total-summary-bar">
+                            <div class="row g-2 font-monospace align-items-center">
+                                <div class="col-6 col-md-3">
+                                    <div class="ke-muted" style="font-size: 10px; text-transform: uppercase;">Gross Subtotal</div>
+                                    <div class="text-white fw-bold fs-6" id="pbSummarySubtotal">PHP 0.00</div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="ke-muted" style="font-size: 10px; text-transform: uppercase;">Less Discount</div>
+                                    <div class="ke-muted fw-bold fs-6" id="pbSummaryDiscount">- PHP 0.00</div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="ke-muted" style="font-size: 10px; text-transform: uppercase;">Confidentiality Surcharge</div>
+                                    <div class="ke-crimson-accent fw-bold fs-6" id="pbSummaryCrFee">+ PHP 0.00</div>
+                                </div>
+                                <div class="col-6 col-md-3 text-md-end">
+                                    <div style="font-size: 10px; text-transform: uppercase; color: #6ee7b7;">Total Contract Value</div>
+                                    <div class="fw-bold fs-5" style="color: #6ee7b7;" id="pbSummaryTotal">PHP 0.00</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 3A: MENU CAPS (SEPARATE FOOD & DRINK) — HIDDEN FOR RETAINERS & LAYOUT-ONLY -->
+                    <div class="builder-section d-none" id="pbMenuCapsSection">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <div class="builder-sec-title m-0 border-0 pb-0">Menu Scope Caps &amp; Separate Food / Drink Excess Pricing</div>
+                            <span class="ke-badge-crimson">Menu / Costing Scope</span>
+                        </div>
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Included Food Items</label>
+                                <input type="number" min="0" name="food_items_included" id="pbFoodCap" value="15" class="form-control form-control-sm ke-input font-monospace fw-bold">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Included Drink Items</label>
+                                <input type="number" min="0" name="drink_items_included" id="pbDrinkCap" value="15" class="form-control form-control-sm ke-input font-monospace fw-bold">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq" style="color: #fca5a5;">Excess Food / Item (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="excess_food_rate" id="pbExcessFood" value="3000" class="form-control form-control-sm ke-input font-monospace fw-bold">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq" style="color: #fca5a5;">Excess Drink / Item (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="excess_drink_rate" id="pbExcessDrink" value="2000" class="form-control form-control-sm ke-input font-monospace fw-bold">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Tasting Revisions</label>
+                                <input type="number" min="1" name="revision_rounds" id="pbRevRounds" value="2" class="form-control form-control-sm ke-input font-monospace">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 3B: ON-SITE TRAINING, CONSTRUCTION DELAY & SITE READINESS — HIDDEN FOR RETAINERS -->
+                    <div class="builder-section d-none" id="pbProjectOpsSection">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <div class="builder-sec-title m-0 border-0 pb-0">On-Site Training, Construction Delay &amp; Site-Readiness Safeguards</div>
+                            <span class="ke-badge-dark">Project Operations</span>
+                        </div>
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-2">
+                                <label class="form-label-hq">On-Site Days</label>
+                                <input type="number" min="0" name="training_days" id="pbTrainDays" value="10" class="form-control form-control-sm ke-input font-monospace">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Daily Hrs Cap</label>
+                                <input type="number" min="1" name="daily_hours_cap" id="pbDailyHrs" value="8" class="form-control form-control-sm ke-input font-monospace">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Overtime / Hr (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="overtime_hourly_rate" id="pbOtRate" value="1500" class="form-control form-control-sm ke-input font-monospace">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Extra Day (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="extra_training_day_rate" id="pbExtraDay" value="7500" class="form-control form-control-sm ke-input font-monospace">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Extra Visit (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="extra_layout_visit_rate" id="pbExtraLayout" value="5000" class="form-control form-control-sm ke-input font-monospace">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-hq">Window (Days)</label>
+                                <input type="number" min="15" name="project_window_days" id="pbProjWin" value="90" class="form-control form-control-sm ke-input font-monospace">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label-hq">Construction Delay Standby Fee (PHP)</label>
+                                <input type="number" step="0.01" min="0" name="standby_fee" id="pbStandbyFee" value="15000" class="form-control form-control-sm ke-input font-monospace">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 4A: AUTO-CALCULATED RETAINER BILLING & PDC SCHEDULE (ONLY FOR RETAINER) -->
+                    <div class="builder-section d-none" id="pbRetainerBillingSection">
+                        <div class="builder-sec-title">3. Retainer Payment Mode &amp; Auto-Calculated Billing Schedule</div>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label-hq" style="color: #fca5a5;">Commitment Security / Payment Mode</label>
+                                <select name="payment_mode" id="pbPayMode" class="form-select ke-select fw-bold" onchange="recalcProposalTotals()">
+                                    <option value="PDC">Option A: Post-Dated Checks (5th of Month)</option>
+                                    <option value="DEPOSIT">Option B: Bank Transfer + 1-Mo Advance Deposit</option>
+                                    <option value="LUMP_SUM">Option C: Full Lump-Sum Advance (100%)</option>
+                                    <option value="MILESTONES">Milestone Tranches</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3" id="pbPdcBankCol">
+                                <label class="form-label-hq">PDC Bank &amp; Branch (Optional)</label>
+                                <input type="text" name="pdc_bank" id="pbPdcBank" placeholder="e.g. BDO / BPI Branch" class="form-control ke-input">
+                            </div>
+                            <div class="col-md-2" id="pbPdcAcctCol">
+                                <label class="form-label-hq">Account Name</label>
+                                <input type="text" name="pdc_account_name" id="pbPdcAcct" placeholder="Account Name" class="form-control ke-input">
+                            </div>
+                            <div class="col-md-3" id="pbPdcNumsCol">
+                                <label class="form-label-hq">Check Numbers Issued</label>
+                                <input type="text" name="pdc_check_numbers" id="pbPdcNums" placeholder="e.g. 00101 - 00111" class="form-control ke-input">
+                            </div>
+                        </div>
+
+                        <div class="auto-schedule-box">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-uppercase" style="letter-spacing: 0.7px; color: #6ee7b7;">Live Auto-Generated Retainer Schedule (Synced to Contract PDF)</span>
+                                <span class="small ke-muted">No manual milestones required</span>
+                            </div>
+                            <div id="pbAutoRetainerSchedulePreview" class="small"></div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 4B: PROJECT PAYMENT MILESTONES / TRANCHES (ONLY FOR STORE_OPENING, ONE_TIME, HYBRID) -->
+                    <div class="builder-section" id="pbMilestonesSection">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <div class="builder-sec-title m-0 border-0 pb-0">Payment Schedule &amp; Milestone Tranches</div>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="applyTranchePreset('50_30_20')">50 / 30 / 20 (Store Opening)</button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="applyTranchePreset('50_50')">50 / 50 (One-Time)</button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="applyTranchePreset('100')">100% Upfront</button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="addTrancheRow()">+ Add Row</button>
+                            </div>
+                        </div>
+                        <div id="pbTranchesContainer"></div>
+                    </div>
+
+                    <!-- SECTION 5: IMPLEMENTATION / 10-DAY ROADMAP (HIDDEN FOR RETAINERS; OPTIONAL FOR ONE-TIME) -->
+                    <div class="builder-section d-none" id="pbRoadmapSection">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <div class="builder-sec-title m-0 border-0 pb-0">Implementation / On-Site Training Roadmap</div>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="loadDefault10DayRoadmap()">Load 10-Day Store Launch Roadmap</button>
+                                <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="addRoadmapRow()">+ Add Stage</button>
+                                <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm" onclick="clearRoadmapRows()">Clear</button>
+                            </div>
+                        </div>
+                        <div id="pbRoadmapContainer"></div>
+                    </div>
+
+                    <!-- OPTIONAL TOGGLES BAR FOR ONE-TIME MODULAR PROPOSALS -->
+                    <div class="d-none mb-3 p-2 rounded d-flex align-items-center justify-content-between flex-wrap gap-2" id="pbOneTimeExtrasBar" style="background: #0b0c0f; border: 1px dashed #323540;">
+                        <span class="small ke-muted fw-bold text-uppercase" style="letter-spacing: 0.6px;">Optional Modular Sections:</span>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="toggleManualSection('pbMenuCapsSection')">Toggle Menu Caps (Food/Drink)</button>
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="toggleManualSection('pbProjectOpsSection')">Toggle On-Site / Delay Safeguards</button>
+                            <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="toggleManualSection('pbRoadmapSection')">Toggle Day-by-Day Roadmap</button>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 6: SMART-FILTERED ZERO-LOOPHOLE CONTRACT CLAUSES -->
+                    <div class="builder-section">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <div class="builder-sec-title m-0 border-0 pb-0">Applicable Zero-Loophole Legal Clauses &amp; Nationwide Venue</div>
+                            <small class="ke-muted" id="pbClauseScopeHint">Showing only clauses relevant to this engagement mode</small>
+                        </div>
+                        <div class="row g-3 mb-3 mt-1">
+                            <div class="col-md-7">
+                                <label class="form-label-hq">Exclusive Litigation Venue (Services Covered Nationwide in the Philippines)</label>
+                                <input type="text" name="governing_venue" id="pbGovVenue" value="{{ default_venue }}" class="form-control form-control-sm ke-input">
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label-hq">Custom Scope / Special Commercial Notes</label>
+                                <input type="text" name="custom_scope_notes" id="pbCustomNotes" placeholder="Optional client-specific addendums or notes" class="form-control form-control-sm ke-input">
+                            </div>
+                        </div>
+                        <div class="clause-grid" id="pbClauseGrid">
+                            {% for c_key, c_lbl, c_grp in clause_definitions %}
+                            <label class="clause-card" data-clause-group="{{ c_grp }}" data-clause-key="{{ c_key }}">
+                                <input type="checkbox" class="ke-checkbox pb-clause-chk" name="clause_{{ c_key }}" id="pb_clause_{{ c_key }}" value="yes">
+                                <span class="small text-white" style="line-height: 1.3;">
+                                    {{ c_lbl }}
+                                    <span class="ke-badge-dark ms-1" style="font-size: 8.5px;">{{ c_grp }}</span>
+                                </span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="pbSubmitBtn">Save Proposal &amp; Agreement</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: ADD / EDIT MASTER SERVICE CATALOG ITEM                        -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="serviceCatalogModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/proposals/catalog">
+                <input type="hidden" name="action_type" id="scActionType" value="add_service">
+                <input type="hidden" name="service_id" id="scServiceId" value="">
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" id="scModalTitle">Add Service to Catalog</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Service Name *</label>
+                            <input type="text" name="service_name" id="scName" required class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Category</label>
+                            <input type="text" name="category" id="scCategory" value="Menu Development" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-hq">Billing Type</label>
+                            <select name="billing_type" id="scBillingType" class="form-select ke-select">
+                                <option value="ONE_TIME">One-Time</option>
+                                <option value="PACKAGE">Package</option>
+                                <option value="PER_ITEM">Per Item</option>
+                                <option value="RECURRING">Recurring Monthly</option>
+                                <option value="ADD_ON">Add-On</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Default Rate (PHP) *</label>
+                            <input type="number" step="0.01" min="0" name="default_rate" id="scRate" required value="0.00" class="form-control ke-input font-monospace fw-bold">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Unit Label</label>
+                            <input type="text" name="unit_label" id="scUnit" value="package" placeholder="e.g. food item, drink item, day, month" class="form-control ke-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-hq">Default Deliverables (One Bullet Per Line)</label>
+                            <textarea name="default_deliverables" id="scDelivs" rows="5" class="form-control ke-input"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="scSubmitBtn">Save Service</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const proposalsMap = {{ proposals_map|tojson }};
+const serviceCatalogList = {{ catalog_items|tojson }};
+const serviceCatalogMap = {{ catalog_map|tojson }};
+const defaultRoadmapData = {{ default_roadmap|tojson }};
+const defaultVenueStr = {{ default_venue|tojson }};
+const todayIso = {{ today_iso|tojson }};
+const validIso = {{ valid_iso|tojson }};
+
+let propSortState = { col: null, dir: 'asc' };
+let retainerAddonVisible = false;
+
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function fmtMoney(v) {
+    return 'PHP ' + Number(v || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function applyProposalFilters() {
+    const tbody = document.getElementById('proposalsTbody');
+    if (!tbody) return;
+    const q = (document.getElementById('livePropSearch')?.value || '').trim().toLowerCase();
+    const t = document.getElementById('livePropType')?.value || 'ALL';
+    const st = document.getElementById('livePropStatus')?.value || 'ALL';
+    let vis = 0;
+    tbody.querySelectorAll('tr.proposal-row').forEach(row => {
+        const hay = row.getAttribute('data-search') || '';
+        const rt = row.getAttribute('data-type') || '';
+        const rst = row.getAttribute('data-status') || '';
+        let ok = true;
+        if (q && !hay.includes(q)) ok = false;
+        if (ok && t !== 'ALL' && rt !== t) ok = false;
+        if (ok && st !== 'ALL' && rst !== st) ok = false;
+        row.classList.toggle('d-none', !ok);
+        if (ok) vis++;
+    });
+    const noMatch = document.getElementById('noPropMatchRow');
+    const emptyRow = document.getElementById('emptyPropsRow');
+    if (noMatch && !emptyRow) noMatch.classList.toggle('d-none', vis > 0);
+}
+
+function resetProposalFilters() {
+    document.getElementById('livePropSearch').value = '';
+    document.getElementById('livePropType').value = 'ALL';
+    document.getElementById('livePropStatus').value = 'ALL';
+    applyProposalFilters();
+}
+
+function sortProposalsTable(th) {
+    const tbody = document.getElementById('proposalsTbody');
+    if (!tbody) return;
+    const col = th.getAttribute('data-sort-col');
+    const type = th.getAttribute('data-sort-type') || 'text';
+    if (propSortState.col === col) {
+        propSortState.dir = propSortState.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+        propSortState.col = col;
+        propSortState.dir = 'asc';
+    }
+    document.querySelectorAll('#proposalsTable th.ke-sortable').forEach(h => {
+        h.classList.remove('sort-asc', 'sort-desc');
+        const a = h.querySelector('.sort-arrow');
+        if (a) a.innerHTML = '&#8693;';
+    });
+    th.classList.add(propSortState.dir === 'asc' ? 'sort-asc' : 'sort-desc');
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.innerHTML = propSortState.dir === 'asc' ? '&#9650;' : '&#9660;';
+
+    const rows = Array.from(tbody.querySelectorAll('tr.proposal-row'));
+    const mult = propSortState.dir === 'asc' ? 1 : -1;
+    const attr = `data-sort-${col}`;
+    rows.sort((a, b) => {
+        const av = a.getAttribute(attr) || '';
+        const bv = b.getAttribute(attr) || '';
+        if (type === 'num') return ((parseFloat(av) || 0) - (parseFloat(bv) || 0)) * mult;
+        return av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' }) * mult;
+    });
+    const noMatch = document.getElementById('noPropMatchRow');
+    rows.forEach(r => tbody.appendChild(r));
+    if (noMatch) tbody.appendChild(noMatch);
+}
+
+function filterCatalogTable() {
+    const q = (document.getElementById('liveCatalogSearch')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#catalogTbody tr.catalog-row').forEach(tr => {
+        const hay = tr.getAttribute('data-search') || '';
+        tr.classList.toggle('d-none', q.length > 0 && !hay.includes(q));
+    });
+}
+
+function buildCatalogOptionsHtml(selectedSid) {
+    const excludedIds = new Set(['SRV-0002', 'SRV-0003', 'SRV-0004']);
+    let html = '<option value="">-- Pick a Service Module (or type custom) --</option>';
+    serviceCatalogList.forEach(s => {
+        if (excludedIds.has(s.Service_ID) && selectedSid !== s.Service_ID) return;
+        const sel = selectedSid && selectedSid === s.Service_ID ? 'selected' : '';
+        html += `<option value="${escapeHtml(s.Service_ID)}" ${sel}>${escapeHtml(s.Service_Name)} — PHP ${Number(s.Default_Rate || 0).toLocaleString()} / ${escapeHtml(s.Unit_Label)}</option>`;
+    });
+    return html;
+}
+
+function toggleRetainerAddonBox(forceShow = null) {
+    retainerAddonVisible = (forceShow !== null) ? forceShow : !retainerAddonVisible;
+    const srvSec = document.getElementById('pbServicesSection');
+    const btn = document.getElementById('pbRetAddCompanionBtn');
+    if (srvSec) srvSec.classList.toggle('d-none', !retainerAddonVisible);
+    if (btn) btn.textContent = retainerAddonVisible ? 'Hide Companion One-Time Add-Ons' : '+ Bundle One-Time Add-On (Optional)';
+}
+
+function toggleManualSection(secId) {
+    const el = document.getElementById(secId);
+    if (el) el.classList.toggle('d-none');
+}
+
+function applyAdaptiveFormLayout(resetClauses = false) {
+    const et = document.getElementById('pbEngType')?.value || 'ONE_TIME';
+    const bannerTxt = document.getElementById('pbModeBannerText');
+    const bannerBadge = document.getElementById('pbModeBadge');
+    const retSec = document.getElementById('pbRetainerSection');
+    const srvSec = document.getElementById('pbServicesSection');
+    const srvTitle = document.getElementById('pbServicesSecTitle');
+    const srvRetHint = document.getElementById('pbServicesRetainerHint');
+    const menuCapsSec = document.getElementById('pbMenuCapsSection');
+    const projOpsSec = document.getElementById('pbProjectOpsSection');
+    const retBillSec = document.getElementById('pbRetainerBillingSection');
+    const mileSec = document.getElementById('pbMilestonesSection');
+    const roadSec = document.getElementById('pbRoadmapSection');
+    const extrasBar = document.getElementById('pbOneTimeExtrasBar');
+    const clauseHint = document.getElementById('pbClauseScopeHint');
+
+    let hasMenuService = false;
+    let hasOnSiteOrLayout = false;
+    let hasLayoutService = false;
+    document.querySelectorAll('#pbItemsContainer .pb-item-row').forEach(r => {
+        const txt = ((r.querySelector('.pb-it-name')?.value || '') + ' ' + (r.querySelector('.pb-it-grp')?.value || '')).toLowerCase();
+        if (txt.includes('menu') || txt.includes('costing') || txt.includes('recipe') || txt.includes('food item') || txt.includes('drink')) {
+            hasMenuService = true;
+        }
+        if (txt.includes('layout') || txt.includes('opening') || txt.includes('training') || txt.includes('seminar') || txt.includes('calibration') || txt.includes('supervision')) {
+            hasOnSiteOrLayout = true;
+        }
+        if (txt.includes('layout')) {
+            hasLayoutService = true;
+        }
+    });
+
+    if (et === 'RETAINER') {
+        bannerTxt.innerHTML = '<b>Food Safety Retainer Template:</b> Menu Development, Construction Delay, 10-Day Roadmaps, and Milestone Tranches are hidden automatically. Billing &amp; PDC schedules calculate live from your retainer terms.';
+        bannerBadge.textContent = 'RETAINER MODE';
+        retSec.classList.remove('d-none');
+        retBillSec.classList.remove('d-none');
+        mileSec.classList.add('d-none');
+        menuCapsSec.classList.add('d-none');
+        projOpsSec.classList.add('d-none');
+        roadSec.classList.add('d-none');
+        extrasBar.classList.add('d-none');
+        srvTitle.textContent = 'Optional Companion One-Time Services (e.g. 25-Pax Seminar)';
+        srvRetHint.classList.remove('d-none');
+
+        const existingRows = document.querySelectorAll('#pbItemsContainer .pb-item-row').length;
+        toggleRetainerAddonBox(existingRows > 0 || retainerAddonVisible);
+        clauseHint.textContent = 'Showing only Food Safety Retainer & Universal clauses (Project clauses hidden)';
+    } else if (et === 'STORE_OPENING') {
+        bannerTxt.innerHTML = '<b>Turnkey Store Opening Template:</b> Includes separate Food/Drink menu caps, 90-day construction delay &amp; 72-hour site readiness safeguards, 50/30/20 milestones, and 10-Day Launch Roadmap.';
+        bannerBadge.textContent = 'STORE OPENING MODE';
+        retSec.classList.add('d-none');
+        retBillSec.classList.add('d-none');
+        srvSec.classList.remove('d-none');
+        srvTitle.textContent = '2. Store Opening Package & Optional Add-Ons';
+        srvRetHint.classList.add('d-none');
+        menuCapsSec.classList.remove('d-none');
+        projOpsSec.classList.remove('d-none');
+        mileSec.classList.remove('d-none');
+        roadSec.classList.remove('d-none');
+        extrasBar.classList.add('d-none');
+        clauseHint.textContent = 'Showing only Store Opening & Universal clauses (Retainer clauses hidden)';
+    } else if (et === 'ONE_TIME') {
+        bannerTxt.innerHTML = '<b>Modular One-Time Service Template:</b> Automatically adapts to the exact service(s) you pick (e.g. Menu Dev Only shows Food/Drink caps; Kitchen Layout Only hides Menu Caps).';
+        bannerBadge.textContent = 'MODULAR ONE-TIME';
+        retSec.classList.add('d-none');
+        retBillSec.classList.add('d-none');
+        srvSec.classList.remove('d-none');
+        srvTitle.textContent = '2. Selected One-Time Services & Custom Pricing';
+        srvRetHint.classList.add('d-none');
+        menuCapsSec.classList.toggle('d-none', !hasMenuService);
+        projOpsSec.classList.toggle('d-none', !hasOnSiteOrLayout);
+        mileSec.classList.remove('d-none');
+        const hasRoadRows = document.querySelectorAll('#pbRoadmapContainer .pb-roadmap-row').length > 0;
+        roadSec.classList.toggle('d-none', !hasRoadRows);
+        extrasBar.classList.remove('d-none');
+        clauseHint.textContent = 'Showing only Modular Project & Universal clauses (Retainer clauses hidden)';
+    } else {
+        bannerTxt.innerHTML = '<b>Hybrid Bundle Template:</b> Combines One-Time Consultancy Services + Monthly Retainer oversight under one contract with Bundled Discount Clawback protection.';
+        bannerBadge.textContent = 'HYBRID BUNDLE';
+        retSec.classList.remove('d-none');
+        retBillSec.classList.remove('d-none');
+        srvSec.classList.remove('d-none');
+        srvTitle.textContent = '2B. Bundled One-Time Services (Do NOT duplicate monthly retainer here)';
+        srvRetHint.classList.remove('d-none');
+        menuCapsSec.classList.toggle('d-none', !hasMenuService);
+        projOpsSec.classList.toggle('d-none', !hasOnSiteOrLayout);
+        mileSec.classList.remove('d-none');
+        const hasRoadRows = document.querySelectorAll('#pbRoadmapContainer .pb-roadmap-row').length > 0;
+        roadSec.classList.toggle('d-none', !hasRoadRows);
+        extrasBar.classList.remove('d-none');
+        clauseHint.textContent = 'Showing full Hybrid clause library (Retainer + Project + Universal)';
+    }
+
+    document.querySelectorAll('#pbClauseGrid .clause-card').forEach(card => {
+        const grp = card.getAttribute('data-clause-group') || 'ALL';
+        const chk = card.querySelector('.pb-clause-chk');
+        let showCard = true;
+        if (et === 'RETAINER' && grp === 'PROJECT') showCard = false;
+        if ((et === 'STORE_OPENING' || et === 'ONE_TIME') && grp === 'RETAINER') showCard = false;
+        card.classList.toggle('d-none', !showCard);
+        if (!showCard && chk) chk.checked = false;
+    });
+
+    if (resetClauses) {
+        if (et === 'RETAINER') {
+            document.getElementById('pbPayMode').value = 'PDC';
+            setClauseFlags({
+                non_vat_ewt: true, ip_boundary: true, separate_visit_logistics: true, unannounced_audit_20min: true,
+                pdc_dishonor_suspension: true, lgu_advisory_cap: true, discount_clawback: false,
+                renovation_pause_cap: true, advisory_hold_harmless: true, content_media_privacy: true,
+                non_solicitation: true, solidary_guaranty: true, governing_law_venue: true
+            });
+        } else if (et === 'STORE_OPENING') {
+            document.getElementById('pbPayMode').value = 'MILESTONES';
+            setClauseFlags({
+                non_vat_ewt: true, menu_caps_food_drink: true, construction_delay: true, site_readiness: true,
+                overtime_rule: true, layout_disclaimer: true, ip_boundary: true, no_profit_guarantee: true,
+                client_expenses: true, advisory_hold_harmless: true, content_media_privacy: true,
+                non_solicitation: true, solidary_guaranty: true, governing_law_venue: true
+            });
+        } else if (et === 'ONE_TIME') {
+            document.getElementById('pbPayMode').value = 'MILESTONES';
+            setClauseFlags({
+                non_vat_ewt: true, menu_caps_food_drink: hasMenuService, construction_delay: false,
+                site_readiness: hasOnSiteOrLayout, overtime_rule: hasOnSiteOrLayout,
+                layout_disclaimer: hasLayoutService, ip_boundary: true, no_profit_guarantee: hasMenuService,
+                client_expenses: true, advisory_hold_harmless: true, content_media_privacy: true,
+                non_solicitation: true, solidary_guaranty: true, governing_law_venue: true
+            });
+        }
+    }
+
+    recalcProposalTotals();
+}
+
+function onEngagementTypeChanged(userTriggered = false) {
+    if (userTriggered) {
+        const et = document.getElementById('pbEngType')?.value || 'ONE_TIME';
+        if (et === 'RETAINER') {
+            document.getElementById('pbItemsContainer').innerHTML = '';
+            retainerAddonVisible = false;
+        }
+    }
+    applyAdaptiveFormLayout(userTriggered);
+}
+
+function addProposalServiceRow(data = null) {
+    const c = document.getElementById('pbItemsContainer');
+    const div = document.createElement('div');
+    div.className = 'line-box pb-item-row';
+    const sid = data ? (data.Service_ID || '') : '';
+    const nm = data ? (data.Item_Name || '') : '';
+    const grp = data ? (data.Item_Group || 'Core Service') : 'Core Service';
+    const qty = data ? (data.Quantity || 1) : 1;
+    const unit = data ? (data.Unit_Label || 'package') : 'package';
+    const price = data ? Number(data.Unit_Price || 0).toFixed(2) : '0.00';
+    const delivs = data ? (data.Deliverables || '') : '';
+
+    div.innerHTML = `
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="small ke-muted fw-bold mb-1">Catalog Quick-Pick</label>
+                <select name="item_service_id[]" class="form-select form-select-sm ke-select" onchange="onCatalogPickChanged(this)">
+                    ${buildCatalogOptionsHtml(sid)}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="small ke-muted fw-bold mb-1">Service / Line Name *</label>
+                <input type="text" name="item_name[]" required value="${escapeHtml(nm)}" placeholder="e.g. Food Menu Development" class="form-control form-control-sm ke-input pb-it-name" oninput="applyAdaptiveFormLayout(false)">
+            </div>
+            <div class="col-md-2">
+                <label class="small ke-muted fw-bold mb-1">Group</label>
+                <input type="text" name="item_group[]" value="${escapeHtml(grp)}" class="form-control form-control-sm ke-input pb-it-grp">
+            </div>
+            <div class="col-md-1 text-end">
+                <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm w-100" onclick="removeProposalServiceRow(this)">X</button>
+            </div>
+            <div class="col-md-2">
+                <label class="small ke-muted fw-bold mb-1">Qty</label>
+                <input type="number" step="any" min="0" name="item_qty[]" value="${escapeHtml(qty)}" class="form-control form-control-sm ke-input font-monospace pb-it-qty" oninput="recalcProposalTotals()">
+            </div>
+            <div class="col-md-2">
+                <label class="small ke-muted fw-bold mb-1">Unit</label>
+                <input type="text" name="item_unit[]" value="${escapeHtml(unit)}" class="form-control form-control-sm ke-input pb-it-unit">
+            </div>
+            <div class="col-md-3">
+                <label class="small fw-bold mb-1" style="color: #fca5a5;">Unit Rate (PHP)</label>
+                <input type="number" step="0.01" min="0" name="item_unit_price[]" value="${escapeHtml(price)}" class="form-control form-control-sm ke-input font-monospace fw-bold pb-it-price" oninput="recalcProposalTotals()">
+            </div>
+            <div class="col-md-5 text-end font-monospace fw-bold small pb-it-total" style="color: #6ee7b7;">
+                Line Total: PHP 0.00
+            </div>
+            <div class="col-12 mt-1">
+                <textarea name="item_deliverables[]" rows="2" placeholder="Deliverables &amp; inclusions (one bullet per line)..." class="form-control form-control-sm ke-input pb-it-delivs" style="font-size: 11.5px !important;">${escapeHtml(delivs)}</textarea>
+            </div>
+        </div>
+    `;
+    c.appendChild(div);
+    recalcProposalTotals();
+}
+
+function onCatalogPickChanged(sel) {
+    const sid = sel.value;
+    const s = serviceCatalogMap[sid];
+    if (!s) return;
+    const row = sel.closest('.pb-item-row');
+    row.querySelector('.pb-it-name').value = s.Service_Name || '';
+    row.querySelector('.pb-it-grp').value = s.Category || 'Core Service';
+    row.querySelector('.pb-it-unit').value = s.Unit_Label || 'package';
+    row.querySelector('.pb-it-price').value = Number(s.Default_Rate || 0).toFixed(2);
+    row.querySelector('.pb-it-delivs').value = s.Default_Deliverables || '';
+
+    if (document.getElementById('pbEngType')?.value === 'ONE_TIME') {
+        const lowerNm = (s.Service_Name + ' ' + s.Category).toLowerCase();
+        if (lowerNm.includes('menu') || lowerNm.includes('costing')) {
+            const c = document.getElementById('pb_clause_menu_caps_food_drink');
+            if (c) c.checked = true;
+        }
+        if (lowerNm.includes('layout')) {
+            const c = document.getElementById('pb_clause_layout_disclaimer');
+            if (c) c.checked = true;
+        }
+        applyAdaptiveFormLayout(false);
+    }
+    recalcProposalTotals();
+}
+
+function removeProposalServiceRow(btn) {
+    btn.closest('.pb-item-row').remove();
+    applyAdaptiveFormLayout(false);
+}
+
+function addTrancheRow(data = null) {
+    const c = document.getElementById('pbTranchesContainer');
+    const div = document.createElement('div');
+    div.className = 'line-box pb-tranche-row';
+    const lbl = data ? (data.label || '') : '';
+    const pct = data ? (data.pct || 0) : 0;
+    const amt = data ? Number(data.amount || 0).toFixed(2) : '0.00';
+    const due = data ? (data.due_when || '') : '';
+
+    div.innerHTML = `
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="small ke-muted fw-bold mb-1">Tranche / Milestone</label>
+                <input type="text" name="tranche_label[]" value="${escapeHtml(lbl)}" placeholder="e.g. 1. Down Payment" class="form-control form-control-sm ke-input">
+            </div>
+            <div class="col-md-2">
+                <label class="small ke-muted fw-bold mb-1">% (0 if fixed)</label>
+                <input type="number" step="0.5" min="0" max="100" name="tranche_pct[]" value="${escapeHtml(pct)}" class="form-control form-control-sm ke-input font-monospace pb-tr-pct" oninput="recalcProposalTotals()">
+            </div>
+            <div class="col-md-2">
+                <label class="small ke-muted fw-bold mb-1">Amount (PHP)</label>
+                <input type="number" step="0.01" min="0" name="tranche_amount[]" value="${escapeHtml(amt)}" class="form-control form-control-sm ke-input font-monospace fw-bold pb-tr-amt">
+            </div>
+            <div class="col-md-4">
+                <label class="small ke-muted fw-bold mb-1">Trigger / Due Schedule</label>
+                <input type="text" name="tranche_due[]" value="${escapeHtml(due)}" placeholder="e.g. Payable upon contract signing" class="form-control form-control-sm ke-input">
+            </div>
+            <div class="col-md-1 text-end">
+                <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm w-100" onclick="this.closest('.pb-tranche-row').remove()">X</button>
+            </div>
+        </div>
+    `;
+    c.appendChild(div);
+    recalcProposalTotals();
+}
+
+function applyTranchePreset(mode) {
+    const c = document.getElementById('pbTranchesContainer');
+    c.innerHTML = '';
+    if (mode === '50_30_20') {
+        addTrancheRow({label: '1. Down Payment (50%)', pct: 50, due_when: 'Upon contract signing to lock consultancy dates and commence layout mapping & menu R&D.'});
+        addTrancheRow({label: '2. Progress Works (30%)', pct: 30, due_when: 'Upon presentation and approval of menu concepts, costing skeleton, layout plan, and manual drafts (prior to on-site training).'});
+        addTrancheRow({label: '3. Completion & Handover (20%)', pct: 20, due_when: 'On the final day of on-site training upon completion of deliverables and release of master digital files.'});
+    } else if (mode === '50_50') {
+        addTrancheRow({label: '1. Down Payment (50%)', pct: 50, due_when: 'Upon contract signing to reserve consultancy dates and commence project works.'});
+        addTrancheRow({label: '2. Final Settlement (50%)', pct: 50, due_when: 'Upon completion of deliverables and prior to handover of master digital files.'});
+    } else if (mode === '100') {
+        addTrancheRow({label: '1. Full Lump-Sum Payment (100%)', pct: 100, due_when: 'Upon contract signing via cleared bank transfer.'});
+    }
+    recalcProposalTotals();
+}
+
+function addRoadmapRow(data = null) {
+    const c = document.getElementById('pbRoadmapContainer');
+    const div = document.createElement('div');
+    div.className = 'line-box pb-roadmap-row';
+    div.innerHTML = `
+        <div class="row g-2">
+            <div class="col-md-2">
+                <input type="text" name="roadmap_day[]" value="${escapeHtml(data ? data.day : '')}" placeholder="Day 1" class="form-control form-control-sm ke-input fw-bold">
+            </div>
+            <div class="col-md-9">
+                <input type="text" name="roadmap_title[]" value="${escapeHtml(data ? data.title : '')}" placeholder="Stage Title" class="form-control form-control-sm ke-input fw-bold">
+            </div>
+            <div class="col-md-1 text-end">
+                <button type="button" class="btn btn-ke-crimson-outline btn-ke-sm w-100" onclick="this.closest('.pb-roadmap-row').remove()">X</button>
+            </div>
+            <div class="col-md-8">
+                <textarea name="roadmap_tasks[]" rows="2" placeholder="Activities (one per line)" class="form-control form-control-sm ke-input" style="font-size: 11.5px !important;">${escapeHtml(data ? data.tasks : '')}</textarea>
+            </div>
+            <div class="col-md-4">
+                <textarea name="roadmap_result[]" rows="2" placeholder="Expected Result" class="form-control form-control-sm ke-input" style="font-size: 11.5px !important;">${escapeHtml(data ? data.result : '')}</textarea>
+            </div>
+        </div>
+    `;
+    c.appendChild(div);
+}
+
+function loadDefault10DayRoadmap() {
+    const c = document.getElementById('pbRoadmapContainer');
+    c.innerHTML = '';
+    defaultRoadmapData.forEach(item => addRoadmapRow(item));
+}
+
+function clearRoadmapRows() {
+    document.getElementById('pbRoadmapContainer').innerHTML = '';
+}
+
+function applyRetainerTier(months, setupFee, monthlyFee, addSiteFee) {
+    document.getElementById('pbRetTerm').value = months;
+    document.getElementById('pbRetSetup').value = setupFee;
+    document.getElementById('pbRetMonthly').value = monthlyFee;
+    document.getElementById('pbRetAddSite').value = addSiteFee;
+    const claw = document.getElementById('pb_clause_discount_clawback');
+    if (claw) claw.checked = (setupFee < 35000);
+    recalcProposalTotals();
+}
+
+function recalcProposalTotals() {
+    const et = document.getElementById('pbEngType')?.value || 'ONE_TIME';
+    let itemsSum = 0.0;
+    document.querySelectorAll('#pbItemsContainer .pb-item-row').forEach(row => {
+        const qty = parseFloat(row.querySelector('.pb-it-qty')?.value || '0') || 0;
+        const price = parseFloat(row.querySelector('.pb-it-price')?.value || '0') || 0;
+        const lTot = Math.max(0, qty * price);
+        itemsSum += lTot;
+        const lbl = row.querySelector('.pb-it-total');
+        if (lbl) lbl.textContent = `Line Total: ${fmtMoney(lTot)}`;
+    });
+
+    const term = Math.max(1, parseInt(document.getElementById('pbRetTerm')?.value || '12', 10) || 12);
+    const recCycles = Math.max(0, term - 1);
+    const setup = Math.max(0, parseFloat(document.getElementById('pbRetSetup')?.value || '0') || 0);
+    const mPrimary = Math.max(0, parseFloat(document.getElementById('pbRetMonthly')?.value || '0') || 0);
+    const mAdd = Math.max(0, parseFloat(document.getElementById('pbRetAddSite')?.value || '0') || 0);
+    const combMonthly = mPrimary + mAdd;
+
+    let subtotal = itemsSum;
+    if (et === 'RETAINER' || et === 'HYBRID') {
+        subtotal = setup + recCycles * combMonthly + itemsSum;
+    }
+
+    const disc = Math.max(0, parseFloat(document.getElementById('pbDiscount')?.value || '0') || 0);
+    const netAfterDisc = Math.max(0, subtotal - disc);
+    const crOn = document.getElementById('pbCrEnabled')?.checked;
+    const crPct = Math.max(0, parseFloat(document.getElementById('pbCrPct')?.value || '10') || 10);
+    const crFee = crOn ? (netAfterDisc * (crPct / 100.0)) : 0.0;
+    const total = netAfterDisc + crFee;
+
+    document.getElementById('pbSummarySubtotal').textContent = fmtMoney(subtotal);
+    document.getElementById('pbSummaryDiscount').textContent = `- ${fmtMoney(disc)}`;
+    document.getElementById('pbSummaryCrFee').textContent = `+ ${fmtMoney(crFee)}`;
+    document.getElementById('pbSummaryTotal').textContent = fmtMoney(total);
+
+    const retPrev = document.getElementById('pbAutoRetainerSchedulePreview');
+    if (retPrev && (et === 'RETAINER' || et === 'HYBRID')) {
+        const pm = document.getElementById('pbPayMode')?.value || 'PDC';
+        const showPdcInputs = (pm === 'PDC');
+        ['pbPdcBankCol', 'pbPdcAcctCol', 'pbPdcNumsCol'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.toggle('d-none', !showPdcInputs);
+        });
+
+        const crMult = crOn ? (1 + crPct / 100.0) : 1.0;
+        const rawUp = Math.max(0, setup + itemsSum - disc);
+        const leftDisc = Math.max(0, disc - (setup + itemsSum));
+        const rawRec = Math.max(0, recCycles * combMonthly - leftDisc);
+        const upFinal = rawUp * crMult;
+        const recFinal = rawRec * crMult;
+        const mFinal = recCycles > 0 ? (recFinal / recCycles) : 0;
+
+        let html = '';
+        if (pm === 'LUMP_SUM') {
+            html = `<div class="d-flex justify-content-between py-1"><span class="text-white fw-bold">Full ${term}-Month Lump-Sum Advance (100% upon signing)</span><span class="font-monospace fw-bold" style="color:#6ee7b7;">${fmtMoney(total)}</span></div>`;
+        } else if (pm === 'DEPOSIT' && recCycles >= 1) {
+            const signAmt = upFinal + mFinal;
+            const remAmt = Math.max(0, total - signAmt);
+            html = `
+                <div class="d-flex justify-content-between py-1 border-bottom border-secondary"><span class="text-white">Upon Signing: Month 1 Setup + 1-Mo Advance Deposit (Covers Month ${term})</span><span class="font-monospace fw-bold text-white">${fmtMoney(signAmt)}</span></div>
+                <div class="d-flex justify-content-between py-1"><span class="text-white">Months 2–${term - 1} Bank Transfers (${Math.max(0, recCycles - 1)}x ${fmtMoney(mFinal)}/mo on the 5th)</span><span class="font-monospace fw-bold" style="color:#6ee7b7;">${fmtMoney(remAmt)}</span></div>
+            `;
+        } else {
+            html = `
+                <div class="d-flex justify-content-between py-1 border-bottom border-secondary"><span class="text-white">Month 1 FSMS Architecture &amp; Setup${itemsSum > 0 ? ' + Add-Ons' : ''} (Due upon signing)</span><span class="font-monospace fw-bold text-white">${fmtMoney(upFinal)}</span></div>
+                <div class="d-flex justify-content-between py-1"><span class="text-white">Months 2–${term} Recurring Monthly Retainer (${recCycles} PDCs &times; ${fmtMoney(mFinal)} dated 5th of month)</span><span class="font-monospace fw-bold" style="color:#6ee7b7;">${fmtMoney(recFinal)}</span></div>
+            `;
+        }
+        retPrev.innerHTML = html;
+    }
+
+    document.querySelectorAll('#pbTranchesContainer .pb-tranche-row').forEach(tr => {
+        const pct = parseFloat(tr.querySelector('.pb-tr-pct')?.value || '0') || 0;
+        const amtInput = tr.querySelector('.pb-tr-amt');
+        if (pct > 0 && amtInput) {
+            amtInput.value = (total * (pct / 100.0)).toFixed(2);
+        }
+    });
+}
+
+function setClauseFlags(flagMap) {
+    document.querySelectorAll('.pb-clause-chk').forEach(chk => {
+        const key = chk.id.replace('pb_clause_', '');
+        chk.checked = Boolean(flagMap[key]);
+    });
+}
+
+function openCreateProposalModal(preset) {
+    retainerAddonVisible = false;
+    document.getElementById('pbActionType').value = 'create_proposal';
+    document.getElementById('pbProposalId').value = '';
+    document.getElementById('pbSubmitBtn').textContent = 'Save Proposal & Agreement';
+
+    document.getElementById('pbClientCompany').value = '';
+    document.getElementById('pbClientRep').value = '';
+    document.getElementById('pbClientDesig').value = '';
+    document.getElementById('pbClientAddr').value = '';
+    document.getElementById('pbSecAddr').value = '';
+    document.getElementById('pbClientEmail').value = '';
+    document.getElementById('pbClientPhone').value = '';
+    document.getElementById('pbLinkedClient').value = '';
+    document.getElementById('pbStatus').value = 'Draft';
+    document.getElementById('pbIssueDate').value = todayIso;
+    document.getElementById('pbValidUntil').value = validIso;
+    document.getElementById('pbEffectiveDate').value = '';
+    document.getElementById('pbTaxMode').value = 'NON_VAT';
+    document.getElementById('pbDiscount').value = '0';
+    document.getElementById('pbDiscountNote').value = '';
+    document.getElementById('pbCrEnabled').checked = false;
+    document.getElementById('pbCrPct').value = '10';
+    document.getElementById('pbOotEnabled').checked = false;
+    document.getElementById('pbOotFee').value = '2500';
+    document.getElementById('pbSepVisitFee').value = '2500';
+    document.getElementById('pbRetEmergencyLgu').value = '5000';
+    document.getElementById('pbGovVenue').value = defaultVenueStr;
+    document.getElementById('pbCustomNotes').value = '';
+    document.getElementById('pbPdcBank').value = '';
+    document.getElementById('pbPdcAcct').value = '';
+    document.getElementById('pbPdcNums').value = '';
+
+    document.getElementById('pbFoodCap').value = '15';
+    document.getElementById('pbDrinkCap').value = '15';
+    document.getElementById('pbExcessFood').value = '3000';
+    document.getElementById('pbExcessDrink').value = '2000';
+    document.getElementById('pbRevRounds').value = '2';
+    document.getElementById('pbTrainDays').value = '10';
+    document.getElementById('pbDailyHrs').value = '8';
+    document.getElementById('pbOtRate').value = '1500';
+    document.getElementById('pbExtraDay').value = '7500';
+    document.getElementById('pbExtraLayout').value = '5000';
+    document.getElementById('pbProjWin').value = '90';
+    document.getElementById('pbStandbyFee').value = '15000';
+
+    document.getElementById('pbItemsContainer').innerHTML = '';
+    document.getElementById('pbTranchesContainer').innerHTML = '';
+    document.getElementById('pbRoadmapContainer').innerHTML = '';
+
+    if (preset === 'RETAINER_STD' || preset === 'RETAINER_MULTI') {
+        document.getElementById('pbEngType').value = 'RETAINER';
+        document.getElementById('pbPayMode').value = 'PDC';
+        document.getElementById('pbRetBaseSetup').value = '35000';
+        document.getElementById('pbFoodCap').value = '0';
+        document.getElementById('pbDrinkCap').value = '0';
+        if (preset === 'RETAINER_MULTI') {
+            document.getElementById('pbModalTitle').textContent = 'New Multi-Site Food Safety Retainer';
+            document.getElementById('pbTitle').value = '12-Month Multi-Site Food Safety Compliance Retainer (Store + Commissary)';
+            document.getElementById('pbRetTerm').value = '12';
+            document.getElementById('pbRetSetup').value = '15000';
+            document.getElementById('pbRetMonthly').value = '15000';
+            document.getElementById('pbRetAddSite').value = '10000';
+        } else {
+            document.getElementById('pbModalTitle').textContent = 'New Food Safety Compliance Retainer';
+            document.getElementById('pbTitle').value = 'Food Safety Compliance & Quality Retainer Agreement';
+            document.getElementById('pbRetTerm').value = '12';
+            document.getElementById('pbRetSetup').value = '35000';
+            document.getElementById('pbRetMonthly').value = '15000';
+            document.getElementById('pbRetAddSite').value = '0';
+        }
+        setClauseFlags({
+            non_vat_ewt: true, ip_boundary: true, separate_visit_logistics: true, unannounced_audit_20min: true,
+            pdc_dishonor_suspension: true, lgu_advisory_cap: true, discount_clawback: (preset === 'RETAINER_MULTI'),
+            renovation_pause_cap: true, advisory_hold_harmless: true, content_media_privacy: true,
+            non_solicitation: true, solidary_guaranty: true, governing_law_venue: true
+        });
+    } else if (preset === 'STORE_OPENING') {
+        document.getElementById('pbModalTitle').textContent = 'New Turnkey Store Opening Proposal';
+        document.getElementById('pbEngType').value = 'STORE_OPENING';
+        document.getElementById('pbTitle').value = 'Store Opening Consultancy Program';
+        document.getElementById('pbPayMode').value = 'MILESTONES';
+        const s1 = serviceCatalogMap['SRV-0001'];
+        if (s1) addProposalServiceRow({Service_ID: s1.Service_ID, Item_Name: s1.Service_Name, Item_Group: s1.Category, Quantity: 1, Unit_Label: s1.Unit_Label, Unit_Price: s1.Default_Rate, Deliverables: s1.Default_Deliverables});
+        applyTranchePreset('50_30_20');
+        loadDefault10DayRoadmap();
+        setClauseFlags({
+            non_vat_ewt: true, menu_caps_food_drink: true, construction_delay: true, site_readiness: true,
+            overtime_rule: true, layout_disclaimer: true, ip_boundary: true, no_profit_guarantee: true,
+            client_expenses: true, advisory_hold_harmless: true, content_media_privacy: true,
+            non_solicitation: true, solidary_guaranty: true, governing_law_venue: true
+        });
+    } else if (preset === 'MENU_ONLY') {
+        document.getElementById('pbModalTitle').textContent = 'New Menu Development Only Proposal';
+        document.getElementById('pbEngType').value = 'ONE_TIME';
+        document.getElementById('pbTitle').value = 'Custom Menu Development & Product Costing Package';
+        document.getElementById('pbPayMode').value = 'MILESTONES';
+        document.getElementById('pbFoodCap').value = '10';
+        document.getElementById('pbDrinkCap').value = '10';
+        const sf = serviceCatalogMap['SRV-0006'];
+        const sd = serviceCatalogMap['SRV-0007'];
+        if (sf) addProposalServiceRow({Service_ID: sf.Service_ID, Item_Name: sf.Service_Name, Item_Group: 'Food Menu', Quantity: 10, Unit_Label: sf.Unit_Label, Unit_Price: sf.Default_Rate, Deliverables: sf.Default_Deliverables});
+        if (sd) addProposalServiceRow({Service_ID: sd.Service_ID, Item_Name: sd.Service_Name, Item_Group: 'Beverage Menu', Quantity: 10, Unit_Label: sd.Unit_Label, Unit_Price: sd.Default_Rate, Deliverables: sd.Default_Deliverables});
+        applyTranchePreset('50_50');
+        setClauseFlags({
+            non_vat_ewt: true, menu_caps_food_drink: true, client_expenses: true, ip_boundary: true,
+            no_profit_guarantee: true, advisory_hold_harmless: true, content_media_privacy: true,
+            non_solicitation: true, solidary_guaranty: true, governing_law_venue: true
+        });
+    } else if (preset === 'LAYOUT_ONLY') {
+        document.getElementById('pbModalTitle').textContent = 'New Kitchen & Bar Layout Proposal';
+        document.getElementById('pbEngType').value = 'ONE_TIME';
+        document.getElementById('pbTitle').value = 'Kitchen & Bar Layout Optimization Consultancy';
+        document.getElementById('pbPayMode').value = 'MILESTONES';
+        document.getElementById('pbFoodCap').value = '0';
+        document.getElementById('pbDrinkCap').value = '0';
+        document.getElementById('pbTrainDays').value = '1';
+        const sl = serviceCatalogMap['SRV-0008'];
+        if (sl) addProposalServiceRow({Service_ID: sl.Service_ID, Item_Name: sl.Service_Name, Item_Group: sl.Category, Quantity: 1, Unit_Label: sl.Unit_Label, Unit_Price: sl.Default_Rate, Deliverables: sl.Default_Deliverables});
+        applyTranchePreset('50_50');
+        setClauseFlags({
+            non_vat_ewt: true, layout_disclaimer: true, client_expenses: true, ip_boundary: true,
+            advisory_hold_harmless: true, content_media_privacy: true, non_solicitation: true,
+            solidary_guaranty: true, governing_law_venue: true
+        });
+    } else if (preset === 'SEMINAR_ONLY') {
+        document.getElementById('pbModalTitle').textContent = 'New On-Site Food Safety Seminar Proposal';
+        document.getElementById('pbEngType').value = 'ONE_TIME';
+        document.getElementById('pbTitle').value = 'On-Site Staff Food Safety Training Seminar (Up to 25 Pax)';
+        document.getElementById('pbPayMode').value = 'MILESTONES';
+        document.getElementById('pbFoodCap').value = '0';
+        document.getElementById('pbDrinkCap').value = '0';
+        document.getElementById('pbTrainDays').value = '1';
+        const sem = serviceCatalogMap['SRV-0005'];
+        if (sem) addProposalServiceRow({Service_ID: sem.Service_ID, Item_Name: sem.Service_Name, Item_Group: sem.Category, Quantity: 1, Unit_Label: sem.Unit_Label, Unit_Price: sem.Default_Rate, Deliverables: sem.Default_Deliverables});
+        applyTranchePreset('50_50');
+        setClauseFlags({
+            non_vat_ewt: true, overtime_rule: true, client_expenses: true, ip_boundary: true,
+            advisory_hold_harmless: true, content_media_privacy: true, non_solicitation: true,
+            solidary_guaranty: true, governing_law_venue: true
+        });
+    } else {
+        document.getElementById('pbModalTitle').textContent = 'New Hybrid Consultancy & Retainer Bundle';
+        document.getElementById('pbEngType').value = 'HYBRID';
+        document.getElementById('pbTitle').value = 'Custom Hybrid Consultancy & Retainer Package';
+        document.getElementById('pbPayMode').value = 'PDC';
+        document.getElementById('pbRetTerm').value = '12';
+        document.getElementById('pbRetSetup').value = '15000';
+        document.getElementById('pbRetMonthly').value = '15000';
+        document.getElementById('pbRetAddSite').value = '0';
+        const sem = serviceCatalogMap['SRV-0005'];
+        if (sem) addProposalServiceRow({Service_ID: sem.Service_ID, Item_Name: sem.Service_Name, Item_Group: sem.Category, Quantity: 1, Unit_Label: sem.Unit_Label, Unit_Price: sem.Default_Rate, Deliverables: sem.Default_Deliverables});
+        applyTranchePreset('50_50');
+        setClauseFlags({
+            non_vat_ewt: true, menu_caps_food_drink: false, construction_delay: false, site_readiness: true,
+            overtime_rule: true, layout_disclaimer: false, ip_boundary: true, no_profit_guarantee: false,
+            client_expenses: true, separate_visit_logistics: true, unannounced_audit_20min: true,
+            pdc_dishonor_suspension: true, lgu_advisory_cap: true, discount_clawback: true,
+            renovation_pause_cap: true, advisory_hold_harmless: true, content_media_privacy: true,
+            non_solicitation: true, solidary_guaranty: true, governing_law_venue: true
+        });
+    }
+
+    applyAdaptiveFormLayout(false);
+    new bootstrap.Modal(document.getElementById('proposalBuilderModal')).show();
+}
+
+function openEditProposalModal(pid) {
+    const p = proposalsMap[pid];
+    if (!p) return;
+
+    retainerAddonVisible = Boolean((p.line_items || []).length > 0);
+    document.getElementById('pbActionType').value = 'edit_proposal';
+    document.getElementById('pbProposalId').value = p.Proposal_ID;
+    document.getElementById('pbModalTitle').textContent = `Edit Proposal & Agreement (${p.Proposal_Code})`;
+    document.getElementById('pbSubmitBtn').textContent = 'Update Proposal & Agreement';
+
+    document.getElementById('pbEngType').value = p.Engagement_Type || 'ONE_TIME';
+    document.getElementById('pbTitle').value = p.Title || '';
+    document.getElementById('pbStatus').value = p.Status || 'Draft';
+    document.getElementById('pbLinkedClient').value = p.Linked_Client_Slug || '';
+    document.getElementById('pbClientCompany').value = p.Client_Company || '';
+    document.getElementById('pbClientRep').value = p.Client_Rep || '';
+    document.getElementById('pbClientDesig').value = p.Client_Designation || '';
+    document.getElementById('pbClientAddr').value = p.Client_Address || '';
+    document.getElementById('pbSecAddr').value = p.Secondary_Address || '';
+    document.getElementById('pbClientEmail').value = p.Client_Email || '';
+    document.getElementById('pbClientPhone').value = p.Client_Phone || '';
+    document.getElementById('pbIssueDate').value = p.Issue_Date || todayIso;
+    document.getElementById('pbValidUntil').value = p.Valid_Until || validIso;
+    document.getElementById('pbEffectiveDate').value = p.Effective_Date || '';
+    document.getElementById('pbTaxMode').value = p.Tax_Mode || 'NON_VAT';
+    document.getElementById('pbDiscount').value = Number(p.Discount_Amount || 0).toFixed(2);
+    document.getElementById('pbDiscountNote').value = p.Discount_Note || '';
+    document.getElementById('pbCrEnabled').checked = Boolean(p.Content_Restriction_Enabled);
+    document.getElementById('pbCrPct').value = p.Content_Restriction_Pct || 10;
+    document.getElementById('pbOotEnabled').checked = Boolean(p.Out_Of_Town_Enabled);
+    document.getElementById('pbOotFee').value = Number(p.Out_Of_Town_Fee || 2500).toFixed(2);
+    document.getElementById('pbSepVisitFee').value = Number(p.Separate_Visit_Fee || 2500).toFixed(2);
+
+    document.getElementById('pbRetTerm').value = p.Retainer_Term_Months || 12;
+    document.getElementById('pbRetSetup').value = Number(p.Retainer_Setup_Fee || 35000).toFixed(2);
+    document.getElementById('pbRetBaseSetup').value = Number(p.Retainer_Base_Setup_Ref || 35000).toFixed(2);
+    document.getElementById('pbRetMonthly').value = Number(p.Retainer_Monthly_Fee || 15000).toFixed(2);
+    document.getElementById('pbRetAddSite').value = Number(p.Retainer_AddSite_Monthly || 0).toFixed(2);
+    document.getElementById('pbPayMode').value = p.Payment_Mode || 'MILESTONES';
+    document.getElementById('pbPdcBank').value = p.PDC_Bank || '';
+    document.getElementById('pbPdcAcct').value = p.PDC_Account_Name || '';
+    document.getElementById('pbPdcNums').value = p.PDC_Check_Numbers || '';
+
+    document.getElementById('pbFoodCap').value = p.Food_Items_Included ?? 0;
+    document.getElementById('pbDrinkCap').value = p.Drink_Items_Included ?? 0;
+    document.getElementById('pbExcessFood').value = Number(p.Excess_Food_Rate || 3000).toFixed(2);
+    document.getElementById('pbExcessDrink').value = Number(p.Excess_Drink_Rate || 2000).toFixed(2);
+    document.getElementById('pbRevRounds').value = p.Revision_Rounds || 2;
+    document.getElementById('pbTrainDays').value = p.Training_Days ?? 10;
+    document.getElementById('pbDailyHrs').value = p.Daily_Hours_Cap || 8;
+    document.getElementById('pbOtRate').value = Number(p.Overtime_Hourly_Rate || 1500).toFixed(2);
+    document.getElementById('pbExtraDay').value = Number(p.Extra_Training_Day_Rate || 7500).toFixed(2);
+    document.getElementById('pbExtraLayout').value = Number(p.Extra_Layout_Visit_Rate || 5000).toFixed(2);
+    document.getElementById('pbRetEmergencyLgu').value = Number(p.Extra_Layout_Visit_Rate || 5000).toFixed(2);
+    document.getElementById('pbProjWin').value = p.Project_Window_Days || 90;
+    document.getElementById('pbStandbyFee').value = Number(p.Standby_Fee || 15000).toFixed(2);
+    document.getElementById('pbGovVenue').value = p.Governing_Venue || defaultVenueStr;
+    document.getElementById('pbCustomNotes').value = p.Custom_Scope_Notes || '';
+
+    document.getElementById('pbItemsContainer').innerHTML = '';
+    (p.line_items || []).forEach(it => addProposalServiceRow(it));
+
+    document.getElementById('pbTranchesContainer').innerHTML = '';
+    (p.tranches || []).forEach(tr => addTrancheRow(tr));
+
+    document.getElementById('pbRoadmapContainer').innerHTML = '';
+    (p.roadmap || []).forEach(rm => addRoadmapRow(rm));
+
+    setClauseFlags(p.clauses || {});
+    applyAdaptiveFormLayout(false);
+    new bootstrap.Modal(document.getElementById('proposalBuilderModal')).show();
+}
+
+function openAddServiceModal() {
+    document.getElementById('scActionType').value = 'add_service';
+    document.getElementById('scServiceId').value = '';
+    document.getElementById('scModalTitle').textContent = 'Add Service to Master Catalog';
+    document.getElementById('scSubmitBtn').textContent = 'Save Service';
+    document.getElementById('scName').value = '';
+    document.getElementById('scCategory').value = 'Menu Development';
+    document.getElementById('scBillingType').value = 'ONE_TIME';
+    document.getElementById('scRate').value = '0.00';
+    document.getElementById('scUnit').value = 'package';
+    document.getElementById('scDelivs').value = '';
+    new bootstrap.Modal(document.getElementById('serviceCatalogModal')).show();
+}
+
+function openEditServiceModal(sid) {
+    const s = serviceCatalogMap[sid];
+    if (!s) return;
+    document.getElementById('scActionType').value = 'edit_service';
+    document.getElementById('scServiceId').value = s.Service_ID;
+    document.getElementById('scModalTitle').textContent = `Edit Catalog Service (${s.Service_ID})`;
+    document.getElementById('scSubmitBtn').textContent = 'Update Service';
+    document.getElementById('scName').value = s.Service_Name || '';
+    document.getElementById('scCategory').value = s.Category || 'General';
+    document.getElementById('scBillingType').value = s.Billing_Type || 'ONE_TIME';
+    document.getElementById('scRate').value = Number(s.Default_Rate || 0).toFixed(2);
+    document.getElementById('scUnit').value = s.Unit_Label || 'package';
+    document.getElementById('scDelivs').value = s.Default_Deliverables || '';
+    new bootstrap.Modal(document.getElementById('serviceCatalogModal')).show();
+}
+</script>
+{% endblock %}

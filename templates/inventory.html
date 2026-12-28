@@ -39,9 +39,132 @@
         margin-top: 14px;
     }
 
+    .transit-panel {
+        background: #181a2c;
+        border: 1px solid #38bdf866;
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 20px;
+    }
+    .transit-table th {
+        color: #cbd5e1 !important;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        font-weight: 700;
+        border-bottom: 2px solid #3f3f46 !important;
+        background: #131524 !important;
+    }
+    .transit-table td {
+        font-size: 12.5px;
+        color: #ffffff;
+        vertical-align: middle;
+        border-bottom: 1px solid #2d2d3f;
+    }
+    .transit-status-box {
+        background: #14192b;
+        border: 1px solid #38bdf866;
+        border-radius: 6px;
+        padding: 12px 14px;
+    }
+
     /* AUDIT REVIEW STAGE 2 STYLES */
     .audit-review-table th { font-size: 11px; text-transform: uppercase; color: #94a3b8; background: #151518; border-bottom: 1px solid #3f3f46; padding: 8px; }
     .audit-review-table td { font-size: 12.5px; color: #ffffff; border-bottom: 1px solid #282838; padding: 8px; vertical-align: middle; }
+
+    /* SEARCHABLE DROPDOWN (COMBOBOX) STYLES */
+    .scombo-wrap {
+        position: relative;
+        width: 100%;
+    }
+    .scombo-native-select {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        z-index: 0 !important;
+    }
+    .scombo-input-box {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+    }
+    .scombo-input {
+        padding-right: 46px !important;
+        cursor: text;
+    }
+    .scombo-input:focus {
+        border-color: #38bdf8 !important;
+        box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.25) !important;
+    }
+    .scombo-clear-btn,
+    .scombo-caret-btn {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        border: none;
+        background: transparent;
+        color: #94a3b8;
+        cursor: pointer;
+        padding: 2px 5px;
+        line-height: 1;
+        z-index: 3;
+    }
+    .scombo-clear-btn {
+        right: 24px;
+        font-size: 14px;
+        font-weight: 700;
+        display: none;
+    }
+    .scombo-clear-btn:hover { color: #f87171; }
+    .scombo-caret-btn {
+        right: 6px;
+        font-size: 12px;
+    }
+    .scombo-caret-btn:hover { color: #ffffff; }
+    .scombo-floating-menu {
+        position: fixed;
+        z-index: 1090;
+        background: #161622;
+        border: 1px solid #3b8ed0;
+        border-radius: 6px;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+        max-height: 260px;
+        overflow-y: auto;
+        display: none;
+    }
+    .scombo-option {
+        padding: 8px 11px;
+        font-size: 12.5px;
+        color: #f1f5f9;
+        cursor: pointer;
+        border-bottom: 1px solid #252538;
+        transition: background 0.1s ease;
+    }
+    .scombo-option:last-child { border-bottom: none; }
+    .scombo-option:hover,
+    .scombo-option.is-active {
+        background: #2563eb;
+        color: #ffffff;
+    }
+    .scombo-option.is-selected {
+        background: #1e293b;
+        color: #7dd3fc;
+        font-weight: 700;
+    }
+    .scombo-option.is-selected.is-active {
+        background: #2563eb;
+        color: #ffffff;
+    }
+    .scombo-empty {
+        padding: 10px 12px;
+        font-size: 12px;
+        color: #94a3b8;
+        text-align: center;
+    }
 </style>
 
 <div class="container-fluid p-0">
@@ -51,14 +174,17 @@
             {% if is_crew %}
                 <small class="text-secondary">Kitchen Line Station: Log supplies received, batch preps, and spoilage discards.</small>
             {% elif _mode == 'distribution' %}
-                <small class="text-secondary">Warehouse stock tracking, supplier intakes, spoilage &amp; shrinkage audits.</small>
+                <small class="text-secondary">Warehouse stock tracking, supplier intakes, in-transit online orders, spoilage &amp; shrinkage audits.</small>
             {% else %}
-                <small class="text-secondary">Warehouse stock tracking, supplier intakes, production preps &amp; shrinkage audits.</small>
+                <small class="text-secondary">Warehouse stock tracking, supplier intakes, in-transit online orders, production preps &amp; shrinkage audits.</small>
             {% endif %}
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <button class="btn btn-sm btn-success fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#receiveStockModal">
+            <button class="btn btn-sm btn-success fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#receiveStockModal" onclick="openReceiveModalInMode('RECEIVED')">
                 Receive Bulk Delivery
+            </button>
+            <button class="btn btn-sm btn-outline-info fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#receiveStockModal" onclick="openReceiveModalInMode('IN_TRANSIT')">
+                + Log Online / In-Transit
             </button>
             {% if _show_cafe %}
             <button class="btn btn-sm btn-warning text-dark fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#logPrepModal">
@@ -106,6 +232,99 @@
         <a href="/portal/{{ username }}/inventory?type=PREPPED" class="nav-link-custom {% if current_type == 'PREPPED' %}active{% endif %}">
             Kitchen Line Production
         </a>
+    </div>
+    {% endif %}
+
+    <!-- INCOMING / IN-TRANSIT ONLINE DELIVERIES TRACKER (SHOPEE / LAZADA / PRE-ORDERED SUPPLIES) -->
+    {% if pending_deliveries and pending_deliveries|length > 0 %}
+    <div class="transit-panel shadow-sm">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold m-0 text-info" style="font-size: 15px;">
+                    Incoming / In-Transit Deliveries ({{ pending_deliveries|length }})
+                </h5>
+                <small class="high-contrast-muted">
+                    Ordered supplies not yet added to warehouse stock. Click <strong>Mark Arrived</strong> once the parcel arrives to add items to inventory and update WAC.
+                </small>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-info fw-bold" data-bs-toggle="modal" data-bs-target="#receiveStockModal" onclick="openReceiveModalInMode('IN_TRANSIT')">
+                + Log Another In-Transit Order
+            </button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-dark table-hover transit-table m-0">
+                <thead>
+                    <tr>
+                        <th>Ref / Order Date</th>
+                        <th>Supplier / Platform</th>
+                        <th>Items Ordered</th>
+                        <th class="text-center">Payment Status</th>
+                        <th class="text-end">Total Outlay</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pd in pending_deliveries %}
+                    <tr>
+                        <td class="font-monospace small">
+                            <div class="fw-bold text-info">{{ pd.Pending_ID }}</div>
+                            <div class="high-contrast-muted">Ordered: {{ pd.Order_Date }}</div>
+                            {% if pd.Expected_Date %}
+                            <div class="text-warning">ETA: {{ pd.Expected_Date }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="fw-bold text-white">{{ pd.Supplier }}</div>
+                            {% if pd.Delivery_Notes %}
+                            <small class="high-contrast-muted">{{ pd.Delivery_Notes }}</small>
+                            {% endif %}
+                        </td>
+                        <td class="small">
+                            {% for ln in pd.lines %}
+                            <div>
+                                <span class="font-monospace text-info fw-bold">{{ "{:g}".format(ln.Ordered_Packs) }}x</span>
+                                <span class="text-white">{{ ln.Ingredient_Name }}</span>
+                                <span class="high-contrast-muted font-monospace">(+{{ "{:g}".format(ln.Incoming_Base_Qty) }} {{ ln.Base_Unit }})</span>
+                            </div>
+                            {% endfor %}
+                        </td>
+                        <td class="text-center">
+                            {% if pd.Expense_Logged == 1 %}
+                                <span class="badge bg-success">Prepaid</span>
+                                <div class="small high-contrast-muted" style="font-size: 10px;">{{ pd.Payment_Method }} (Exp. Logged)</div>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">COD / Pay on Arrival</span>
+                                <div class="small high-contrast-muted" style="font-size: 10px;">{{ pd.Payment_Method }}</div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace">
+                            <div class="fw-bold text-white">PHP {{ "{:,.2f}".format(pd.Total_Net_Cost) }}</div>
+                            {% if pd.Shipping_Fee > 0 or pd.Transfer_Fee > 0 %}
+                            <div class="small text-warning" style="font-size: 10.5px;">
+                                {% if pd.Shipping_Fee > 0 %}+Ship {{ "{:,.2f}".format(pd.Shipping_Fee) }}{% endif %}
+                                {% if pd.Shipping_Fee > 0 and pd.Transfer_Fee > 0 %} | {% endif %}
+                                {% if pd.Transfer_Fee > 0 %}+Fee {{ "{:,.2f}".format(pd.Transfer_Fee) }}{% endif %}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button type="button"
+                                    class="btn btn-sm btn-success fw-bold py-1 px-2"
+                                    data-pending-id="{{ pd.Pending_ID }}"
+                                    onclick="openConfirmArrivalModal(this.dataset.pendingId)">
+                                Mark Arrived
+                            </button>
+                            <form method="post" action="/portal/{{ username }}/inventory?type={{ current_type }}" class="d-inline" onsubmit="return confirm('Cancel in-transit order {{ pd.Pending_ID }} ({{ pd.Supplier }})? Zero warehouse stock will be modified.');">
+                                <input type="hidden" name="action_type" value="cancel_pending_delivery">
+                                <input type="hidden" name="pending_id" value="{{ pd.Pending_ID }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2 fw-bold">Cancel</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
     {% endif %}
 
@@ -164,7 +383,10 @@
                                 </td>
                                 {% if not is_crew %}
                                 <td class="text-end fw-bold font-monospace text-white">
-                                    {{ "{:,.2f}".format(item.Current_Stock) }} <span class="text-high-contrast-muted small">{{ item.Unit }}</span>
+                                    <div>{{ "{:,.2f}".format(item.Current_Stock) }} <span class="text-high-contrast-muted small">{{ item.Unit }}</span></div>
+                                    {% if item.Incoming_Stock and item.Incoming_Stock > 0 %}
+                                    <div class="small" style="color: #38bdf8; font-size: 10.5px;">+{{ "{:,.2f}".format(item.Incoming_Stock) }} {{ item.Unit }} in transit</div>
+                                    {% endif %}
                                 </td>
                                 <td class="text-end font-monospace text-high-contrast-muted">{{ "{:,.2f}".format(item.Min_Stock or 0.0) }} {{ item.Unit }}</td>
                                 <td class="text-end">
@@ -295,7 +517,7 @@
     </div>
 </div>
 
-<!-- RECEIVE STOCK MODAL (POWERED BY ALL RAW DELIVERABLE INGREDIENTS + PER-LINE SUPPLIER DISCOUNT, BANK/TRANSFER FEE & LIVE TOTALS) -->
+<!-- RECEIVE STOCK / LOG IN-TRANSIT ONLINE ORDER MODAL -->
 <div class="modal fade" id="receiveStockModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content modal-custom-content shadow-lg">
@@ -303,36 +525,77 @@
                 <input type="hidden" name="action_type" value="receive_stock">
                 
                 <div class="modal-custom-header d-flex justify-content-between align-items-center">
-                    <h5 class="fw-bold m-0 text-white">Receive Supplier Shipments Invoice Intake</h5>
+                    <div>
+                        <h5 class="fw-bold m-0 text-white" id="receiveModalHeading">Receive Supplier Shipments Invoice Intake</h5>
+                        <small class="high-contrast-muted" id="receiveModalSubheading">Log arrived stock immediately or stage Shopee / Lazada / online orders as In-Transit until delivery.</small>
+                    </div>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 
                 <div class="modal-body p-4" style="max-height: 76vh; overflow-y: auto;">
+                    <!-- DELIVERY STATUS SELECTOR (ARRIVED NOW vs IN-TRANSIT ONLINE ORDER) -->
+                    <div class="transit-status-box mb-3">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-5">
+                                <label class="form-label-custom text-info">Delivery Arrival Status:</label>
+                                <select name="delivery_status" id="delivStatusSelect" class="form-select bg-dark text-white border-info fw-bold" onchange="toggleReceiveTransitMode()">
+                                    <option value="RECEIVED" selected>Arrived Now (Add to Warehouse Stock Immediately)</option>
+                                    <option value="IN_TRANSIT">In-Transit / Ordered Online (Shopee / Lazada — Not Arrived Yet)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 d-none" id="delivPaymentTimingCol">
+                                <label class="form-label-custom text-warning">Online Payment Timing:</label>
+                                <select name="payment_timing" id="delivPaymentTimingSelect" class="form-select bg-dark text-white border-warning fw-bold">
+                                    <option value="PREPAID" selected>Prepaid Online (Log Expense Today — Skip on Arrival)</option>
+                                    <option value="COD">Cash on Delivery / COD (Log Expense When Arrived)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3 d-none" id="delivExpectedDateCol">
+                                <label class="form-label-custom">Expected Arrival (ETA):</label>
+                                <input type="date" name="expected_date" id="delivExpectedDateInput" class="form-control bg-dark text-white border-secondary font-monospace">
+                            </div>
+                        </div>
+                        <div id="delivTransitHint" class="small text-info mt-2 d-none" style="font-size: 11.5px;">
+                            Stock will stay at <strong>0 added</strong> until you click <strong>Mark Arrived</strong> in the Incoming Deliveries tracker. Prepaid orders record cash outflow today without double-counting when the parcel arrives.
+                        </div>
+                    </div>
+
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
-                            <label class="form-label-custom">Wholesale Distributor / Supplier:</label>
-                            <input type="text" name="supplier" required placeholder="e.g. Shott, San Miguel Wholesale" class="form-control bg-dark text-white border-secondary">
+                            <label class="form-label-custom">Supplier / Platform / Seller:</label>
+                            <input type="text" name="supplier" required placeholder="e.g. Shott, Shopee - Top Creamery, Lazada" class="form-control bg-dark text-white border-secondary">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label-custom">Receiving Staff Identity:</label>
-                            <input type="text" name="received_by" required placeholder="e.g. {{ session.get('staff_username', 'Staff') }}" class="form-control bg-dark text-white border-secondary">
+                            <label class="form-label-custom">Receiving / Ordering Staff Identity:</label>
+                            <input type="text" name="received_by" required placeholder="e.g. {{ session.get('staff_username', 'Staff') }}" value="{{ session.get('staff_username', '') }}" class="form-control bg-dark text-white border-secondary">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label-custom" style="color:#3b8ed0;">Payment Method Channel:</label>
-                            <select name="payment_method" class="form-select bg-dark text-white border-secondary fw-bold">
+                            <select name="payment_method" id="delivPayMethodSelect" class="form-select bg-dark text-white border-secondary fw-bold">
                                 <option value="Invoice/Terms" selected>Invoice / Credit Terms</option>
                                 <option value="Cash">Cash on Delivery (COD)</option>
                                 <option value="Petty Cash">Store Petty Cash Drawer</option>
                                 <option value="GCash">GCash Business Node</option>
+                                <option value="Maya">Maya / E-Wallet</option>
+                                <option value="ShopeePay / Lazada Wallet">ShopeePay / Lazada Wallet</option>
+                                <option value="Bank Transfer">Bank Transfer</option>
                                 <option value="Credit Card">Corporate Credit Card</option>
                             </select>
                         </div>
                     </div>
 
                     <div class="row g-3 mb-4">
-                        <div class="col-md-8">
-                            <label class="form-label-custom">Delivery Metadata Notes / Tracking Ref No:</label>
-                            <input type="text" name="delivery_notes" placeholder="e.g. Invoice #INV-2026-991A, Sales Order Ref" class="form-control bg-dark text-white border-secondary">
+                        <div class="col-md-5">
+                            <label class="form-label-custom">Delivery Notes / Order ID / Tracking #:</label>
+                            <input type="text" name="delivery_notes" placeholder="e.g. Invoice #INV-991A, Shopee Order #261227, SPX Tracking" class="form-control bg-dark text-white border-secondary">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-custom text-info">Shipping / Courier Fee (PHP):</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-secondary border-secondary text-white fw-bold">&#8369;</span>
+                                <input type="number" step="0.01" min="0" name="shipping_fee" id="delivShippingFeeInput" value="0.00" placeholder="0.00" class="form-control bg-dark text-info border-info font-monospace fw-bold" oninput="recalcDeliveryInvoiceTotals()">
+                            </div>
+                            <small class="high-contrast-muted d-block mt-1" style="font-size: 10px;">Logged to Shipping &amp; Delivery Fees</small>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label-custom text-warning">Transfer / Bank Fee (PHP):</label>
@@ -357,7 +620,7 @@
                             <div class="row g-2 mb-3 delivery-entry-row align-items-center">
                                 <div class="col-md-3">
                                     <label class="small text-high-contrast-muted fw-bold mb-1 d-block">Raw Material &amp; Packaging:</label>
-                                    <select name="ingredient_id[]" required class="form-select bg-dark text-white border-secondary delivery-item-select" onchange="updateDeliveryRowMeta(this)">
+                                    <select name="ingredient_id[]" required class="form-select bg-dark text-white border-secondary delivery-item-select searchable-select" data-search-placeholder="Type or scroll to pick ingredient..." onchange="updateDeliveryRowMeta(this)">
                                         <option value="" disabled selected>Select ingredient...</option>
                                         {% for item in all_raw_ingredients %}
                                             <option value="{{ item.Ingredient_ID }}" 
@@ -391,7 +654,7 @@
                                 <div class="col-md-2">
                                     <label class="small text-success fw-bold mb-1 d-block">Net Line Cost:</label>
                                     <div class="input-group">
-                                        <span class="input-group-text bg-secondary border-secondary text-white small fw-bold px-2">₱</span>
+                                        <span class="input-group-text bg-secondary border-secondary text-white small fw-bold px-2">&#8369;</span>
                                         <input type="number" name="purchase_price[]" step="0.01" min="0.00" placeholder="Net cost" required class="form-control bg-dark text-white border-secondary font-monospace delivery-total-cost" oninput="updateDeliveryRowMeta(this)">
                                     </div>
                                 </div>
@@ -438,7 +701,102 @@
                 
                 <div class="modal-custom-footer text-end">
                     <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-success fw-bold px-4">Commit Shipments &amp; Convert to Base Stock</button>
+                    <button type="submit" id="receiveModalSubmitBtn" class="btn btn-sm btn-success fw-bold px-4">Commit Shipments &amp; Convert to Base Stock</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- CONFIRM ARRIVAL OF IN-TRANSIT DELIVERY MODAL -->
+<div class="modal fade" id="confirmArrivalModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg" style="border-color: #10b981;">
+            <form method="post" action="/portal/{{ username }}/inventory?type={{ current_type }}">
+                <input type="hidden" name="action_type" value="confirm_pending_delivery">
+                <input type="hidden" name="pending_id" id="arrivalPendingIdInput" value="">
+
+                <div class="modal-custom-header d-flex justify-content-between align-items-center" style="background: #14221d;">
+                    <div>
+                        <h5 class="fw-bold m-0 text-success" id="arrivalModalTitle">Confirm Delivery Arrival &amp; Add to Stock</h5>
+                        <small class="high-contrast-muted" id="arrivalModalSubtitle"></small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
+                    <div id="arrivalPaymentBanner" class="alert alert-info py-2 px-3 small fw-bold mb-3"></div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-5">
+                            <label class="form-label-custom">Received &amp; Verified By *:</label>
+                            <input type="text" name="received_by" id="arrivalReceivedByInput" required value="{{ session.get('staff_username', '') }}" placeholder="Staff name" class="form-control form-control-sm bg-dark text-white border-secondary">
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label-custom">Arrival QC / Condition Notes:</label>
+                            <input type="text" name="arrival_notes" id="arrivalNotesInput" placeholder="e.g. Complete & sealed, 1 bottle leaked (adjusted qty)" class="form-control form-control-sm bg-dark text-white border-secondary">
+                        </div>
+                    </div>
+
+                    <!-- COD-ONLY PAYMENT & FEE FINALIZATION ROW -->
+                    <div id="arrivalCodFieldsRow" class="row g-3 mb-3 p-2 rounded d-none" style="background: #161622; border: 1px solid #f59e0b55;">
+                        <div class="col-md-4">
+                            <label class="form-label-custom text-warning">COD Payment Method:</label>
+                            <select name="payment_method" id="arrivalPayMethodSelect" class="form-select form-select-sm bg-dark text-white border-warning fw-bold">
+                                <option value="Cash">Cash on Delivery (COD)</option>
+                                <option value="GCash">GCash</option>
+                                <option value="Maya">Maya / E-Wallet</option>
+                                <option value="Bank Transfer">Bank Transfer</option>
+                                <option value="Petty Cash">Store Petty Cash Drawer</option>
+                                <option value="Credit Card">Corporate Credit Card</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-custom text-info">Shipping / Courier Fee (PHP):</label>
+                            <input type="number" step="0.01" min="0" name="shipping_fee" id="arrivalShippingFeeInput" value="0.00" class="form-control form-control-sm bg-dark text-info border-secondary font-monospace fw-bold" oninput="recalcArrivalTotals()">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-custom text-warning">Transfer / Bank Fee (PHP):</label>
+                            <input type="number" step="0.01" min="0" name="transfer_fee" id="arrivalTransferFeeInput" value="0.00" class="form-control form-control-sm bg-dark text-warning border-secondary font-monospace fw-bold" oninput="recalcArrivalTotals()">
+                        </div>
+                    </div>
+
+                    <div class="table-responsive mb-3">
+                        <table class="table table-dark table-sm transit-table m-0">
+                            <thead>
+                                <tr>
+                                    <th>Item &amp; Pack Content</th>
+                                    <th class="text-center">Ordered Qty</th>
+                                    <th class="text-center" style="width: 150px;">Actual Arrived Qty</th>
+                                    <th class="text-end">Base Stock to Add</th>
+                                    <th class="text-end" style="width: 170px;">Actual Net Line Cost</th>
+                                </tr>
+                            </thead>
+                            <tbody id="arrivalItemsTbody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="delivery-totals-strip">
+                        <div class="row g-2 align-items-center font-monospace">
+                            <div class="col-6 col-md-4">
+                                <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Total Arrived Packs</div>
+                                <div class="text-info fw-bold fs-6" id="arrivalTotalPacksDisplay">0</div>
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Arrived Items Net Cost</div>
+                                <div class="text-white fw-bold fs-6" id="arrivalTotalNetDisplay">PHP 0.00</div>
+                            </div>
+                            <div class="col-12 col-md-4 text-md-end">
+                                <div class="text-success fw-bold" style="font-size: 10.5px; text-transform: uppercase;" id="arrivalFooterLabel">Expense Impact on Confirm</div>
+                                <div class="text-success fw-bold fs-6" id="arrivalExpenseImpactDisplay">PHP 0.00</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-success fw-bold px-4">Confirm Arrival &amp; Add to Base Stock</button>
                 </div>
             </form>
         </div>
@@ -466,7 +824,7 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label-custom" style="color: #facc15;">Select Kitchen Prepped Item:</label>
-                            <select name="prep_ingredient_id" id="prepItemSelectNode" required class="form-select bg-dark text-white border-secondary fw-bold" onchange="onPrepItemSelected(this)">
+                            <select name="prep_ingredient_id" id="prepItemSelectNode" required class="form-select bg-dark text-white border-secondary fw-bold searchable-select" data-search-placeholder="Type or scroll to pick prepped item..." onchange="onPrepItemSelected(this)">
                                 <option value="" disabled selected>Choose prepped component...</option>
                                 {% for prepped in prepped_options %}
                                     <option value="{{ prepped.Ingredient_ID }}">
@@ -726,7 +1084,7 @@
                         <div id="ingredientWasteRowsContainer">
                             <div class="row g-2 mb-2 waste-ing-row align-items-center">
                                 <div class="col-md-7">
-                                    <select name="ingredient_id[]" class="form-select bg-dark text-white border-secondary">
+                                    <select name="ingredient_id[]" class="form-select bg-dark text-white border-secondary searchable-select" data-search-placeholder="Type or scroll to pick spoiled material...">
                                         <option value="" disabled selected>Select spoiled / damaged material...</option>
                                         {% for item in all_raw_ingredients %}
                                             <option value="{{ item.Ingredient_ID }}">{{ item.Ingredient_Name }} (in {{ item.Unit }})</option>
@@ -752,7 +1110,7 @@
                         <div id="productWasteRowsContainer">
                             <div class="row g-2 mb-2 waste-prod-row align-items-center">
                                 <div class="col-md-7">
-                                    <select name="product_id[]" class="form-select bg-dark text-white border-secondary">
+                                    <select name="product_id[]" class="form-select bg-dark text-white border-secondary searchable-select" data-search-placeholder="Type or scroll to pick wasted product...">
                                         <option value="" disabled selected>Select wasted menu item product...</option>
                                         {% for prod in all_products %}
                                             <option value="{{ prod.Product_ID }}">{{ prod.Product_Name }}</option>
@@ -923,13 +1281,348 @@
 
 <script>
 const preppedMasterData = {{ prepped_options_json|safe }};
+const pendingDeliveriesData = {{ pending_deliveries_json|default('[]')|safe }};
 let selectedPreppedItem = null;
+let activeArrivalOrder = null;
 
 const auditPolicy = {
     enforceBlind: "{{ store_settings.get('enforce_blind_count', 'yes') }}" === "yes",
     alertPct: parseFloat("{{ store_settings.get('variance_alert_pct', '2.0') }}") || 2.0,
     alertValue: parseFloat("{{ store_settings.get('variance_alert_value', '100.0') }}") || 100.0
 };
+
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// ==========================================
+// REUSABLE OFFLINE SEARCHABLE DROPDOWN (COMBOBOX)
+// ==========================================
+let SCOMBO_SHARED_MENU = null;
+let SCOMBO_ACTIVE_CTX = null;
+
+function _getScomboMenu() {
+    if (!SCOMBO_SHARED_MENU) {
+        SCOMBO_SHARED_MENU = document.createElement('div');
+        SCOMBO_SHARED_MENU.className = 'scombo-floating-menu';
+        document.body.appendChild(SCOMBO_SHARED_MENU);
+    }
+    return SCOMBO_SHARED_MENU;
+}
+
+function closeActiveScombo(restoreSelected) {
+    const menu = _getScomboMenu();
+    if (SCOMBO_ACTIVE_CTX && restoreSelected) {
+        syncSearchableSelectDisplay(SCOMBO_ACTIVE_CTX.select);
+    }
+    menu.style.display = 'none';
+    menu.innerHTML = '';
+    SCOMBO_ACTIVE_CTX = null;
+}
+
+function _positionScomboMenu(inputEl) {
+    const menu = _getScomboMenu();
+    if (!inputEl || menu.style.display === 'none') return;
+    const rect = inputEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+        closeActiveScombo(false);
+        return;
+    }
+    const maxMenuH = 260;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUp = (spaceBelow < 180 && spaceAbove > spaceBelow);
+
+    menu.style.width = Math.max(rect.width, 220) + 'px';
+    menu.style.left = Math.min(rect.left, window.innerWidth - Math.max(rect.width, 220) - 8) + 'px';
+    menu.style.maxHeight = Math.min(maxMenuH, Math.max(120, openUp ? spaceAbove : spaceBelow)) + 'px';
+
+    if (openUp) {
+        menu.style.top = 'auto';
+        menu.style.bottom = (window.innerHeight - rect.top + 3) + 'px';
+    } else {
+        menu.style.bottom = 'auto';
+        menu.style.top = (rect.bottom + 3) + 'px';
+    }
+}
+
+function _renderScomboOptions(ctx, filterText) {
+    const menu = _getScomboMenu();
+    const sel = ctx.select;
+    const rawQuery = (filterText || '').trim().toLowerCase();
+    const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
+
+    const matches = [];
+    Array.from(sel.options).forEach(opt => {
+        if (!opt.value) return;
+        const label = (opt.textContent || '').trim();
+        const hay = label.toLowerCase();
+        if (tokens.length === 0 || tokens.every(t => hay.includes(t))) {
+            matches.push({ value: opt.value, label: label, selected: (sel.value === opt.value) });
+        }
+    });
+
+    ctx.matches = matches;
+    ctx.activeIndex = matches.length > 0 ? Math.max(0, matches.findIndex(m => m.selected)) : -1;
+
+    if (matches.length === 0) {
+        menu.innerHTML = `<div class="scombo-empty">No matching items found for "${escapeHtml(filterText || '')}"</div>`;
+    } else {
+        menu.innerHTML = matches.map((m, idx) => {
+            const cls = [
+                'scombo-option',
+                m.selected ? 'is-selected' : '',
+                idx === ctx.activeIndex ? 'is-active' : ''
+            ].filter(Boolean).join(' ');
+            return `<div class="${cls}" data-idx="${idx}" data-val="${escapeHtml(m.value)}">${escapeHtml(m.label)}</div>`;
+        }).join('');
+
+        menu.querySelectorAll('.scombo-option').forEach(optEl => {
+            optEl.addEventListener('mousedown', e => {
+                e.preventDefault();
+                const val = optEl.getAttribute('data-val') || '';
+                _selectScomboValue(ctx, val);
+            });
+            optEl.addEventListener('mouseenter', () => {
+                const idx = parseInt(optEl.getAttribute('data-idx') || '-1', 10);
+                _setScomboActiveIndex(ctx, idx, false);
+            });
+        });
+    }
+
+    menu.style.display = 'block';
+    _positionScomboMenu(ctx.input);
+    const activeEl = menu.querySelector('.scombo-option.is-active');
+    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+}
+
+function _setScomboActiveIndex(ctx, idx, scrollInto) {
+    const menu = _getScomboMenu();
+    if (!ctx.matches || ctx.matches.length === 0) {
+        ctx.activeIndex = -1;
+        return;
+    }
+    if (idx < 0) idx = ctx.matches.length - 1;
+    if (idx >= ctx.matches.length) idx = 0;
+    ctx.activeIndex = idx;
+
+    const nodes = menu.querySelectorAll('.scombo-option');
+    nodes.forEach((n, i) => n.classList.toggle('is-active', i === idx));
+    if (scrollInto && nodes[idx]) {
+        nodes[idx].scrollIntoView({ block: 'nearest' });
+    }
+}
+
+function _selectScomboValue(ctx, val) {
+    const sel = ctx.select;
+    sel.value = val;
+    syncSearchableSelectDisplay(sel);
+    closeActiveScombo(false);
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function syncSearchableSelectDisplay(sel) {
+    if (!sel || !sel._scombo) return;
+    const { input, clearBtn } = sel._scombo;
+    const selectedOpt = sel.options[sel.selectedIndex];
+    if (selectedOpt && selectedOpt.value) {
+        input.value = (selectedOpt.textContent || '').trim();
+        if (clearBtn) clearBtn.style.display = 'inline-block';
+    } else {
+        input.value = '';
+        if (clearBtn) clearBtn.style.display = 'none';
+    }
+}
+
+function enhanceSearchableSelect(sel, forceReinit) {
+    if (!sel) return;
+    if (sel._scombo && !forceReinit) {
+        syncSearchableSelectDisplay(sel);
+        return;
+    }
+
+    // If cloned from an already enhanced row, strip stale wrapper chrome cleanly
+    let wrap = sel.closest('.scombo-wrap');
+    if (wrap) {
+        wrap.querySelectorAll('.scombo-input-box').forEach(el => el.remove());
+    } else {
+        wrap = document.createElement('div');
+        wrap.className = 'scombo-wrap';
+        sel.parentNode.insertBefore(wrap, sel);
+        wrap.appendChild(sel);
+    }
+
+    sel.classList.add('scombo-native-select');
+    sel.setAttribute('tabindex', '-1');
+
+    const isSm = sel.classList.contains('form-select-sm');
+    const isBold = sel.classList.contains('fw-bold');
+    const placeholder = sel.getAttribute('data-search-placeholder') ||
+        ((sel.options[0] && !sel.options[0].value) ? sel.options[0].textContent.trim() : 'Type or scroll to search...');
+
+    const box = document.createElement('div');
+    box.className = 'scombo-input-box';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.placeholder = placeholder;
+    input.className = `form-control ${isSm ? 'form-control-sm ' : ''}bg-dark text-white border-secondary ${isBold ? 'fw-bold ' : ''}scombo-input`;
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'scombo-clear-btn';
+    clearBtn.tabIndex = -1;
+    clearBtn.title = 'Clear selection';
+    clearBtn.innerHTML = '&times;';
+
+    const caretBtn = document.createElement('button');
+    caretBtn.type = 'button';
+    caretBtn.className = 'scombo-caret-btn';
+    caretBtn.tabIndex = -1;
+    caretBtn.title = 'Show all items';
+    caretBtn.innerHTML = '&#9662;';
+
+    box.appendChild(input);
+    box.appendChild(clearBtn);
+    box.appendChild(caretBtn);
+    wrap.appendChild(box);
+
+    const ctx = { select: sel, input: input, clearBtn: clearBtn, caretBtn: caretBtn, matches: [], activeIndex: -1 };
+    sel._scombo = ctx;
+
+    input.addEventListener('focus', () => {
+        SCOMBO_ACTIVE_CTX = ctx;
+        _renderScomboOptions(ctx, '');
+        if (input.value) {
+            setTimeout(() => { try { input.select(); } catch (e) {} }, 0);
+        }
+    });
+
+    input.addEventListener('click', () => {
+        if (SCOMBO_ACTIVE_CTX !== ctx || _getScomboMenu().style.display === 'none') {
+            SCOMBO_ACTIVE_CTX = ctx;
+            _renderScomboOptions(ctx, '');
+        }
+    });
+
+    input.addEventListener('input', () => {
+        SCOMBO_ACTIVE_CTX = ctx;
+        const typed = input.value;
+        if (!typed.trim()) {
+            if (sel.value !== '') {
+                sel.selectedIndex = 0;
+                sel.value = '';
+                clearBtn.style.display = 'none';
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+        _renderScomboOptions(ctx, typed);
+    });
+
+    input.addEventListener('keydown', e => {
+        const menuOpen = (SCOMBO_ACTIVE_CTX === ctx && _getScomboMenu().style.display !== 'none');
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!menuOpen) {
+                SCOMBO_ACTIVE_CTX = ctx;
+                _renderScomboOptions(ctx, '');
+            } else {
+                _setScomboActiveIndex(ctx, ctx.activeIndex + 1, true);
+            }
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!menuOpen) {
+                SCOMBO_ACTIVE_CTX = ctx;
+                _renderScomboOptions(ctx, '');
+            } else {
+                _setScomboActiveIndex(ctx, ctx.activeIndex - 1, true);
+            }
+        } else if (e.key === 'Enter') {
+            if (menuOpen) {
+                e.preventDefault();
+                if (ctx.matches.length > 0) {
+                    const pickIdx = ctx.activeIndex >= 0 ? ctx.activeIndex : 0;
+                    _selectScomboValue(ctx, ctx.matches[pickIdx].value);
+                }
+            }
+        } else if (e.key === 'Escape') {
+            if (menuOpen) {
+                e.preventDefault();
+                e.stopPropagation();
+                closeActiveScombo(true);
+            }
+        } else if (e.key === 'Tab') {
+            if (menuOpen) {
+                closeActiveScombo(true);
+            }
+        }
+    });
+
+    input.addEventListener('blur', () => {
+        setTimeout(() => {
+            if (SCOMBO_ACTIVE_CTX === ctx && document.activeElement !== input) {
+                closeActiveScombo(true);
+            }
+        }, 120);
+    });
+
+    clearBtn.addEventListener('mousedown', e => {
+        e.preventDefault();
+        sel.selectedIndex = 0;
+        sel.value = '';
+        syncSearchableSelectDisplay(sel);
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        input.focus();
+        SCOMBO_ACTIVE_CTX = ctx;
+        _renderScomboOptions(ctx, '');
+    });
+
+    caretBtn.addEventListener('mousedown', e => {
+        e.preventDefault();
+        if (SCOMBO_ACTIVE_CTX === ctx && _getScomboMenu().style.display !== 'none') {
+            closeActiveScombo(true);
+        } else {
+            input.focus();
+            SCOMBO_ACTIVE_CTX = ctx;
+            _renderScomboOptions(ctx, '');
+        }
+    });
+
+    syncSearchableSelectDisplay(sel);
+}
+
+function initAllSearchableSelects(rootEl) {
+    (rootEl || document).querySelectorAll('select.searchable-select').forEach(sel => {
+        enhanceSearchableSelect(sel, false);
+    });
+}
+
+document.addEventListener('mousedown', e => {
+    if (!SCOMBO_ACTIVE_CTX) return;
+    const menu = _getScomboMenu();
+    const wrap = SCOMBO_ACTIVE_CTX.select.closest('.scombo-wrap');
+    if (!menu.contains(e.target) && (!wrap || !wrap.contains(e.target))) {
+        closeActiveScombo(true);
+    }
+});
+
+window.addEventListener('resize', () => {
+    if (SCOMBO_ACTIVE_CTX) _positionScomboMenu(SCOMBO_ACTIVE_CTX.input);
+});
+
+window.addEventListener('scroll', e => {
+    if (!SCOMBO_ACTIVE_CTX) return;
+    if (SCOMBO_SHARED_MENU && e.target === SCOMBO_SHARED_MENU) return;
+    _positionScomboMenu(SCOMBO_ACTIVE_CTX.input);
+}, true);
+
+document.addEventListener('hide.bs.modal', () => closeActiveScombo(false));
 
 function togglePrintModalOptions() {
     const ftype = document.getElementById('printFormTypeSelect')?.value || 'inventory_sheet';
@@ -945,12 +1638,214 @@ function togglePrintModalOptions() {
 }
 
 // ==========================================
+// 0. IN-TRANSIT ONLINE ORDERS & ARRIVAL CONFIRMATION
+// ==========================================
+function openReceiveModalInMode(mode) {
+    const statusSel = document.getElementById('delivStatusSelect');
+    const payMethodSel = document.getElementById('delivPayMethodSelect');
+    if (statusSel) {
+        statusSel.value = (mode === 'IN_TRANSIT') ? 'IN_TRANSIT' : 'RECEIVED';
+    }
+    if (payMethodSel && mode === 'IN_TRANSIT' && payMethodSel.value === 'Invoice/Terms') {
+        payMethodSel.value = 'GCash';
+    }
+    toggleReceiveTransitMode();
+}
+
+function toggleReceiveTransitMode() {
+    const mode = document.getElementById('delivStatusSelect')?.value || 'RECEIVED';
+    const isTransit = (mode === 'IN_TRANSIT');
+
+    const payCol = document.getElementById('delivPaymentTimingCol');
+    const etaCol = document.getElementById('delivExpectedDateCol');
+    const hint = document.getElementById('delivTransitHint');
+    const heading = document.getElementById('receiveModalHeading');
+    const subheading = document.getElementById('receiveModalSubheading');
+    const submitBtn = document.getElementById('receiveModalSubmitBtn');
+
+    if (payCol) payCol.classList.toggle('d-none', !isTransit);
+    if (etaCol) etaCol.classList.toggle('d-none', !isTransit);
+    if (hint) hint.classList.toggle('d-none', !isTransit);
+
+    if (heading) {
+        heading.textContent = isTransit
+            ? 'Log Online / In-Transit Supply Order (Not Arrived Yet)'
+            : 'Receive Supplier Shipments Invoice Intake';
+    }
+    if (subheading) {
+        subheading.textContent = isTransit
+            ? 'Record Shopee, Lazada, or pre-ordered items now without adding them to warehouse stock until the parcel arrives.'
+            : 'Log arrived stock immediately or switch to In-Transit for online orders still on the way.';
+    }
+    if (submitBtn) {
+        if (isTransit) {
+            submitBtn.textContent = 'Save as In-Transit Order (Do Not Add Stock Yet)';
+            submitBtn.className = 'btn btn-sm btn-info text-dark fw-bold px-4';
+        } else {
+            submitBtn.textContent = 'Commit Shipments & Convert to Base Stock';
+            submitBtn.className = 'btn btn-sm btn-success fw-bold px-4';
+        }
+    }
+}
+
+function openConfirmArrivalModal(pendingId) {
+    const order = pendingDeliveriesData.find(p => String(p.Pending_ID) === String(pendingId));
+    if (!order) {
+        alert('Could not load pending delivery details. Please refresh the page and try again.');
+        return;
+    }
+    activeArrivalOrder = order;
+
+    document.getElementById('arrivalPendingIdInput').value = order.Pending_ID;
+    document.getElementById('arrivalModalTitle').textContent = `Confirm Arrival — ${order.Pending_ID} (${order.Supplier})`;
+    document.getElementById('arrivalModalSubtitle').textContent =
+        `Ordered: ${order.Order_Date}` +
+        (order.Expected_Date ? ` | ETA: ${order.Expected_Date}` : '') +
+        (order.Delivery_Notes ? ` | Ref: ${order.Delivery_Notes}` : '');
+    document.getElementById('arrivalNotesInput').value = '';
+
+    const isPrepaidLogged = Number(order.Expense_Logged || 0) === 1;
+    const banner = document.getElementById('arrivalPaymentBanner');
+    const codRow = document.getElementById('arrivalCodFieldsRow');
+    const payMethodSel = document.getElementById('arrivalPayMethodSelect');
+    const shipInp = document.getElementById('arrivalShippingFeeInput');
+    const feeInp = document.getElementById('arrivalTransferFeeInput');
+
+    if (payMethodSel) {
+        const storedMethod = String(order.Payment_Method || 'Cash');
+        let matched = false;
+        Array.from(payMethodSel.options).forEach(opt => {
+            if (opt.value === storedMethod) matched = true;
+        });
+        payMethodSel.value = matched ? storedMethod : 'Cash';
+    }
+    if (shipInp) shipInp.value = Number(order.Shipping_Fee || 0).toFixed(2);
+    if (feeInp) feeInp.value = Number(order.Transfer_Fee || 0).toFixed(2);
+
+    if (isPrepaidLogged) {
+        if (banner) {
+            banner.className = 'alert alert-success py-2 px-3 small fw-bold mb-3';
+            banner.innerHTML = `Prepaid Online (${escapeHtml(order.Payment_Method || 'Prepaid')}): Expense of PHP ${Number(order.Total_Cash_Outlay || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} was already logged at checkout. Confirming arrival will add stock and update WAC <u>without</u> creating a duplicate expense.`;
+        }
+        if (codRow) codRow.classList.add('d-none');
+    } else {
+        if (banner) {
+            banner.className = 'alert alert-warning py-2 px-3 small fw-bold mb-3';
+            banner.innerHTML = `Cash on Delivery (COD): No expense was logged when ordered. Confirming arrival will add stock, update WAC, and post the Supplier Deliveries expense (plus any Shipping/Transfer fees below) today.`;
+        }
+        if (codRow) codRow.classList.remove('d-none');
+    }
+
+    const tbody = document.getElementById('arrivalItemsTbody');
+    tbody.innerHTML = '';
+
+    (order.lines || []).forEach(ln => {
+        const ordPacks = parseFloat(ln.Ordered_Packs || 0) || 0;
+        const packSize = parseFloat(ln.Pack_Size || 1) || 1;
+        const ordNet = parseFloat(ln.Net_Line_Cost || 0) || 0;
+        const unitNetPerPack = ordPacks > 0 ? (ordNet / ordPacks) : 0;
+
+        const tr = document.createElement('tr');
+        tr.className = 'arrival-item-row';
+        tr.setAttribute('data-pack-size', String(packSize));
+        tr.setAttribute('data-base-unit', ln.Base_Unit || 'pcs');
+        tr.setAttribute('data-unit-net', String(unitNetPerPack));
+
+        tr.innerHTML = `
+            <td>
+                <input type="hidden" name="item_row_id[]" value="${escapeHtml(ln.Item_Row_ID)}">
+                <div class="fw-bold text-white">${escapeHtml(ln.Ingredient_Name)}</div>
+                <small class="high-contrast-muted font-monospace">1 ${escapeHtml(ln.Purchase_Unit || 'pack')} = ${packSize} ${escapeHtml(ln.Base_Unit || 'pcs')}</small>
+            </td>
+            <td class="text-center font-monospace high-contrast-muted">${ordPacks} ${escapeHtml(ln.Purchase_Unit || 'pack')}</td>
+            <td>
+                <input type="number" step="any" min="0" name="actual_qty[]" value="${ordPacks}" required class="form-control form-control-sm bg-dark text-white border-info font-monospace text-center fw-bold arrival-qty-input" oninput="onArrivalQtyInput(this)">
+            </td>
+            <td class="text-end font-monospace text-success fw-bold arrival-base-cell">+${(ordPacks * packSize).toLocaleString()} ${escapeHtml(ln.Base_Unit || 'pcs')}</td>
+            <td>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-secondary border-secondary text-white fw-bold">&#8369;</span>
+                    <input type="number" step="0.01" min="0" name="actual_net_cost[]" value="${ordNet.toFixed(2)}" required class="form-control bg-dark text-white border-secondary font-monospace text-end fw-bold arrival-cost-input" oninput="onArrivalCostManualEdit(this)">
+                </div>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    recalcArrivalTotals();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('confirmArrivalModal')).show();
+}
+
+function onArrivalQtyInput(inp) {
+    const tr = inp.closest('tr');
+    if (!tr) return;
+    const qty = Math.max(0, parseFloat(inp.value || '0') || 0);
+    const unitNet = parseFloat(tr.getAttribute('data-unit-net') || '0') || 0;
+    const costInp = tr.querySelector('.arrival-cost-input');
+    if (costInp && costInp.dataset.manualCost !== 'true' && unitNet > 0) {
+        costInp.value = (qty * unitNet).toFixed(2);
+    }
+    recalcArrivalTotals();
+}
+
+function onArrivalCostManualEdit(inp) {
+    if (inp) inp.dataset.manualCost = 'true';
+    recalcArrivalTotals();
+}
+
+function recalcArrivalTotals() {
+    let totalPacks = 0.0;
+    let totalNet = 0.0;
+
+    document.querySelectorAll('#arrivalItemsTbody tr.arrival-item-row').forEach(tr => {
+        const qty = Math.max(0, parseFloat(tr.querySelector('.arrival-qty-input')?.value || '0') || 0);
+        const cost = Math.max(0, parseFloat(tr.querySelector('.arrival-cost-input')?.value || '0') || 0);
+        const packSize = parseFloat(tr.getAttribute('data-pack-size') || '1') || 1;
+        const baseUnit = tr.getAttribute('data-base-unit') || 'pcs';
+
+        totalPacks += qty;
+        totalNet += cost;
+
+        const baseCell = tr.querySelector('.arrival-base-cell');
+        if (baseCell) {
+            baseCell.textContent = `+${(qty * packSize).toLocaleString()} ${baseUnit}`;
+        }
+    });
+
+    const isPrepaidLogged = activeArrivalOrder && Number(activeArrivalOrder.Expense_Logged || 0) === 1;
+    const shipFee = Math.max(0, parseFloat(document.getElementById('arrivalShippingFeeInput')?.value || '0') || 0);
+    const xferFee = Math.max(0, parseFloat(document.getElementById('arrivalTransferFeeInput')?.value || '0') || 0);
+    const fmt = v => 'PHP ' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const elPacks = document.getElementById('arrivalTotalPacksDisplay');
+    const elNet = document.getElementById('arrivalTotalNetDisplay');
+    const elImpact = document.getElementById('arrivalExpenseImpactDisplay');
+    const elLabel = document.getElementById('arrivalFooterLabel');
+
+    if (elPacks) elPacks.textContent = Number.isInteger(totalPacks) ? totalPacks.toLocaleString() : totalPacks.toFixed(2);
+    if (elNet) elNet.textContent = fmt(totalNet);
+    if (elImpact && elLabel) {
+        if (isPrepaidLogged) {
+            elLabel.textContent = 'Expense Impact on Confirm';
+            elImpact.textContent = 'PHP 0.00 (Already Prepaid)';
+            elImpact.className = 'text-info fw-bold fs-6';
+        } else {
+            const totalCod = totalNet + shipFee + xferFee;
+            elLabel.textContent = 'COD Expense Posted Today';
+            elImpact.textContent = fmt(totalCod);
+            elImpact.className = 'text-warning fw-bold fs-6';
+        }
+    }
+}
+
+// ==========================================
 // 1. KITCHEN PREP & YIELD PRODUCTION
 // ==========================================
 function openPrepModalWithItem(itemId) {
     const selectNode = document.getElementById('prepItemSelectNode');
     if (selectNode) {
         selectNode.value = itemId;
+        syncSearchableSelectDisplay(selectNode);
         onPrepItemSelected(selectNode);
     }
     const modalEl = document.getElementById('logPrepModal');
@@ -980,7 +1875,7 @@ function onPrepItemSelected(selectNode) {
     if (unitBadge) unitBadge.textContent = selectedPreppedItem.Unit;
 
     if (!selectedPreppedItem.has_formula) {
-        if (note) note.innerHTML = `<span class="text-danger">Notice: No raw formula components mapped to ${selectedPreppedItem.Ingredient_Name}. Build its sub-recipe in the Recipes tab first.</span>`;
+        if (note) note.innerHTML = `<span class="text-danger">Notice: No raw formula components mapped to ${escapeHtml(selectedPreppedItem.Ingredient_Name)}. Build its sub-recipe in the Recipes tab first.</span>`;
         if (previewCard) previewCard.classList.add('d-none');
         if (submitBtn) submitBtn.disabled = true;
         if (actualInput) actualInput.value = '';
@@ -989,7 +1884,7 @@ function onPrepItemSelected(selectNode) {
     }
 
     if (submitBtn) submitBtn.disabled = false;
-    if (note) note.innerHTML = `Standard Master Recipe Yield: <b class="text-white">${selectedPreppedItem.Batch_Yield.toLocaleString()} ${selectedPreppedItem.Unit}</b> per 1.0 batch.`;
+    if (note) note.innerHTML = `Standard Master Recipe Yield: <b class="text-white">${selectedPreppedItem.Batch_Yield.toLocaleString()} ${escapeHtml(selectedPreppedItem.Unit)}</b> per 1.0 batch.`;
     
     if (batchInput) batchInput.value = '1.0';
     if (actualInput) actualInput.value = selectedPreppedItem.Batch_Yield;
@@ -1043,12 +1938,12 @@ function renderPrepDeductionPreview(batches) {
 
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td class="fw-bold text-white">${comp.name}</td>
+            <td class="fw-bold text-white">${escapeHtml(comp.name)}</td>
             <td class="text-end font-monospace ${isShort ? 'text-danger fw-bold' : 'text-warning'}">
-                -${totalNeeded.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${comp.unit}
+                -${totalNeeded.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${escapeHtml(comp.unit)}
             </td>
             <td class="text-end font-monospace text-high-contrast-muted">
-                ${comp.current_stock.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${comp.unit}
+                ${comp.current_stock.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${escapeHtml(comp.unit)}
             </td>
             <td class="text-center">
                 ${isShort 
@@ -1183,11 +2078,11 @@ function goToAuditStage2() {
         }
 
         tr.innerHTML = `
-            <td><b class="text-white">${item.name}</b></td>
-            <td class="text-end font-monospace text-high-contrast-muted">${item.book.toLocaleString(undefined, {minimumFractionDigits: 2})} ${item.unit}</td>
-            <td class="text-end font-monospace fw-bold text-white">${item.physical.toLocaleString(undefined, {minimumFractionDigits: 2})} ${item.unit}</td>
+            <td><b class="text-white">${escapeHtml(item.name)}</b></td>
+            <td class="text-end font-monospace text-high-contrast-muted">${item.book.toLocaleString(undefined, {minimumFractionDigits: 2})} ${escapeHtml(item.unit)}</td>
+            <td class="text-end font-monospace fw-bold text-white">${item.physical.toLocaleString(undefined, {minimumFractionDigits: 2})} ${escapeHtml(item.unit)}</td>
             <td class="text-end font-monospace fw-bold ${varianceColor}">
-                ${sign}${item.variance.toLocaleString(undefined, {minimumFractionDigits: 2})} ${item.unit}
+                ${sign}${item.variance.toLocaleString(undefined, {minimumFractionDigits: 2})} ${escapeHtml(item.unit)}
                 <div class="small high-contrast-muted" style="font-size:10px;">(${item.pctDiff.toFixed(1)}%)</div>
             </td>
             <td class="text-end font-monospace fw-bold ${costColor}">
@@ -1236,7 +2131,7 @@ function syncStage2ReasonToForm(itemIndex, textVal) {
 }
 
 // ==========================================
-// 3. SUPPLY INTAKE DYNAMIC MATRIX (PER-LINE SUPPLIER DISCOUNT, TRANSFER FEE & LIVE TOTALS)
+// 3. SUPPLY INTAKE DYNAMIC MATRIX (PER-LINE SUPPLIER DISCOUNT, SHIPPING/TRANSFER FEES & LIVE TOTALS)
 // ==========================================
 function setDeliveryQuickFee(val) {
     const feeInp = document.getElementById('delivTransferFeeInput');
@@ -1260,6 +2155,8 @@ function updateDeliveryRowMeta(node) {
     const selectedOption = select.options[select.selectedIndex];
     if (!selectedOption || !selectedOption.value) {
         summary.innerHTML = "";
+        packUnitBadge.textContent = 'base';
+        if (packLabel) packLabel.textContent = 'Packs In:';
         recalcDeliveryInvoiceTotals();
         return;
     }
@@ -1315,18 +2212,18 @@ function updateDeliveryRowMeta(node) {
     const baseCost = baseAdded > 0 ? (netCost / baseAdded) : 0.0;
     
     if (packs > 0) {
-        let note = `Converting ${packs} ${purchaseUnit}(s) of ${currentPackSize} ${baseUnit} = <b class="text-success">+${baseAdded.toLocaleString()} ${baseUnit}</b> added to stock`;
+        let note = `Converting ${packs} ${escapeHtml(purchaseUnit)}(s) of ${currentPackSize} ${escapeHtml(baseUnit)} = <b class="text-success">+${baseAdded.toLocaleString()} ${escapeHtml(baseUnit)}</b>`;
         if (rawDisc > 0 && defaultPackCost > 0 && costInput.dataset.manualOverride !== 'true') {
             note += ` | List: PHP ${grossListTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} <span class="text-warning">(-${rawDisc}% = -PHP ${discSavings.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})})</span>`;
         }
-        note += ` | Effective: <b class="text-info">PHP ${baseCost.toFixed(4)}/${baseUnit}</b>`;
+        note += ` | Effective: <b class="text-info">PHP ${baseCost.toFixed(4)}/${escapeHtml(baseUnit)}</b>`;
         if (Math.abs(currentPackSize - defaultPackSize) > 0.001) {
             note += ` <span class="badge bg-warning text-dark ms-1">Substitute Packaging Override</span>`;
         }
         summary.innerHTML = note;
     } else {
-        const listHint = defaultPackCost > 0 ? ` | Saved List: PHP ${defaultPackCost.toFixed(2)}/${purchaseUnit}` : '';
-        summary.innerHTML = `Default: 1 ${purchaseUnit} = ${defaultPackSize} ${baseUnit}${listHint}`;
+        const listHint = defaultPackCost > 0 ? ` | Saved List: PHP ${defaultPackCost.toFixed(2)}/${escapeHtml(purchaseUnit)}` : '';
+        summary.innerHTML = `Default: 1 ${escapeHtml(purchaseUnit)} = ${defaultPackSize} ${escapeHtml(baseUnit)}${listHint}`;
     }
 
     recalcDeliveryInvoiceTotals();
@@ -1371,8 +2268,10 @@ function recalcDeliveryInvoiceTotals() {
         }
     });
 
+    const shippingFee = Math.max(0.0, parseFloat(document.getElementById('delivShippingFeeInput')?.value || '0') || 0.0);
     const transferFee = Math.max(0.0, parseFloat(document.getElementById('delivTransferFeeInput')?.value || '0') || 0.0);
-    const totalOutflow = netTotal + transferFee;
+    const totalExtras = shippingFee + transferFee;
+    const totalOutflow = netTotal + totalExtras;
 
     const fmt = v => 'PHP ' + v.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const qtyDisp = Number.isInteger(totalQty) ? totalQty.toLocaleString() : totalQty.toLocaleString(undefined, {maximumFractionDigits: 2});
@@ -1390,9 +2289,12 @@ function recalcDeliveryInvoiceTotals() {
     if (elDisc) elDisc.textContent = '-' + fmt(totalDisc);
     if (elNet) elNet.textContent = fmt(netTotal);
     if (elOutflow) {
-        if (transferFee > 0.001) {
+        if (totalExtras > 0.001) {
+            const parts = [];
+            if (shippingFee > 0.001) parts.push(`Ship ${fmt(shippingFee)}`);
+            if (transferFee > 0.001) parts.push(`Fee ${fmt(transferFee)}`);
             elOutflow.classList.remove('d-none');
-            elOutflow.textContent = `+ Fee ${fmt(transferFee)} = Outflow: ${fmt(totalOutflow)}`;
+            elOutflow.textContent = `+ ${parts.join(' + ')} = Outflow: ${fmt(totalOutflow)}`;
         } else {
             elOutflow.classList.add('d-none');
             elOutflow.textContent = '';
@@ -1406,8 +2308,13 @@ function addNewDeliveryRowItem() {
     
     if (templateRow) {
         const newRow = templateRow.cloneNode(true);
-        newRow.querySelector('select').selectedIndex = 0;
+        const sel = newRow.querySelector('select.delivery-item-select');
+        if (sel) {
+            sel.selectedIndex = 0;
+            sel.value = '';
+        }
         newRow.querySelectorAll('input').forEach(input => {
+            if (input.classList.contains('scombo-input')) return;
             input.value = input.classList.contains('delivery-disc-pct') ? '0' : '';
             delete input.dataset.manualOverride;
         });
@@ -1416,6 +2323,9 @@ function addNewDeliveryRowItem() {
         if (qtyLabel) qtyLabel.textContent = 'Packs In:';
         newRow.querySelector('.delivery-calc-summary').innerHTML = '';
         container.appendChild(newRow);
+        if (sel) {
+            enhanceSearchableSelect(sel, true);
+        }
         recalcDeliveryInvoiceTotals();
     }
 }
@@ -1425,6 +2335,7 @@ function removeDeliveryRowItem(buttonNode) {
     const totalRows = container.querySelectorAll('.delivery-entry-row').length;
     
     if (totalRows > 1) {
+        closeActiveScombo(false);
         buttonNode.closest('.delivery-entry-row').remove();
         recalcDeliveryInvoiceTotals();
     } else {
@@ -1438,9 +2349,19 @@ function addWasteRowItem(containerId, rowClass) {
     
     if (templateRow) {
         const newRow = templateRow.cloneNode(true);
-        newRow.querySelector('select').selectedIndex = 0;
-        newRow.querySelectorAll('input').forEach(input => input.value = '');
+        const sel = newRow.querySelector('select');
+        if (sel) {
+            sel.selectedIndex = 0;
+            sel.value = '';
+        }
+        newRow.querySelectorAll('input').forEach(input => {
+            if (input.classList.contains('scombo-input')) return;
+            input.value = '';
+        });
         container.appendChild(newRow);
+        if (sel && sel.classList.contains('searchable-select')) {
+            enhanceSearchableSelect(sel, true);
+        }
     }
 }
 
@@ -1450,10 +2371,18 @@ function removeWasteRowItem(buttonNode, rowClass) {
     const totalRows = container.querySelectorAll('.' + rowClass).length;
     
     if (totalRows > 1) {
+        closeActiveScombo(false);
         row.remove();
     } else {
-        row.querySelector('select').selectedIndex = 0;
-        row.querySelectorAll('input').forEach(input => input.value = '');
+        const sel = row.querySelector('select');
+        if (sel) {
+            sel.selectedIndex = 0;
+            sel.value = '';
+            syncSearchableSelectDisplay(sel);
+        }
+        row.querySelectorAll('input').forEach(input => {
+            if (!input.classList.contains('scombo-input')) input.value = '';
+        });
     }
 }
 
@@ -1463,14 +2392,15 @@ function toggleWasteUIViews() {
     const prodBlock = document.getElementById('wasteProductListBlock');
     if (!radioIng || !ingBlock || !prodBlock) return;
     
+    closeActiveScombo(false);
     if (radioIng.checked) {
         ingBlock.classList.remove('d-none');
         prodBlock.classList.add('d-none');
-        prodBlock.querySelectorAll('select, input').forEach(el => el.removeAttribute('required'));
+        prodBlock.querySelectorAll('select, input:not(.scombo-input)').forEach(el => el.removeAttribute('required'));
     } else {
         ingBlock.classList.add('d-none');
         prodBlock.classList.remove('d-none');
-        prodBlock.querySelectorAll('select, input').forEach(el => el.setAttribute('required', 'required'));
+        prodBlock.querySelectorAll('select, input:not(.scombo-input)').forEach(el => el.setAttribute('required', 'required'));
     }
 }
 
@@ -1526,7 +2456,9 @@ function clearAllStationChecks() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    initAllSearchableSelects(document);
     togglePrintModalOptions();
+    toggleReceiveTransitMode();
     recalcDeliveryInvoiceTotals();
 });
 </script>

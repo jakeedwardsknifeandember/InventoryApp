@@ -1,0 +1,776 @@
+{% extends "consultancy_base.html" %}
+{% block title %}Shared Calendar | Knife &amp; Ember Consultancy{% endblock %}
+
+{% block styles %}
+<style>
+    .cal-toolbar {
+        background-color: #0b0c0f;
+        border: 1px solid #262830;
+        border-left: 4px solid #991b1b;
+        border-radius: 9px;
+        padding: 12px 14px;
+        margin-bottom: 18px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+    }
+    .cal-month-title {
+        font-family: var(--ke-serif);
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: #ffffff;
+        min-width: 190px;
+        text-align: center;
+    }
+    .cal-grid-wrap {
+        background-color: #131418;
+        border: 1px solid #262830;
+        border-radius: 10px;
+        overflow: hidden;
+        margin-bottom: 22px;
+    }
+    .cal-grid-header {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        background-color: #0b0c0f;
+        border-bottom: 1px solid #262830;
+    }
+    .cal-grid-header div {
+        padding: 9px 10px;
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: #9ca3af;
+        text-align: center;
+        border-right: 1px solid #1e2028;
+    }
+    .cal-grid-header div:last-child { border-right: none; }
+    .cal-week-row {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        border-bottom: 1px solid #20222a;
+    }
+    .cal-week-row:last-child { border-bottom: none; }
+    .cal-day-cell {
+        min-height: 124px;
+        padding: 7px;
+        border-right: 1px solid #20222a;
+        background-color: #131418;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        position: relative;
+    }
+    .cal-day-cell:last-child { border-right: none; }
+    .cal-day-cell.out-month {
+        background-color: #0d0e12;
+        opacity: 0.52;
+    }
+    .cal-day-cell.is-today {
+        background-color: rgba(153, 27, 27, 0.11);
+        box-shadow: inset 0 0 0 1px #991b1b;
+    }
+    .cal-day-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 2px;
+    }
+    .cal-day-num {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #d1d5db;
+        padding: 1px 6px;
+        border-radius: 4px;
+    }
+    .cal-day-cell.is-today .cal-day-num {
+        background-color: #991b1b;
+        color: #ffffff;
+    }
+    .cal-day-add-btn {
+        background: transparent;
+        border: 1px solid transparent;
+        color: #6b7280;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1;
+        padding: 1px 5px;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+    .cal-day-cell:hover .cal-day-add-btn {
+        color: #fca5a5;
+        border-color: #3a191b;
+        background-color: #0b0c0f;
+    }
+    .cal-pill {
+        display: block;
+        width: 100%;
+        text-align: left;
+        border: 1px solid transparent;
+        border-left: 3px solid #991b1b;
+        border-radius: 4px;
+        padding: 3px 6px;
+        font-size: 10.5px;
+        line-height: 1.3;
+        color: #f3f4f6;
+        background-color: rgba(153, 27, 27, 0.22);
+        cursor: pointer;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        transition: filter 0.12s ease;
+    }
+    .cal-pill:hover { filter: brightness(1.18); }
+    .cal-pill.c-crimson {
+        background-color: rgba(153, 27, 27, 0.24);
+        border-color: rgba(153, 27, 27, 0.45);
+        border-left-color: #dc2626;
+        color: #fecaca;
+    }
+    .cal-pill.c-emerald {
+        background-color: rgba(16, 185, 129, 0.16);
+        border-color: rgba(16, 185, 129, 0.4);
+        border-left-color: #10b981;
+        color: #a7f3d0;
+    }
+    .cal-pill.c-amber {
+        background-color: rgba(245, 158, 11, 0.16);
+        border-color: rgba(245, 158, 11, 0.45);
+        border-left-color: #f59e0b;
+        color: #fde68a;
+    }
+    .cal-pill.c-blue {
+        background-color: rgba(59, 130, 246, 0.18);
+        border-color: rgba(59, 130, 246, 0.45);
+        border-left-color: #3b82f6;
+        color: #bfdbfe;
+    }
+    .cal-pill.c-purple {
+        background-color: rgba(168, 85, 247, 0.18);
+        border-color: rgba(168, 85, 247, 0.45);
+        border-left-color: #a855f7;
+        color: #e9d5ff;
+    }
+    .cal-pill.c-slate {
+        background-color: rgba(107, 114, 128, 0.2);
+        border-color: rgba(107, 114, 128, 0.45);
+        border-left-color: #9ca3af;
+        color: #e5e7eb;
+    }
+    .cal-pill.c-muted {
+        background-color: rgba(75, 85, 99, 0.15);
+        border-color: #2c2f3a;
+        border-left-color: #6b7280;
+        color: #9ca3af;
+        text-decoration: line-through;
+    }
+    .cal-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-size: 11px;
+        color: #9ca3af;
+        align-items: center;
+    }
+    .cal-dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 2px;
+        margin-right: 4px;
+    }
+    .agenda-day-card {
+        background-color: #131418;
+        border: 1px solid #262830;
+        border-left: 4px solid #991b1b;
+        border-radius: 9px;
+        margin-bottom: 14px;
+        overflow: hidden;
+    }
+    .agenda-day-card.is-today {
+        border-left-color: #10b981;
+    }
+    .agenda-day-head {
+        background-color: #0b0c0f;
+        border-bottom: 1px solid #262830;
+        padding: 10px 15px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .upcoming-item {
+        background-color: #0b0c0f;
+        border: 1px solid #22242c;
+        border-left: 3px solid #991b1b;
+        border-radius: 7px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        cursor: pointer;
+    }
+    .upcoming-item:hover {
+        border-color: #3c3f4c;
+        background-color: #101217;
+    }
+    .upcoming-item.c-emerald { border-left-color: #10b981; }
+    .upcoming-item.c-amber { border-left-color: #f59e0b; }
+    .upcoming-item.c-blue { border-left-color: #3b82f6; }
+    .upcoming-item.c-purple { border-left-color: #a855f7; }
+    .upcoming-item.c-slate { border-left-color: #9ca3af; }
+    @media (max-width: 900px) {
+        .cal-grid-wrap { overflow-x: auto; }
+        .cal-grid-header, .cal-week-row { min-width: 720px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid #262830;">
+    <div>
+        <div style="font-size: 10px; font-weight: 700; letter-spacing: 2.2px; color: #b02a2e; text-transform: uppercase; margin-bottom: 4px;">
+            Knife &amp; Ember Shared Schedule
+        </div>
+        <h1 class="ke-page-title">Client Visit &amp; Training Calendar</h1>
+        <div class="ke-page-subtitle">Auto-synced with Project Checklist training days, Target Launch dates, monthly Food Safety Retainer visits &amp; custom site visits/calls.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-ke-primary" onclick="openAddEventModal('{{ today_iso }}')">+ Add Site Visit / Call</button>
+        <a href="/consultancy/calendar/export-ics?month={{ month_iso }}&pdc={{ 'yes' if show_pdc else 'no' }}" class="btn btn-ke-outline">Export .ics</a>
+        <div class="btn-group">
+            <a href="/consultancy/calendar/print?month={{ month_iso }}&pdc={{ 'yes' if show_pdc else 'no' }}" target="_blank" class="btn btn-ke-outline">Print Month</a>
+            <button type="button" class="btn btn-ke-outline dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false"></button>
+            <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end">
+                <li><a class="dropdown-item small" href="/consultancy/calendar/print?month={{ month_iso }}&pdc={{ 'yes' if show_pdc else 'no' }}" target="_blank">Full Team Monthly Schedule (A4)</a></li>
+                <li><a class="dropdown-item small" href="/consultancy/calendar/print?month={{ month_iso }}&client_safe=yes" target="_blank">Client-Safe Schedule (No Internal/AR)</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item small" href="/consultancy/calendar/print?month={{ month_iso }}&partner_filter=Jake" target="_blank">Jake's Monthly Schedule</a></li>
+                <li><a class="dropdown-item small" href="/consultancy/calendar/print?month={{ month_iso }}&partner_filter=Myrvyne" target="_blank">Myrvyne's Monthly Schedule</a></li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- KPI ROW -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">{{ month_label }} Events</div>
+            <div class="hq-kpi-value">{{ kpis.month_total }}</div>
+            <div class="hq-kpi-foot">{{ kpis.upcoming_14d }} scheduled in next 14 days</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">On-Site Training Days</div>
+            <div class="hq-kpi-value" style="color: #fca5a5;">{{ kpis.training_days }}</div>
+            <div class="hq-kpi-foot">Launches this month: <b class="text-white">{{ kpis.launches }}</b></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Food Safety Retainers</div>
+            <div class="hq-kpi-value" style="color: #fcd34d;">{{ kpis.retainer_visits }}</div>
+            <div class="hq-kpi-foot">Auto-projected from Signed/Active contracts</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hq-kpi-card">
+            <div class="hq-kpi-label">Visits, Calls &amp; R&amp;D</div>
+            <div class="hq-kpi-value" style="color: #93c5fd;">{{ kpis.site_visits_calls }}</div>
+            <div class="hq-kpi-foot">Custom appointments &amp; tastings</div>
+        </div>
+    </div>
+</div>
+
+<!-- CALENDAR NAVIGATION & FILTER TOOLBAR -->
+<div class="cal-toolbar">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <a href="/consultancy/calendar?month={{ prev_month }}&view={{ active_view }}&pdc={{ 'yes' if show_pdc else 'no' }}" class="btn btn-ke-outline btn-ke-sm">&larr; Prev</a>
+        <div class="cal-month-title">{{ month_label }}</div>
+        <a href="/consultancy/calendar?month={{ next_month }}&view={{ active_view }}&pdc={{ 'yes' if show_pdc else 'no' }}" class="btn btn-ke-outline btn-ke-sm">Next &rarr;</a>
+        <a href="/consultancy/calendar?month={{ today_month }}&view={{ active_view }}&pdc={{ 'yes' if show_pdc else 'no' }}" class="btn btn-ke-outline btn-ke-sm">Today</a>
+    </div>
+
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <select id="calSourceFilter" class="form-select form-select-sm ke-select" style="width: auto;" onchange="applyCalendarFilters()">
+            <option value="ALL">All Event Sources</option>
+            {% for sk, sl in source_labels.items() %}
+                <option value="{{ sk }}">{{ sl }}</option>
+            {% endfor %}
+        </select>
+        <select id="calPartnerFilter" class="form-select form-select-sm ke-select" style="width: auto;" onchange="applyCalendarFilters()">
+            <option value="ALL">All Partners</option>
+            {% for po in partner_options %}
+                <option value="{{ po }}">{{ po }}</option>
+            {% endfor %}
+        </select>
+        <a href="/consultancy/calendar?month={{ month_iso }}&view={{ active_view }}&pdc={{ 'no' if show_pdc else 'yes' }}"
+           class="btn btn-ke-sm {{ 'btn-ke-primary' if show_pdc else 'btn-ke-outline' }}"
+           title="Overlay pending KE Shared Fund receivables & PDC due dates (private solo ledgers are never shown)">
+            {{ 'Hide' if show_pdc else 'Show' }} KE PDCs
+        </a>
+        <div class="btn-group">
+            <a href="/consultancy/calendar?month={{ month_iso }}&view=month&pdc={{ 'yes' if show_pdc else 'no' }}" class="btn btn-ke-sm {{ 'btn-ke-primary' if active_view == 'month' else 'btn-ke-outline' }}">Month</a>
+            <a href="/consultancy/calendar?month={{ month_iso }}&view=agenda&pdc={{ 'yes' if show_pdc else 'no' }}" class="btn btn-ke-sm {{ 'btn-ke-primary' if active_view == 'agenda' else 'btn-ke-outline' }}">Agenda</a>
+        </div>
+    </div>
+</div>
+
+<!-- LEGEND -->
+<div class="cal-legend mb-3 px-1">
+    <span><i class="cal-dot" style="background: #dc2626;"></i>Training Day (Checklist)</span>
+    <span><i class="cal-dot" style="background: #10b981;"></i>Target Launch / Completed</span>
+    <span><i class="cal-dot" style="background: #f59e0b;"></i>Food Safety Retainer / Pre-Opening Gate</span>
+    <span><i class="cal-dot" style="background: #3b82f6;"></i>Client Site Visit / Call</span>
+    <span><i class="cal-dot" style="background: #a855f7;"></i>R&amp;D Tasting / KE PDC Due</span>
+    <span class="ms-auto small ke-muted">Click any day's <b>+</b> to schedule, or click an event pill to view/edit.</span>
+</div>
+
+<div class="row g-4">
+    <div class="col-xl-9">
+        {% if active_view == 'month' %}
+        <!-- ================================================================== -->
+        <!-- MONTHLY GRID VIEW (SUNDAY-FIRST, PH STANDARD)                      -->
+        <!-- ================================================================== -->
+        <div class="cal-grid-wrap">
+            <div class="cal-grid-header">
+                <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+            </div>
+            {% for wk in calendar_weeks %}
+            <div class="cal-week-row">
+                {% for cell in wk %}
+                <div class="cal-day-cell {{ 'out-month' if not cell.in_month else '' }} {{ 'is-today' if cell.is_today else '' }}">
+                    <div class="cal-day-top">
+                        <span class="cal-day-num">{{ cell.day_num }}</span>
+                        <button type="button" class="cal-day-add-btn" title="Add visit or call on {{ cell.iso }}" onclick="openAddEventModal('{{ cell.iso }}')">+</button>
+                    </div>
+                    {% for ev in cell.day_events %}
+                    <button type="button"
+                            class="cal-pill c-{{ ev.color_key }} cal-filterable"
+                            data-source="{{ ev.source }}"
+                            data-partner="{{ ev.assigned_partner }}"
+                            data-search="{{ (ev.title ~ ' ' ~ ev.client_name ~ ' ' ~ ev.location ~ ' ' ~ ev.notes)|lower|e }}"
+                            title="{{ ev.time_label }} — {{ ev.title }}"
+                            onclick="openEventDetail('{{ ev.uid|e }}')">
+                        {% if ev.start_time %}<span style="opacity:0.78;">{{ ev.start_time }}</span> {% endif %}{{ ev.title }}
+                    </button>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+
+        {% else %}
+        <!-- ================================================================== -->
+        <!-- CHRONOLOGICAL AGENDA VIEW                                          -->
+        <!-- ================================================================== -->
+        <div class="hq-card p-3 mb-3">
+            <input type="text" id="agendaSearch" class="form-control form-control-sm ke-input" placeholder="Live search agenda by client, location, title, notes..." oninput="applyCalendarFilters()">
+        </div>
+
+        {% if agenda_days %}
+            {% for day in agenda_days %}
+            <div class="agenda-day-card {{ 'is-today' if day.is_today else '' }}" data-agenda-day="{{ day.iso }}">
+                <div class="agenda-day-head">
+                    <div>
+                        <span class="fw-bold text-white">{{ day.pretty_date }}</span>
+                        <span class="small ke-muted ms-2">{{ day.weekday }}</span>
+                        {% if day.is_today %}<span class="ke-badge-ok ms-2">Today</span>{% endif %}
+                    </div>
+                    <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openAddEventModal('{{ day.iso }}')">+ Add on Day</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hq m-0">
+                        <tbody>
+                            {% for ev in day.day_events %}
+                            <tr class="cal-filterable"
+                                data-source="{{ ev.source }}"
+                                data-partner="{{ ev.assigned_partner }}"
+                                data-search="{{ (ev.title ~ ' ' ~ ev.client_name ~ ' ' ~ ev.location ~ ' ' ~ ev.notes)|lower|e }}">
+                                <td style="width: 125px;" class="font-monospace small ke-muted">{{ ev.time_label }}</td>
+                                <td style="width: 150px;">
+                                    <span class="cal-pill c-{{ ev.color_key }}" style="display:inline-block; width:auto; cursor:default;">{{ ev.source_label }}</span>
+                                </td>
+                                <td>
+                                    <div class="fw-bold text-white">{{ ev.title }}</div>
+                                    <div class="small ke-muted">
+                                        {% if ev.location %}{{ ev.location }} &bull; {% endif %}Assigned: <b class="text-white">{{ ev.assigned_partner }}</b>
+                                        {% if ev.notes %} &bull; {{ ev.notes }}{% endif %}
+                                    </div>
+                                </td>
+                                <td style="width: 95px;">
+                                    <span class="{{ 'ke-badge-ok' if ev.status == 'Completed' else ('ke-badge-crimson' if ev.status == 'Cancelled' else 'ke-badge-dark') }}">{{ ev.status }}</span>
+                                </td>
+                                <td class="text-end" style="width: 185px;">
+                                    <button type="button" class="btn btn-ke-outline btn-ke-sm" onclick="openEventDetail('{{ ev.uid|e }}')">Details</button>
+                                    {% if ev.link_url %}
+                                        <a href="{{ ev.link_url }}" class="btn btn-ke-outline btn-ke-sm">{{ ev.link_label }}</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+        <div class="hq-card text-center py-5">
+            <h5 class="ke-section-title mb-2">No Events Scheduled for {{ month_label }}</h5>
+            <p class="ke-muted mb-3">Schedule a custom client site visit or call, or add target dates inside your Project Checklists and Retainer Agreements.</p>
+            <button type="button" class="btn btn-ke-primary" onclick="openAddEventModal('{{ month_iso }}-01')">+ Add Event in {{ month_label }}</button>
+        </div>
+        {% endif %}
+        {% endif %}
+    </div>
+
+    <!-- RIGHT RAIL: UPCOMING 14 DAYS & QUICK ACTIONS -->
+    <div class="col-xl-3">
+        <div class="hq-card p-3">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="ke-section-title m-0" style="font-size: 13px;">Next 14 Days ({{ upcoming_events|length }})</h6>
+                <span class="small font-monospace ke-muted">{{ today_iso }}</span>
+            </div>
+            {% for ev in upcoming_events[:12] %}
+            <div class="upcoming-item c-{{ ev.color_key }}" onclick="openEventDetail('{{ ev.uid|e }}')">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="font-monospace small text-white fw-bold">{{ ev.date }}</span>
+                    <span class="small ke-muted" style="font-size: 10px;">{{ ev.time_label }}</span>
+                </div>
+                <div class="small fw-bold text-white" style="line-height: 1.3;">{{ ev.title }}</div>
+                <div class="small ke-muted mt-1" style="font-size: 10.5px;">
+                    {{ ev.source_label }} &bull; {{ ev.assigned_partner }}
+                </div>
+            </div>
+            {% else %}
+            <div class="small ke-muted text-center py-4">Clear calendar for the next 14 days.</div>
+            {% endfor %}
+        </div>
+
+        <div class="hq-card p-3">
+            <h6 class="ke-section-title mb-2" style="font-size: 12.5px;">Auto-Sync Sources</h6>
+            <ul class="small ke-muted ps-3 mb-0" style="line-height: 1.6;">
+                <li><b class="text-white">Training Days:</b> Pulled live from dated stages in <a href="/consultancy/checklists" class="text-decoration-none" style="color:#fca5a5;">Project Checklists</a>.</li>
+                <li><b class="text-white">Target Launches:</b> Pulled from each checklist's Launch Date.</li>
+                <li><b class="text-white">Food Safety Retainers:</b> Auto-projected monthly from Signed/Active Retainers in <a href="/consultancy/proposals" class="text-decoration-none" style="color:#fcd34d;">Proposals</a>. Click any retainer pill to confirm, reschedule, or mark done.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 1: ADD / EDIT CUSTOM EVENT OR PIN RETAINER VISIT                 -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="eventFormModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <form method="post" action="/consultancy/calendar">
+                <input type="hidden" name="action_type" id="efActionType" value="add_event">
+                <input type="hidden" name="event_id" id="efEventId" value="">
+                <input type="hidden" name="source_key" id="efSourceKey" value="">
+                <input type="hidden" name="return_month" value="{{ month_iso }}">
+                <input type="hidden" name="return_view" value="{{ active_view }}">
+                <input type="hidden" name="return_pdc" value="{{ 'yes' if show_pdc else 'no' }}">
+
+                <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                    <h5 class="ke-section-title m-0" id="efModalTitle">Schedule Client Visit / Call</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label-hq">Event Title *</label>
+                            <input type="text" name="title" id="efTitle" required placeholder="e.g. Site Layout Walkthrough — Cafe Silvina" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Event Category *</label>
+                            <select name="event_type" id="efType" class="form-select ke-select fw-bold">
+                                {% for tk, tv in custom_event_types.items() %}
+                                    <option value="{{ tk }}">{{ tv }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Date *</label>
+                            <input type="date" name="event_date" id="efDate" required class="form-control ke-input">
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label-hq">Start Time (Optional)</label>
+                            <input type="time" name="start_time" id="efStart" class="form-control ke-input">
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label-hq">End Time (Optional)</label>
+                            <input type="time" name="end_time" id="efEnd" class="form-control ke-input">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Client / Store Name</label>
+                            <input type="text" name="client_name" id="efClient" placeholder="e.g. Riva Cafe / Anesi" class="form-control ke-input">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Location / Call Link</label>
+                            <input type="text" name="location" id="efLocation" placeholder="Store address or Google Meet / Zoom link" class="form-control ke-input">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Assigned Partner</label>
+                            <select name="assigned_partner" id="efPartner" class="form-select ke-select">
+                                {% for po in partner_options %}
+                                    <option value="{{ po }}">{{ po }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Status</label>
+                            <select name="status" id="efStatus" class="form-select ke-select">
+                                {% for st_o in event_statuses %}
+                                    <option value="{{ st_o }}">{{ st_o }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-hq">Link Checklist (Optional)</label>
+                            <select name="linked_project_id" id="efLinkedProj" class="form-select ke-select">
+                                <option value="">-- None --</option>
+                                {% for cp in checklist_options %}
+                                    <option value="{{ cp.Project_ID }}">{{ cp.Project_Code }} — {{ cp.Client_Name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Link Proposal / Retainer (Optional)</label>
+                            <select name="linked_proposal_id" id="efLinkedProp" class="form-select ke-select">
+                                <option value="">-- None --</option>
+                                {% for pr in proposal_options %}
+                                    <option value="{{ pr.Proposal_ID }}">{{ pr.Proposal_Code }} — {{ pr.Client_Company }} ({{ pr.Engagement_Type }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-hq">Agenda / Field Notes</label>
+                            <input type="text" name="notes" id="efNotes" placeholder="Key agenda points, travel notes, or equipment to bring" class="form-control ke-input">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-hq-footer text-end">
+                    <button type="button" class="btn btn-ke-outline me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ke-primary" id="efSubmitBtn">Save to Calendar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: EVENT INSPECTOR (VIEW / COMPLETE / RESCHEDULE / DEEP-LINK)    -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="eventDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-hq-content">
+            <div class="modal-hq-header d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="ke-badge-crimson mb-1" id="edSourceBadge">Event</span>
+                    <h5 class="ke-section-title m-0" id="edTitle">Event Details</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-2 small mb-3">
+                    <div class="col-6"><span class="ke-muted">Date:</span> <b class="text-white font-monospace" id="edDate"></b></div>
+                    <div class="col-6"><span class="ke-muted">Time:</span> <b class="text-white" id="edTime"></b></div>
+                    <div class="col-6"><span class="ke-muted">Client:</span> <b class="text-white" id="edClient"></b></div>
+                    <div class="col-6"><span class="ke-muted">Assigned:</span> <b class="text-white" id="edPartner"></b></div>
+                    <div class="col-6"><span class="ke-muted">Status:</span> <b class="text-white" id="edStatus"></b></div>
+                    <div class="col-12"><span class="ke-muted">Location:</span> <span class="text-white" id="edLocation"></span></div>
+                </div>
+                <div class="p-3 rounded small ke-muted" style="background: #0b0c0f; border: 1px solid #262830;" id="edNotes"></div>
+            </div>
+            <div class="modal-hq-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div id="edLeftActions" class="d-flex gap-2 flex-wrap"></div>
+                <div id="edRightActions" class="d-flex gap-2 flex-wrap"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- HIDDEN FORMS FOR QUICK STATUS / DELETE -->
+<form method="post" action="/consultancy/calendar" id="quickStatusForm" class="d-none">
+    <input type="hidden" name="action_type" value="quick_status">
+    <input type="hidden" name="event_id" id="qsEventId">
+    <input type="hidden" name="status" id="qsStatus">
+    <input type="hidden" name="return_month" value="{{ month_iso }}">
+    <input type="hidden" name="return_view" value="{{ active_view }}">
+    <input type="hidden" name="return_pdc" value="{{ 'yes' if show_pdc else 'no' }}">
+</form>
+
+<form method="post" action="/consultancy/calendar" id="deleteEventForm" class="d-none">
+    <input type="hidden" name="action_type" value="delete_event">
+    <input type="hidden" name="event_id" id="delEventId">
+    <input type="hidden" name="return_month" value="{{ month_iso }}">
+    <input type="hidden" name="return_view" value="{{ active_view }}">
+    <input type="hidden" name="return_pdc" value="{{ 'yes' if show_pdc else 'no' }}">
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const eventsMap = {{ events_map|tojson }};
+
+function openAddEventModal(dateIso) {
+    document.getElementById('efActionType').value = 'add_event';
+    document.getElementById('efEventId').value = '';
+    document.getElementById('efSourceKey').value = '';
+    document.getElementById('efModalTitle').textContent = 'Schedule Client Visit / Call';
+    document.getElementById('efSubmitBtn').textContent = 'Save to Calendar';
+    document.getElementById('efTitle').value = '';
+    document.getElementById('efType').value = 'SITE_VISIT';
+    document.getElementById('efDate').value = dateIso || '{{ today_iso }}';
+    document.getElementById('efStart').value = '10:00';
+    document.getElementById('efEnd').value = '12:00';
+    document.getElementById('efClient').value = '';
+    document.getElementById('efLocation').value = '';
+    document.getElementById('efPartner').value = 'Both Partners';
+    document.getElementById('efStatus').value = 'Scheduled';
+    document.getElementById('efLinkedProj').value = '';
+    document.getElementById('efLinkedProp').value = '';
+    document.getElementById('efNotes').value = '';
+    new bootstrap.Modal(document.getElementById('eventFormModal')).show();
+}
+
+function openEditEventModal(uid) {
+    const ev = eventsMap[uid];
+    if (!ev) return;
+    const isPin = !!ev.is_retainer_virtual;
+    document.getElementById('efActionType').value = isPin ? 'pin_retainer_visit' : 'edit_event';
+    document.getElementById('efEventId').value = ev.event_id || '';
+    document.getElementById('efSourceKey').value = ev.source_key || '';
+    document.getElementById('efModalTitle').textContent = isPin ? 'Confirm / Reschedule Retainer Visit' : `Edit Event (${ev.event_id})`;
+    document.getElementById('efSubmitBtn').textContent = isPin ? 'Confirm & Save Visit' : 'Update Event';
+    document.getElementById('efTitle').value = ev.title || '';
+    document.getElementById('efType').value = ev.event_type || 'SITE_VISIT';
+    document.getElementById('efDate').value = ev.date || '{{ today_iso }}';
+    document.getElementById('efStart').value = ev.start_time || '';
+    document.getElementById('efEnd').value = ev.end_time || '';
+    document.getElementById('efClient').value = ev.client_name || '';
+    document.getElementById('efLocation').value = ev.location || '';
+    document.getElementById('efPartner').value = ev.assigned_partner || 'Both Partners';
+    document.getElementById('efStatus').value = isPin ? 'Confirmed' : (ev.status || 'Scheduled');
+    document.getElementById('efLinkedProj').value = ev.linked_project_id || '';
+    document.getElementById('efLinkedProp').value = ev.linked_proposal_id || '';
+    document.getElementById('efNotes').value = ev.notes || '';
+
+    const detEl = document.getElementById('eventDetailModal');
+    const detInst = bootstrap.Modal.getInstance(detEl);
+    if (detInst) detInst.hide();
+    new bootstrap.Modal(document.getElementById('eventFormModal')).show();
+}
+
+function submitQuickStatus(eventId, statusVal) {
+    document.getElementById('qsEventId').value = eventId;
+    document.getElementById('qsStatus').value = statusVal;
+    document.getElementById('quickStatusForm').submit();
+}
+
+function submitDeleteEvent(eventId, title) {
+    if (!confirm(`Delete calendar event "${title}"?`)) return;
+    document.getElementById('delEventId').value = eventId;
+    document.getElementById('deleteEventForm').submit();
+}
+
+function openEventDetail(uid) {
+    const ev = eventsMap[uid];
+    if (!ev) return;
+    document.getElementById('edSourceBadge').textContent = ev.source_label || 'Event';
+    document.getElementById('edTitle').textContent = ev.title || '';
+    document.getElementById('edDate').textContent = ev.date || '';
+    document.getElementById('edTime').textContent = ev.time_label || 'All Day';
+    document.getElementById('edClient').textContent = ev.client_name || '—';
+    document.getElementById('edPartner').textContent = ev.assigned_partner || 'Both Partners';
+    document.getElementById('edStatus').textContent = ev.status || 'Scheduled';
+    document.getElementById('edLocation').textContent = ev.location || '—';
+    document.getElementById('edNotes').textContent = ev.notes || 'No additional notes recorded.';
+
+    const leftBox = document.getElementById('edLeftActions');
+    const rightBox = document.getElementById('edRightActions');
+    leftBox.innerHTML = '';
+    rightBox.innerHTML = '';
+
+    if (ev.editable && ev.event_id) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-ke-crimson-outline btn-ke-sm';
+        delBtn.textContent = 'Delete';
+        delBtn.onclick = () => submitDeleteEvent(ev.event_id, ev.title);
+        leftBox.appendChild(delBtn);
+
+        if (ev.status !== 'Completed') {
+            const doneBtn = document.createElement('button');
+            doneBtn.type = 'button';
+            doneBtn.className = 'btn btn-ke-outline btn-ke-sm';
+            doneBtn.style.borderColor = 'rgba(16,185,129,0.5)';
+            doneBtn.style.color = '#6ee7b7';
+            doneBtn.textContent = 'Mark Completed';
+            doneBtn.onclick = () => submitQuickStatus(ev.event_id, 'Completed');
+            rightBox.appendChild(doneBtn);
+        }
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn btn-ke-primary btn-ke-sm';
+        editBtn.textContent = 'Edit';
+        editBtn.onclick = () => openEditEventModal(uid);
+        rightBox.appendChild(editBtn);
+    } else if (ev.is_retainer_virtual) {
+        const pinBtn = document.createElement('button');
+        pinBtn.type = 'button';
+        pinBtn.className = 'btn btn-ke-primary btn-ke-sm';
+        pinBtn.textContent = 'Confirm / Reschedule / Log Visit';
+        pinBtn.onclick = () => openEditEventModal(uid);
+        rightBox.appendChild(pinBtn);
+    }
+
+    if (ev.link_url) {
+        const lnk = document.createElement('a');
+        lnk.href = ev.link_url;
+        lnk.className = 'btn btn-ke-outline btn-ke-sm';
+        lnk.textContent = ev.link_label || 'Open Source';
+        leftBox.appendChild(lnk);
+    }
+
+    new bootstrap.Modal(document.getElementById('eventDetailModal')).show();
+}
+
+function applyCalendarFilters() {
+    const srcF = document.getElementById('calSourceFilter')?.value || 'ALL';
+    const partF = document.getElementById('calPartnerFilter')?.value || 'ALL';
+    const q = (document.getElementById('agendaSearch')?.value || '').trim().toLowerCase();
+
+    document.querySelectorAll('.cal-filterable').forEach(el => {
+        let ok = true;
+        if (srcF !== 'ALL' && el.getAttribute('data-source') !== srcF) ok = false;
+        if (ok && partF !== 'ALL') {
+            const p = el.getAttribute('data-partner') || '';
+            if (p !== partF && p !== 'Both Partners') ok = false;
+        }
+        if (ok && q && !(el.getAttribute('data-search') || '').includes(q)) ok = false;
+        el.classList.toggle('d-none', !ok);
+    });
+
+    // Hide empty agenda day cards when filtering
+    document.querySelectorAll('.agenda-day-card').forEach(card => {
+        const visRows = card.querySelectorAll('tr.cal-filterable:not(.d-none)').length;
+        card.classList.toggle('d-none', visRows === 0);
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ parent_name if initial_view_mode == 'grouped' else recipe.Recipe_Name }} — Knife &amp; Ember Recipe Card</title>
+    <link rel="icon" type="image/png" href="/static/logo.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 8mm;
+        }
+        body {
+            background: radial-gradient(circle at 50% 0%, #26080b 0%, #140607 40%, #0c0506 100%);
+            color: #131418;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .print-toolbar {
+            max-width: 794px;
+            margin: 0 auto 14px auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: #131418;
+            border: 1px solid #262830;
+            border-top: 3px solid #991b1b;
+            border-radius: 10px;
+            padding: 13px 16px;
+            color: #ffffff;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+        .toolbar-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .toolbar-divider {
+            border-top: 1px solid #262830;
+            padding-top: 9px;
+        }
+        .toolbar-label {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.9px;
+            color: #fca5a5;
+        }
+        .a4-status-badge {
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 5px;
+            letter-spacing: 0.4px;
+        }
+        .a4-status-ok {
+            background: rgba(16, 185, 129, 0.16);
+            border: 1px solid rgba(16, 185, 129, 0.45);
+            color: #6ee7b7;
+        }
+        .a4-status-scaled {
+            background: rgba(245, 158, 11, 0.16);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            color: #fcd34d;
+        }
+        .a4-status-multi {
+            background: rgba(153, 27, 27, 0.22);
+            border: 1px solid #7f1d1d;
+            color: #fca5a5;
+        }
+        .btn-ke-print {
+            background-color: #991b1b;
+            border: 1px solid #991b1b;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.9px;
+            text-transform: uppercase;
+            border-radius: 6px;
+            padding: 7px 15px;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .btn-ke-print:hover {
+            background-color: #b91c1c;
+            color: #ffffff;
+        }
+        .btn-ke-back {
+            background-color: #181a1f;
+            border: 1px solid #323540;
+            color: #e5e7eb;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            border-radius: 6px;
+            padding: 7px 13px;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .btn-ke-back:hover {
+            color: #ffffff;
+            border-color: #4b5563;
+            background-color: #23262f;
+        }
+        .mode-switcher-bar {
+            display: inline-grid;
+            grid-template-columns: auto auto;
+            gap: 4px;
+            background-color: #0b0c0f;
+            border: 1px solid #262830;
+            border-radius: 7px;
+            padding: 3px;
+        }
+        .mode-btn {
+            background: transparent;
+            border: none;
+            color: #9ca3af;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .mode-btn:hover {
+            color: #ffffff;
+        }
+        .mode-btn.active {
+            background-color: #991b1b;
+            color: #ffffff;
+        }
+        .scale-btn {
+            background-color: #181a1f;
+            border: 1px solid #323540;
+            color: #d1d5db;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            border-radius: 5px;
+            padding: 4px 9px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .scale-btn:hover {
+            border-color: #6b7280;
+            color: #ffffff;
+        }
+        .scale-btn.active {
+            background-color: #991b1b;
+            border-color: #b91c1c;
+            color: #ffffff;
+        }
+        .scale-input {
+            width: 72px;
+            background-color: #181a1f;
+            border: 1px solid #323540;
+            color: #ffffff;
+            border-radius: 5px;
+            padding: 3px 7px;
+            font-size: 11.5px;
+            font-weight: 700;
+            text-align: right;
+            font-family: Consolas, monospace;
+            outline: none;
+        }
+        .scale-input:focus {
+            border-color: #991b1b;
+        }
+        .form-check-input:checked {
+            background-color: #991b1b;
+            border-color: #991b1b;
+        }
+
+        /* A4-PROPORTIONED PRINT SHEET (210mm width = ~794px on screen) */
+        .sheet {
+            width: 100%;
+            max-width: 794px;
+            margin: 0 auto;
+            background: #ffffff;
+            padding: 0 0 18px 0;
+            border: 1px solid #262830;
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+        }
+        .brand-header-bar {
+            background: #131418;
+            color: #ffffff;
+            padding: 14px 22px;
+            border-bottom: 3.5px solid #991b1b;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .brand-left {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+        }
+        .brand-logo-img {
+            width: 42px;
+            height: 42px;
+            object-fit: contain;
+            mix-blend-mode: lighten;
+            flex-shrink: 0;
+        }
+        .brand-kicker {
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: #f87171;
+            text-transform: uppercase;
+        }
+        .recipe-title {
+            font-family: Georgia, 'Times New Roman', serif;
+            font-size: 19px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            margin: 2px 0 0 0;
+            color: #ffffff;
+            line-height: 1.2;
+        }
+        .scale-pill-sheet {
+            display: inline-block;
+            margin-top: 4px;
+            background-color: #991b1b;
+            color: #ffffff;
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: 0.9px;
+            text-transform: uppercase;
+            padding: 2px 7px;
+            border-radius: 4px;
+            margin-right: 5px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .pkg-pill-sheet {
+            display: inline-block;
+            margin-top: 4px;
+            background-color: #374151;
+            color: #ffffff;
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            padding: 2px 7px;
+            border-radius: 4px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .sheet-body {
+            padding: 14px 22px 0 22px;
+        }
+        .section-title {
+            font-family: Georgia, 'Times New Roman', serif;
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            background: #131418;
+            color: #ffffff;
+            border-left: 4px solid #991b1b;
+            padding: 4px 10px;
+            margin-top: 11px;
+            margin-bottom: 6px;
+            break-after: avoid;
+            page-break-after: avoid;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .spec-box {
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            padding: 7px 11px;
+            white-space: pre-wrap;
+            font-size: 11.5px;
+            line-height: 1.42;
+            min-height: 36px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .proc-list {
+            margin: 0;
+            padding-left: 18px;
+            font-size: 11.5px;
+            line-height: 1.42;
+        }
+        .proc-variant-block {
+            margin-bottom: 7px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .proc-variant-block:last-child {
+            margin-bottom: 0;
+        }
+        .proc-variant-tag {
+            display: inline-block;
+            background: #131418;
+            color: #ffffff;
+            border-left: 3px solid #991b1b;
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            padding: 1.5px 7px;
+            margin-bottom: 3px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .meta-grid {
+            margin-bottom: 10px !important;
+        }
+        .meta-grid td {
+            padding: 4px 8px;
+            font-size: 11.5px;
+            line-height: 1.3;
+            border: 1px solid #d1d5db;
+            vertical-align: top;
+        }
+        .ing-table {
+            margin-bottom: 10px !important;
+        }
+        .ing-table thead {
+            display: table-header-group;
+        }
+        .ing-table tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .ing-table th {
+            background: #f3f4f6 !important;
+            color: #131418;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            padding: 4px 7px;
+            border: 1px solid #9ca3af;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .ing-table td {
+            font-size: 11.5px;
+            padding: 3.5px 7px;
+            line-height: 1.3;
+            border: 1px solid #d1d5db;
+            vertical-align: middle;
+        }
+        .sub-badge-print {
+            display: inline-block;
+            background: #131418;
+            color: #ffffff;
+            border-left: 2px solid #991b1b;
+            font-size: 8.5px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            padding: 1px 4px;
+            margin-left: 5px;
+            border-radius: 2px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .pkg-badge-print {
+            display: inline-block;
+            background: #e5e7eb;
+            color: #374151;
+            font-size: 8.5px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+            padding: 1px 4px;
+            margin-left: 5px;
+            border-radius: 2px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .client-input-inline {
+            background: transparent;
+            border: none;
+            border-bottom: 1px dashed #6b7280;
+            font-weight: 700;
+            color: #ffffff;
+            width: 175px;
+            outline: none;
+            text-align: right;
+            font-size: 11.5px;
+        }
+        .client-input-inline::placeholder {
+            color: #9ca3af;
+        }
+        .signoff-bar {
+            margin-top: 14px;
+            padding-top: 8px;
+            border-top: 1px solid #d1d5db;
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            font-size: 10.5px;
+            color: #4b5563;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .signoff-slot {
+            flex: 1;
+        }
+        .signoff-line {
+            border-bottom: 1px solid #9ca3af;
+            height: 18px;
+            margin-bottom: 3px;
+        }
+        .hide-costs .cost-col {
+            display: none !important;
+        }
+        .hide-packaging .packaging-row {
+            display: none !important;
+        }
+
+        /* EXTRA-COMPACT DENSITY CLASS WHEN AUTO-FIT ACTIVATES FOR LONGER FOOD RECIPES */
+        .sheet.compact-dense .brand-header-bar {
+            padding: 10px 18px;
+        }
+        .sheet.compact-dense .sheet-body {
+            padding: 10px 18px 0 18px;
+        }
+        .sheet.compact-dense .section-title {
+            margin-top: 8px;
+            margin-bottom: 4px;
+            padding: 3px 8px;
+            font-size: 10px;
+        }
+        .sheet.compact-dense .ing-table td,
+        .sheet.compact-dense .ing-table th {
+            padding: 2.5px 6px;
+            font-size: 10.5px;
+        }
+        .sheet.compact-dense .spec-box,
+        .sheet.compact-dense .proc-list {
+            font-size: 10.5px;
+            line-height: 1.32;
+            padding: 5px 9px;
+            min-height: 28px;
+        }
+        .sheet.compact-dense .signoff-bar {
+            margin-top: 10px;
+        }
+
+        @media print {
+            body {
+                background: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .print-toolbar {
+                display: none !important;
+            }
+            .sheet {
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .client-input-inline {
+                border-bottom: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- NON-PRINTING TOOLBAR -->
+    <div class="print-toolbar">
+        <!-- ROW 1: NAVIGATION, VIEW MODE, A4 FIT STATUS, PRINT -->
+        <div class="toolbar-row">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a href="/consultancy/recipes" class="btn-ke-back">&larr; Back</a>
+                {% if has_multiple_variants %}
+                <div class="mode-switcher-bar">
+                    <button type="button" class="mode-btn {{ 'active' if initial_view_mode == 'grouped' else '' }}" id="btnModeGrouped" onclick="setPrintViewMode('grouped')">
+                        Grouped ({{ sibling_variants|length }} Variants)
+                    </button>
+                    <button type="button" class="mode-btn {{ 'active' if initial_view_mode == 'single' else '' }}" id="btnModeSingle" onclick="setPrintViewMode('single')">
+                        Single ({{ recipe.Variant_Name or 'Regular' }})
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span id="a4FitStatusBadge" class="a4-status-badge a4-status-ok">Fits 1 A4 Page</span>
+                <button type="button" class="btn-ke-print" onclick="window.print()">Print / Save PDF</button>
+            </div>
+        </div>
+
+        <!-- ROW 2: DISPLAY & SECTION TOGGLES -->
+        <div class="toolbar-row toolbar-divider">
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <span class="toolbar-label">Display:</span>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="fitOnePageSwitch" checked onchange="recalculateA4Fit()">
+                    <label class="form-check-label fw-bold small text-light" for="fitOnePageSwitch">Auto-Fit 1 Page (A4)</label>
+                </div>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="staffCopySwitch" onchange="toggleStaffCopy(this.checked)">
+                    <label class="form-check-label small text-light" for="staffCopySwitch">Hide Costing</label>
+                </div>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="hidePkgSwitch" onchange="toggleHidePackaging(this.checked)">
+                    <label class="form-check-label small text-light" for="hidePkgSwitch">Hide Packaging</label>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <span class="toolbar-label">Sections:</span>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="toggleSec3" {% if not is_drink_category %}checked{% endif %} onchange="updateOptionalSections()">
+                    <label class="form-check-label small text-light" for="toggleSec3">3. Plating</label>
+                </div>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="toggleSec4" {% if not is_drink_category %}checked{% endif %} onchange="updateOptionalSections()">
+                    <label class="form-check-label small text-light" for="toggleSec4">4. Equipment</label>
+                </div>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="toggleSec5" {% if not is_drink_category %}checked{% endif %} onchange="updateOptionalSections()">
+                    <label class="form-check-label small text-light" for="toggleSec5">5. Food Safety</label>
+                </div>
+            </div>
+        </div>
+
+        <!-- ROW 3: LIVE BATCH SCALER -->
+        <div class="toolbar-row toolbar-divider">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="toolbar-label">Batch Scale:</span>
+                <button type="button" class="scale-btn" data-scale="0.5" onclick="applyPrintScale(0.5)">0.5x</button>
+                <button type="button" class="scale-btn" data-scale="1" onclick="applyPrintScale(1)">1x</button>
+                <button type="button" class="scale-btn" data-scale="2" onclick="applyPrintScale(2)">2x</button>
+                <button type="button" class="scale-btn" data-scale="3" onclick="applyPrintScale(3)">3x</button>
+                <button type="button" class="scale-btn" data-scale="5" onclick="applyPrintScale(5)">5x</button>
+                <button type="button" class="scale-btn" data-scale="10" onclick="applyPrintScale(10)">10x</button>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <label for="customScaleInput" class="small text-secondary fw-bold text-uppercase mb-0">Custom:</label>
+                <input type="number" id="customScaleInput" class="scale-input" step="0.1" min="0.1" max="100" value="{{ '{:g}'.format(initial_scale|default(1.0)) }}" oninput="applyPrintScale(this.value, true)">
+                <span class="small text-secondary fw-bold">x</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- PRINTABLE KNIFE & EMBER A4 RECIPE CARD -->
+    <div class="sheet" id="recipeSheet">
+        <div class="brand-header-bar">
+            <div class="brand-left">
+                <img src="/static/logo.png" alt="Knife and Ember Logo" class="brand-logo-img">
+                <div>
+                    <div class="brand-kicker">Knife &amp; Ember Food Consultancy Services</div>
+                    <h2 class="recipe-title" id="headerTitleGrouped" style="{{ '' if initial_view_mode == 'grouped' else 'display:none;' }}">
+                        {{ parent_name }} <span style="font-weight: 400; color: #d1d5db; font-size: 14px;">({{ sibling_variants|map(attribute='Variant_Name')|join(' / ') }})</span>
+                    </h2>
+                    <h2 class="recipe-title" id="headerTitleSingle" style="{{ '' if initial_view_mode == 'single' else 'display:none;' }}">
+                        {{ recipe.Recipe_Name }}{% if recipe.Variant_Name and recipe.Variant_Name|lower != 'regular' %} <span style="font-weight: 400; color: #d1d5db; font-size: 14px;">({{ recipe.Variant_Name }})</span>{% endif %}
+                    </h2>
+                    <div>
+                        <span id="sheetScaleBadge" class="scale-pill-sheet" style="display: none;">Batch Scale: 1x</span>
+                        <span id="sheetPkgBadge" class="pkg-pill-sheet" style="display: none;">Packaging Excluded</span>
+                    </div>
+                </div>
+            </div>
+            <div class="text-end" style="font-size: 11px;">
+                <div class="fw-bold font-monospace" id="headerRefGrouped" style="color: #fca5a5; {{ '' if initial_view_mode == 'grouped' else 'display:none;' }}">
+                    REF: {{ sibling_variants|map(attribute='Recipe_ID')|join(' / ') }}
+                </div>
+                <div class="fw-bold font-monospace" id="headerRefSingle" style="color: #fca5a5; {{ '' if initial_view_mode == 'single' else 'display:none;' }}">
+                    REF: {{ recipe.Recipe_ID }}
+                </div>
+                <div class="mt-1">
+                    <span style="color: #9ca3af;">Prepared for:</span>
+                    <input type="text" class="client-input-inline" placeholder="Client / Store Name">
+                </div>
+                <div style="color: #9ca3af;">Date: {{ today_str }}</div>
+            </div>
+        </div>
+
+        <div class="sheet-body">
+            <!-- ============================================================== -->
+            <!-- VIEW A: GROUPED PARENT MATRIX VIEW (SIDE-BY-SIDE VARIANTS)     -->
+            <!-- ============================================================== -->
+            <div id="groupedViewContainer" style="{{ '' if initial_view_mode == 'grouped' else 'display:none;' }}">
+                <table class="table meta-grid">
+                    <tr>
+                        <td style="width: 34%;"><b>Category:</b> {{ recipe.Category }}</td>
+                        <td style="width: 33%;"><b>Variants:</b> {{ sibling_variants|map(attribute='Variant_Name')|join(', ') }}</td>
+                        <td style="width: 33%;"><b>Allergens:</b> {{ grouped_allergens }}</td>
+                    </tr>
+                </table>
+
+                <div class="cost-col mb-2">
+                    <table class="table table-sm ing-table">
+                        <thead>
+                            <tr>
+                                <th>Variant / Size</th>
+                                <th>Ref ID</th>
+                                <th class="text-end">Cost (<span class="grp-scale-label">1x</span>)</th>
+                                <th class="text-end">Target Price</th>
+                                <th class="text-end">Food Cost %</th>
+                                <th class="text-end">Gross Margin</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in sibling_variants %}
+                            <tr class="grp-variant-cost-row"
+                                data-v-idx="{{ loop.index0 }}"
+                                data-base-price="{{ v.Target_Selling_Price or 0.0 }}">
+                                <td class="fw-bold">{{ v.Variant_Name or 'Regular' }}</td>
+                                <td class="font-monospace text-muted">{{ v.Recipe_ID }}</td>
+                                <td class="text-end font-monospace fw-bold grp-v-cost-cell" style="color: #991b1b;">PHP {{ "{:,.2f}".format(v.Total_Cost or 0.0) }}</td>
+                                <td class="text-end font-monospace">
+                                    {% if v.Target_Selling_Price and v.Target_Selling_Price > 0 %}
+                                        PHP {{ "{:,.2f}".format(v.Target_Selling_Price) }}
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td class="text-end font-monospace fw-bold grp-v-fc-cell">
+                                    {% if v.Target_Selling_Price and v.Target_Selling_Price > 0 %}
+                                        {{ "%.1f"|format(v.Food_Cost_Pct or 0.0) }}%
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td class="text-end font-monospace fw-bold grp-v-margin-cell" style="color: #065f46;">
+                                    {% if v.Target_Selling_Price and v.Target_Selling_Price > 0 %}
+                                        PHP {{ "{:,.2f}".format(v.Gross_Margin or 0.0) }}
+                                    {% else %}—{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="section-title">1. Standardized Ingredients &amp; Variant Grammage Matrix</div>
+                <table class="table table-sm ing-table">
+                    <thead>
+                        <tr>
+                            <th>Ingredient / Component</th>
+                            <th>Prep Note</th>
+                            {% for v in sibling_variants %}
+                                <th class="text-end" style="width: 112px;">{{ v.Variant_Name or 'Regular' }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for mrow in grouped_matrix %}
+                        <tr class="grouped-matrix-row {{ 'packaging-row' if mrow.meta.is_packaging else '' }}"
+                            data-is-packaging="{{ '1' if mrow.meta.is_packaging else '0' }}">
+                            <td class="fw-bold">
+                                {{ mrow.meta.name }}
+                                {% if mrow.meta.is_sub %}
+                                    <span class="sub-badge-print">Sub</span>
+                                {% endif %}
+                                {% if mrow.meta.is_packaging %}
+                                    <span class="pkg-badge-print">Pkg</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ mrow.meta.prep_note or '—' }}</td>
+                            {% for cell in mrow.cells %}
+                                {% if cell %}
+                                <td class="text-end font-monospace fw-bold grouped-qty-cell"
+                                    data-v-idx="{{ loop.index0 }}"
+                                    data-base-qty="{{ cell.qty }}"
+                                    data-unit="{{ cell.unit }}"
+                                    data-base-line-cost="{{ cell.line_cost }}">
+                                    {{ "{:g}".format(cell.qty) }} {{ cell.unit }}
+                                </td>
+                                {% else %}
+                                <td class="text-end font-monospace text-muted">—</td>
+                                {% endif %}
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                        <tr class="cost-col">
+                            <td colspan="2" class="text-end fw-bold bg-light">TOTAL COST (<span class="grp-scale-label">1x</span>)</td>
+                            {% for v in sibling_variants %}
+                                <td class="text-end font-monospace fw-bold bg-light grp-matrix-total-cell" data-v-idx="{{ loop.index0 }}" style="color: #991b1b;">
+                                    PHP {{ "{:,.2f}".format(v.Total_Cost or 0.0) }}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="section-title">2. Step-by-Step Preparation Procedures</div>
+                <div class="spec-box" style="white-space: normal;">
+                    {% if variant_procedures %}
+                        {% for vp in variant_procedures %}
+                        <div class="proc-variant-block">
+                            <div class="proc-variant-tag">{{ vp.label }}</div>
+                            <ol class="proc-list">
+                                {% for st in vp.steps %}
+                                    <li>{{ st }}</li>
+                                {% endfor %}
+                            </ol>
+                        </div>
+                        {% endfor %}
+                    {% elif shared_procedures %}
+                        <ol class="proc-list">
+                            {% for st in shared_procedures %}
+                                <li>{{ st }}</li>
+                            {% endfor %}
+                        </ol>
+                    {% else %}
+                        <span class="text-muted">No preparation steps documented yet.</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- VIEW B: SINGLE VARIANT DETAILED COSTING SHEET                  -->
+            <!-- ============================================================== -->
+            <div id="singleViewContainer" style="{{ '' if initial_view_mode == 'single' else 'display:none;' }}">
+                <table class="table meta-grid">
+                    <tr>
+                        <td style="width: 25%;"><b>Category:</b><br>{{ recipe.Category }}</td>
+                        <td style="width: 25%;"><b>Type:</b><br>{{ 'Sub-Recipe / Prep Base' if recipe.Recipe_Type == 'SUB_RECIPE' else 'Menu Item' }}</td>
+                        <td style="width: 25%;">
+                            {% if recipe.Recipe_Type == 'SUB_RECIPE' %}
+                                <b>Batch Yield:</b><br><span id="metaYieldDisplay">{{ "{:g}".format(recipe.Batch_Yield or 1.0) }} {{ recipe.Yield_Unit }}</span>
+                            {% else %}
+                                <b>Serving / Output:</b><br><span id="metaYieldDisplay">{{ recipe.Serving_Size }}</span>
+                            {% endif %}
+                        </td>
+                        <td style="width: 25%;"><b>Allergens:</b><br>{{ recipe.Allergens or 'None declared' }}</td>
+                    </tr>
+                    <tr class="cost-col">
+                        <td>
+                            <b><span id="metaCostLabel">Master Cost</span>:</b><br>
+                            <span class="font-monospace fw-bold" id="metaTotalCostDisplay">PHP {{ "{:,.2f}".format(recipe.Total_Cost or 0.0) }}</span>
+                            {% if recipe.Recipe_Type == 'SUB_RECIPE' and recipe.Batch_Yield and recipe.Batch_Yield > 0 %}
+                                <div style="font-size: 10px; color: #6b7280;" class="font-monospace">
+                                    PHP {{ "%.4f"|format((recipe.Total_Cost or 0.0) / recipe.Batch_Yield) }} / {{ recipe.Yield_Unit }}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <b>Target Selling Price:</b><br>
+                            <span class="font-monospace fw-bold" id="metaPriceDisplay">
+                                {% if recipe.Target_Selling_Price and recipe.Target_Selling_Price > 0 %}
+                                    PHP {{ "{:,.2f}".format(recipe.Target_Selling_Price) }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </span>
+                            {% if recipe.Recipe_Type != 'SUB_RECIPE' and recipe.suggested_price_rounded and recipe.suggested_price_rounded > 0 %}
+                                <div style="font-size: 10px; color: #6b7280;" class="font-monospace">
+                                    Sugg ({{ "%.0f"|format(recipe.Target_Food_Cost_Pct or 28.0) }}% {{ 'VAT-Inc' if (recipe.Vat_Mode or 'VAT_INCLUSIVE') == 'VAT_INCLUSIVE' else 'Non-VAT' }}): PHP {{ "{:,.0f}".format(recipe.suggested_price_rounded) }}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <b>Food Cost %:</b><br>
+                            <span class="font-monospace fw-bold" id="metaFcPctDisplay">
+                                {% if recipe.Target_Selling_Price and recipe.Target_Selling_Price > 0 %}
+                                    {{ "%.1f"|format(recipe.Food_Cost_Pct or 0.0) }}%
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </span>
+                            {% if recipe.Recipe_Type != 'SUB_RECIPE' and recipe.Target_Selling_Price and recipe.Target_Selling_Price > 0 and (recipe.Vat_Mode or 'VAT_INCLUSIVE') == 'VAT_INCLUSIVE' %}
+                                <div style="font-size: 10px; color: #6b7280;" class="font-monospace" id="metaFcNetVatDisplay">
+                                    Net of 12% VAT: {{ "%.1f"|format(((recipe.Total_Cost or 0.0) / (recipe.Target_Selling_Price / 1.12)) * 100.0) }}%
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <b><span id="metaMarginLabel">Gross Margin</span>:</b><br>
+                            <span class="font-monospace fw-bold" id="metaMarginDisplay" style="color: #065f46;">
+                                {% if recipe.Target_Selling_Price and recipe.Target_Selling_Price > 0 %}
+                                    PHP {{ "{:,.2f}".format(recipe.Gross_Margin or 0.0) }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </span>
+                        </td>
+                    </tr>
+                </table>
+
+                <div class="section-title">1. Standardized Ingredients &amp; Exact Grammage</div>
+                <table class="table table-sm ing-table">
+                    <thead>
+                        <tr>
+                            <th>Ingredient / Component</th>
+                            <th>Brand / Spec</th>
+                            <th class="text-end" style="width: 112px;">Grammage / Qty</th>
+                            <th>Prep Note</th>
+                            <th class="text-end cost-col" style="width: 102px;">Unit Cost</th>
+                            <th class="text-end cost-col" style="width: 106px;">Line Cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ln in recipe.ingredients %}
+                        <tr class="scalable-ing-row {{ 'packaging-row' if ln.is_packaging else '' }}"
+                            data-is-packaging="{{ '1' if ln.is_packaging else '0' }}"
+                            data-base-qty="{{ ln.Quantity or 0.0 }}"
+                            data-unit="{{ ln.Unit }}"
+                            data-base-line-cost="{{ ln.Line_Cost or 0.0 }}">
+                            <td class="fw-bold">
+                                {{ ln.Ingredient_Name }}
+                                {% if (ln.Source_Type or 'INGREDIENT') == 'SUB_RECIPE' %}
+                                    <span class="sub-badge-print">Sub</span>
+                                {% endif %}
+                                {% if ln.is_packaging %}
+                                    <span class="pkg-badge-print">Pkg</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ ln.Brand or 'Standard' }}</td>
+                            <td class="text-end font-monospace fw-bold scaled-qty-cell">{{ "{:g}".format(ln.Quantity or 0.0) }} {{ ln.Unit }}</td>
+                            <td>{{ ln.Prep_Note or '—' }}</td>
+                            <td class="text-end font-monospace cost-col">PHP {{ "%.4f"|format(ln.Ref_Unit_Cost or 0.0) }}</td>
+                            <td class="text-end font-monospace fw-bold cost-col scaled-line-cost-cell">PHP {{ "{:,.2f}".format(ln.Line_Cost or 0.0) }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr class="cost-col">
+                            <td colspan="5" class="text-end fw-bold bg-light" id="tableTotalCostLabel">TOTAL RECIPE COST (1x)</td>
+                            <td class="text-end font-monospace fw-bold bg-light" style="color: #991b1b;" id="tableTotalCostCell">PHP {{ "{:,.2f}".format(recipe.Total_Cost or 0.0) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="section-title">2. Step-by-Step Preparation Procedures</div>
+                <div class="spec-box">{{ recipe.Prep_Procedures or 'No preparation steps documented yet.' }}</div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- OPTIONAL TOGGLEABLE SECTIONS: 3 (PLATING), 4 (EQUIPMENT), 5 (SAFETY) -->
+            <!-- ============================================================== -->
+            <div class="row g-2 mt-1" id="optionalSectionsRow">
+                <div class="col-md-6" id="optSection3">
+                    <div class="section-title mt-1">3. Plating &amp; Presentation Guide</div>
+                    <div class="spec-box">{{ (grouped_plating if initial_view_mode == 'grouped' else recipe.Plating_Guide) or recipe.Plating_Guide or 'No plating specifications documented yet.' }}</div>
+                </div>
+                <div class="col-md-6" id="optSection4">
+                    <div class="section-title mt-1">4. Equipment &amp; Calibration Settings</div>
+                    <div class="spec-box">{{ (grouped_equipment if initial_view_mode == 'grouped' else recipe.Equipment_Notes) or recipe.Equipment_Notes or 'Standard station equipment.' }}</div>
+                </div>
+                <div class="col-12" id="optSection5">
+                    <div class="section-title mt-1">5. Food Safety, Holding Temp &amp; Shelf Life</div>
+                    <div class="spec-box">
+                        {%- if recipe.Storage_Location or recipe.Shelf_Life or recipe.Prep_Time -%}
+Storage: {{ recipe.Storage_Location or '—' }} | Shelf Life: {{ recipe.Shelf_Life or '—' }} | Prep Time: {{ recipe.Prep_Time or '—' }}{% if recipe.Storage_Shelf_Life %}
+{{ recipe.Storage_Shelf_Life }}{% endif %}
+                        {%- else -%}
+{{ (grouped_storage if initial_view_mode == 'grouped' else recipe.Storage_Shelf_Life) or recipe.Storage_Shelf_Life or 'Follow standard FIFO and cold/hot holding guidelines.' }}
+                        {%- endif -%}
+                    </div>
+                </div>
+            </div>
+
+            <div class="signoff-bar">
+                <div class="signoff-slot">
+                    <div class="signoff-line"></div>
+                    <div>Prepared / Reviewed by ({{ partner.display_name }})</div>
+                </div>
+                <div class="signoff-slot">
+                    <div class="signoff-line"></div>
+                    <div>Client / Store Owner Sign-Off</div>
+                </div>
+                <div class="signoff-slot">
+                    <div class="signoff-line"></div>
+                    <div>Date Approved / Implemented</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const printMeta = {
+            recipeType: {{ (recipe.Recipe_Type or 'MENU_ITEM')|tojson }},
+            servingSize: {{ (recipe.Serving_Size or '1 serving')|tojson }},
+            batchYield: Number({{ recipe.Batch_Yield or 1.0 }}) || 1.0,
+            yieldUnit: {{ (recipe.Yield_Unit or 'g')|tojson }},
+            baseTotalCost: Number({{ recipe.Total_Cost or 0.0 }}) || 0.0,
+            baseSellingPrice: Number({{ recipe.Target_Selling_Price or 0.0 }}) || 0.0,
+            vatMode: {{ (recipe.Vat_Mode or 'VAT_INCLUSIVE')|tojson }},
+            initialScale: Number({{ initial_scale|default(1.0) }}) || 1.0,
+            initialViewMode: {{ initial_view_mode|tojson }},
+            hasMultipleVariants: {{ has_multiple_variants|tojson }},
+            variantCount: Number({{ sibling_variants|length }}) || 1
+        };
+
+        // Printable height of 1 A4 portrait page (297mm - 16mm margins = 281mm ~= 1045px at 96dpi, using 1015px safety buffer)
+        const A4_MAX_HEIGHT_PX = 1015;
+        const MIN_READABLE_ZOOM = 0.72;
+
+        let currentScaleMult = printMeta.initialScale;
+        let hidePackagingActive = false;
+
+        function fmtQty(val) {
+            const num = Number(val || 0);
+            if (Number.isInteger(num)) return num.toLocaleString();
+            return Number(num.toFixed(3)).toLocaleString(undefined, { maximumFractionDigits: 3 });
+        }
+
+        function fmtMoney(val) {
+            return 'PHP ' + Number(val || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function recalculateA4Fit() {
+            const sheet = document.getElementById('recipeSheet');
+            const badge = document.getElementById('a4FitStatusBadge');
+            const fitEnabled = document.getElementById('fitOnePageSwitch')?.checked;
+            if (!sheet) return;
+
+            // Reset zoom and dense class before measuring true natural height
+            sheet.style.zoom = '1';
+            sheet.classList.remove('compact-dense');
+
+            const naturalHeight = sheet.scrollHeight;
+
+            if (!fitEnabled) {
+                if (badge) {
+                    if (naturalHeight <= A4_MAX_HEIGHT_PX) {
+                        badge.className = 'a4-status-badge a4-status-ok';
+                        badge.textContent = 'Fits 1 A4 Page';
+                    } else {
+                        const pages = Math.ceil(naturalHeight / A4_MAX_HEIGHT_PX);
+                        badge.className = 'a4-status-badge a4-status-multi';
+                        badge.textContent = `Multi-Page A4 (~${pages} Pages)`;
+                    }
+                }
+                return;
+            }
+
+            if (naturalHeight <= A4_MAX_HEIGHT_PX) {
+                if (badge) {
+                    badge.className = 'a4-status-badge a4-status-ok';
+                    badge.textContent = 'Fits 1 A4 Page (100%)';
+                }
+                return;
+            }
+
+            // Step 1: Try tighter dense spacing first before zooming text down
+            sheet.classList.add('compact-dense');
+            const denseHeight = sheet.scrollHeight;
+            if (denseHeight <= A4_MAX_HEIGHT_PX) {
+                if (badge) {
+                    badge.className = 'a4-status-badge a4-status-ok';
+                    badge.textContent = 'Fits 1 A4 Page (Compact)';
+                }
+                return;
+            }
+
+            // Step 2: Apply gentle proportional zoom down to MIN_READABLE_ZOOM
+            const idealZoom = A4_MAX_HEIGHT_PX / denseHeight;
+            if (idealZoom >= MIN_READABLE_ZOOM) {
+                const appliedZoom = Math.floor(idealZoom * 100) / 100;
+                sheet.style.zoom = String(appliedZoom);
+                if (badge) {
+                    badge.className = 'a4-status-badge a4-status-scaled';
+                    badge.textContent = `Auto-Fit 1 A4 Page (${Math.round(appliedZoom * 100)}%)`;
+                }
+            } else {
+                // Too long to stay readable on 1 sheet -> allow clean 2-page flow at 100% compact density
+                sheet.style.zoom = '1';
+                const pages = Math.ceil(denseHeight / A4_MAX_HEIGHT_PX);
+                if (badge) {
+                    badge.className = 'a4-status-badge a4-status-multi';
+                    badge.textContent = `Long Recipe (~${pages} A4 Pages — Readable)`;
+                }
+            }
+        }
+
+        function setPrintViewMode(mode) {
+            if (!printMeta.hasMultipleVariants && mode === 'grouped') {
+                mode = 'single';
+            }
+            const isGrp = (mode === 'grouped');
+            const grpBox = document.getElementById('groupedViewContainer');
+            const sngBox = document.getElementById('singleViewContainer');
+            const hTitleGrp = document.getElementById('headerTitleGrouped');
+            const hTitleSng = document.getElementById('headerTitleSingle');
+            const hRefGrp = document.getElementById('headerRefGrouped');
+            const hRefSng = document.getElementById('headerRefSingle');
+
+            if (grpBox) grpBox.style.display = isGrp ? '' : 'none';
+            if (sngBox) sngBox.style.display = isGrp ? 'none' : '';
+            if (hTitleGrp) hTitleGrp.style.display = isGrp ? '' : 'none';
+            if (hTitleSng) hTitleSng.style.display = isGrp ? 'none' : '';
+            if (hRefGrp) hRefGrp.style.display = isGrp ? '' : 'none';
+            if (hRefSng) hRefSng.style.display = isGrp ? 'none' : '';
+
+            document.getElementById('btnModeGrouped')?.classList.toggle('active', isGrp);
+            document.getElementById('btnModeSingle')?.classList.toggle('active', !isGrp);
+            recalculateA4Fit();
+        }
+
+        function toggleStaffCopy(isChecked) {
+            document.getElementById('recipeSheet')?.classList.toggle('hide-costs', isChecked);
+            recalculateA4Fit();
+        }
+
+        function toggleHidePackaging(isChecked) {
+            hidePackagingActive = isChecked;
+            document.getElementById('recipeSheet')?.classList.toggle('hide-packaging', isChecked);
+            const pkgBadge = document.getElementById('sheetPkgBadge');
+            if (pkgBadge) {
+                pkgBadge.style.display = isChecked ? 'inline-block' : 'none';
+            }
+            applyPrintScale(currentScaleMult, false);
+        }
+
+        function updateOptionalSections() {
+            const s3On = document.getElementById('toggleSec3')?.checked;
+            const s4On = document.getElementById('toggleSec4')?.checked;
+            const s5On = document.getElementById('toggleSec5')?.checked;
+
+            const el3 = document.getElementById('optSection3');
+            const el4 = document.getElementById('optSection4');
+            const el5 = document.getElementById('optSection5');
+
+            if (el3) el3.style.display = s3On ? '' : 'none';
+            if (el4) el4.style.display = s4On ? '' : 'none';
+            if (el5) el5.style.display = s5On ? '' : 'none';
+
+            if (el3 && el4) {
+                if (s3On && !s4On) {
+                    el3.className = 'col-12';
+                } else if (!s3On && s4On) {
+                    el4.className = 'col-12';
+                } else {
+                    el3.className = 'col-md-6';
+                    el4.className = 'col-md-6';
+                }
+            }
+
+            const optRow = document.getElementById('optionalSectionsRow');
+            if (optRow) {
+                optRow.style.display = (s3On || s4On || s5On) ? '' : 'none';
+            }
+            recalculateA4Fit();
+        }
+
+        function applyPrintScale(rawMult, fromCustomInput = false) {
+            let mult = parseFloat(rawMult);
+            if (isNaN(mult) || mult <= 0) {
+                if (fromCustomInput) return;
+                mult = 1.0;
+            }
+            mult = Math.max(0.1, Math.min(100.0, mult));
+            currentScaleMult = mult;
+
+            const customInput = document.getElementById('customScaleInput');
+            if (!fromCustomInput && customInput) {
+                customInput.value = Number(mult.toFixed(3));
+            }
+
+            document.querySelectorAll('.scale-btn').forEach(btn => {
+                const bVal = parseFloat(btn.getAttribute('data-scale'));
+                btn.classList.toggle('active', Math.abs(bVal - mult) < 0.001);
+            });
+
+            const isScaled = Math.abs(mult - 1.0) >= 0.001;
+            const scaleBadge = document.getElementById('sheetScaleBadge');
+            if (scaleBadge) {
+                if (isScaled) {
+                    scaleBadge.style.display = 'inline-block';
+                    scaleBadge.textContent = `Batch Scale: ${fmtQty(mult)}x`;
+                } else {
+                    scaleBadge.style.display = 'none';
+                }
+            }
+
+            let singleTotalCost = 0.0;
+            document.querySelectorAll('.scalable-ing-row').forEach(tr => {
+                const isPkg = tr.getAttribute('data-is-packaging') === '1';
+                const baseQty = parseFloat(tr.getAttribute('data-base-qty') || '0') || 0;
+                const unit = tr.getAttribute('data-unit') || '';
+                const baseLineCost = parseFloat(tr.getAttribute('data-base-line-cost') || '0') || 0;
+
+                const scaledQty = baseQty * mult;
+                const scaledLineCost = baseLineCost * mult;
+                if (!(hidePackagingActive && isPkg)) {
+                    singleTotalCost += scaledLineCost;
+                }
+
+                const qtyCell = tr.querySelector('.scaled-qty-cell');
+                const costCell = tr.querySelector('.scaled-line-cost-cell');
+                if (qtyCell) qtyCell.textContent = `${fmtQty(scaledQty)} ${unit}`.trim();
+                if (costCell) costCell.textContent = fmtMoney(scaledLineCost);
+            });
+
+            const yieldEl = document.getElementById('metaYieldDisplay');
+            if (yieldEl) {
+                if (printMeta.recipeType === 'SUB_RECIPE') {
+                    yieldEl.textContent = `${fmtQty(printMeta.batchYield * mult)} ${printMeta.yieldUnit}`;
+                } else {
+                    yieldEl.textContent = isScaled
+                        ? `${fmtQty(mult)}x (${printMeta.servingSize})`
+                        : printMeta.servingSize;
+                }
+            }
+
+            const costLabelEl = document.getElementById('metaCostLabel');
+            const totalCostEl = document.getElementById('metaTotalCostDisplay');
+            const tableTotalLabelEl = document.getElementById('tableTotalCostLabel');
+            const tableTotalCellEl = document.getElementById('tableTotalCostCell');
+
+            if (costLabelEl) costLabelEl.textContent = isScaled ? `Scaled Cost (${fmtQty(mult)}x)` : 'Master Cost';
+            if (totalCostEl) totalCostEl.textContent = fmtMoney(singleTotalCost);
+            if (tableTotalLabelEl) tableTotalLabelEl.textContent = `TOTAL RECIPE COST (${fmtQty(mult)}x)${hidePackagingActive ? ' — EX-PACKAGING' : ''}`;
+            if (tableTotalCellEl) tableTotalCellEl.textContent = fmtMoney(singleTotalCost);
+
+            if (printMeta.baseSellingPrice > 0) {
+                const scaledRev = printMeta.baseSellingPrice * mult;
+                const singleFc = (singleTotalCost / scaledRev) * 100.0;
+                const singleMargin = scaledRev - singleTotalCost;
+                const fcEl = document.getElementById('metaFcPctDisplay');
+                const fcVatEl = document.getElementById('metaFcNetVatDisplay');
+                const marginLabelEl = document.getElementById('metaMarginLabel');
+                const marginDisplayEl = document.getElementById('metaMarginDisplay');
+
+                if (fcEl) fcEl.textContent = `${singleFc.toFixed(1)}%`;
+                if (fcVatEl && printMeta.vatMode === 'VAT_INCLUSIVE') {
+                    const netVatFc = (singleTotalCost / (scaledRev / 1.12)) * 100.0;
+                    fcVatEl.textContent = `Net of 12% VAT: ${netVatFc.toFixed(1)}%`;
+                }
+                if (marginLabelEl) marginLabelEl.textContent = isScaled ? `Scaled Margin (${fmtQty(mult)}x)` : 'Gross Margin';
+                if (marginDisplayEl) marginDisplayEl.textContent = fmtMoney(singleMargin);
+            }
+
+            const variantTotals = new Array(printMeta.variantCount).fill(0.0);
+            document.querySelectorAll('.grouped-matrix-row').forEach(tr => {
+                const isPkg = tr.getAttribute('data-is-packaging') === '1';
+                tr.querySelectorAll('.grouped-qty-cell').forEach(td => {
+                    const vIdx = parseInt(td.getAttribute('data-v-idx') || '0', 10) || 0;
+                    const baseQty = parseFloat(td.getAttribute('data-base-qty') || '0') || 0;
+                    const unit = td.getAttribute('data-unit') || '';
+                    const baseLineCost = parseFloat(td.getAttribute('data-base-line-cost') || '0') || 0;
+                    td.textContent = `${fmtQty(baseQty * mult)} ${unit}`.trim();
+                    if (!(hidePackagingActive && isPkg)) {
+                        variantTotals[vIdx] = (variantTotals[vIdx] || 0.0) + (baseLineCost * mult);
+                    }
+                });
+            });
+
+            document.querySelectorAll('.grp-scale-label').forEach(el => {
+                el.textContent = `${fmtQty(mult)}x`;
+            });
+            document.querySelectorAll('.grp-matrix-total-cell').forEach(td => {
+                const vIdx = parseInt(td.getAttribute('data-v-idx') || '0', 10) || 0;
+                td.textContent = fmtMoney(variantTotals[vIdx] || 0.0);
+            });
+            document.querySelectorAll('.grp-variant-cost-row').forEach(tr => {
+                const vIdx = parseInt(tr.getAttribute('data-v-idx') || '0', 10) || 0;
+                const basePrice = parseFloat(tr.getAttribute('data-base-price') || '0') || 0;
+                const vCost = variantTotals[vIdx] || 0.0;
+                const costCell = tr.querySelector('.grp-v-cost-cell');
+                const fcCell = tr.querySelector('.grp-v-fc-cell');
+                const marginCell = tr.querySelector('.grp-v-margin-cell');
+                if (costCell) costCell.textContent = fmtMoney(vCost);
+                if (basePrice > 0) {
+                    const scaledPrice = basePrice * mult;
+                    if (fcCell) fcCell.textContent = `${((vCost / scaledPrice) * 100.0).toFixed(1)}%`;
+                    if (marginCell) marginCell.textContent = fmtMoney(scaledPrice - vCost);
+                }
+            });
+
+            recalculateA4Fit();
+        }
+
+        window.addEventListener('beforeprint', () => {
+            recalculateA4Fit();
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setPrintViewMode(printMeta.initialViewMode);
+            updateOptionalSections();
+            applyPrintScale(printMeta.initialScale, false);
+        });
+    </script>
+</body>
+</html>
