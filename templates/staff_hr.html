@@ -1,0 +1,1313 @@
+{% extends "base.html" %}
+{% block title %}Staff &amp; HR Command | {{ username|capitalize }}{% endblock %}
+
+{% block styles %}
+<style>
+    /* ======================================================================
+       HIGH-CONTRAST DARK THEME OVERRIDES FOR BOOTSTRAP 5.3 INSIDE STAFF & HR
+       Fixes invisible dark table text, black time/date icons & dim labels
+       ====================================================================== */
+    .main-content .table {
+        --bs-table-color: #f3f4f6;
+        --bs-table-bg: transparent;
+        --bs-table-border-color: #3f3f46;
+        --bs-table-accent-bg: transparent;
+        --bs-table-striped-color: #f3f4f6;
+        --bs-table-striped-bg: rgba(255, 255, 255, 0.03);
+        --bs-table-active-color: #ffffff;
+        --bs-table-active-bg: rgba(59, 142, 208, 0.16);
+        --bs-table-hover-color: #ffffff;
+        --bs-table-hover-bg: rgba(59, 142, 208, 0.14);
+        color: #f3f4f6;
+        border-color: #3f3f46;
+    }
+    .main-content .table > :not(caption) > * > * {
+        color: #f3f4f6;
+        background-color: transparent;
+        border-bottom-color: #3a3a3f;
+        padding: 9px 10px;
+        font-size: 12.5px;
+    }
+    .main-content .table.table-sm > :not(caption) > * > * {
+        padding: 7px 8px;
+        font-size: 12px;
+    }
+    .main-content .table thead th {
+        background-color: #1f2229 !important;
+        color: #e5e7eb !important;
+        border-bottom: 2px solid #4b5563 !important;
+        white-space: nowrap;
+        font-size: 10.5px;
+        letter-spacing: 0.5px;
+    }
+    .main-content .table-hover > tbody > tr:hover > * {
+        background-color: rgba(59, 142, 208, 0.14) !important;
+        color: #ffffff;
+    }
+    .main-content .table-dark {
+        --bs-table-bg: #1c1e24;
+        --bs-table-color: #f3f4f6;
+        --bs-table-border-color: #3f3f46;
+    }
+    .main-content .table-dark > :not(caption) > * > * {
+        background-color: #1c1e24 !important;
+        color: #f3f4f6;
+    }
+    .main-content .table-bordered > :not(caption) > * > * {
+        border-color: #3f3f46 !important;
+    }
+
+    /* High-contrast utility colors on dark #2b2b2b / #1e1e1e surfaces */
+    .main-content .text-secondary { color: #cbd5e1 !important; }
+    .main-content .text-muted { color: #cbd5e1 !important; }
+    .main-content .text-danger { color: #fca5a5 !important; }
+    .main-content .text-warning { color: #fde047 !important; }
+    .main-content .text-info { color: #7dd3fc !important; }
+    .main-content .text-success { color: #6ee7b7 !important; }
+    .main-content .small, .main-content small { line-height: 1.35; }
+    .main-content code { color: #93c5fd; }
+
+    /* High-contrast buttons & badges */
+    .main-content .btn-outline-secondary {
+        color: #e5e7eb !important;
+        border-color: #6b7280 !important;
+    }
+    .main-content .btn-outline-secondary:hover {
+        color: #ffffff !important;
+        background-color: #4b5563 !important;
+        border-color: #9ca3af !important;
+    }
+    .main-content .btn-outline-danger {
+        color: #fca5a5 !important;
+        border-color: #ef4444 !important;
+    }
+    .main-content .btn-outline-danger:hover {
+        color: #ffffff !important;
+        background-color: #dc2626 !important;
+    }
+    .main-content .badge.bg-secondary {
+        background-color: #4b5563 !important;
+        color: #f9fafb !important;
+    }
+    .main-content .badge.bg-dark {
+        background-color: #181a20 !important;
+        color: #f3f4f6 !important;
+    }
+
+    /* Sub-tabs & KPI cards */
+    .hr-subtabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        border-bottom: 1px solid #3f3f46;
+        padding-bottom: 12px;
+        margin-bottom: 20px;
+    }
+    .hr-subtab {
+        padding: 8px 15px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        text-decoration: none;
+        color: #e2e8f0;
+        background-color: #1e1e1e;
+        border: 1px solid #3f3f46;
+        transition: all 0.15s ease;
+    }
+    .hr-subtab:hover { color: #ffffff; background-color: #323236; }
+    .hr-subtab.active {
+        background-color: #3b8ed0;
+        border-color: #3b8ed0;
+        color: #ffffff;
+    }
+    .hr-kpi {
+        background-color: #2b2b2b;
+        border: 1px solid #3f3f46;
+        border-top: 3px solid #3b8ed0;
+        border-radius: 8px;
+        padding: 14px 16px;
+        height: 100%;
+    }
+    .hr-kpi.warn { border-top-color: #f59e0b; }
+    .hr-kpi.danger { border-top-color: #ef4444; }
+    .hr-kpi.ok { border-top-color: #10b981; }
+    .hr-kpi-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.8px; color: #cbd5e1; font-weight: 700; }
+    .hr-kpi-val { font-size: 24px; font-weight: 800; color: #ffffff; margin-top: 4px; }
+    .hr-kpi-sub { font-size: 11px; color: #cbd5e1; margin-top: 2px; }
+
+    /* Form inputs, native time/date pickers & white clock/calendar icons */
+    .hr-input, .hr-select, .sched-select,
+    .main-content input[type="time"],
+    .main-content input[type="date"] {
+        color-scheme: dark;
+        background-color: #181a1f !important;
+        border: 1px solid #525866 !important;
+        color: #ffffff !important;
+        font-size: 13px !important;
+    }
+    .hr-input::placeholder {
+        color: #9ca3af !important;
+        opacity: 1;
+    }
+    .hr-input:focus, .hr-select:focus, .sched-select:focus {
+        border-color: #3b8ed0 !important;
+        box-shadow: 0 0 0 2px rgba(59, 142, 208, 0.3) !important;
+        outline: none;
+    }
+    .hr-input:disabled, .hr-input[readonly] {
+        background-color: #121418 !important;
+        color: #f3f4f6 !important;
+        border-color: #3f4652 !important;
+        opacity: 1 !important;
+        font-weight: 700;
+    }
+    .hr-select option, .sched-select option {
+        background-color: #181a1f;
+        color: #ffffff;
+    }
+    .main-content input[type="time"]::-webkit-calendar-picker-indicator,
+    .main-content input[type="date"]::-webkit-calendar-picker-indicator {
+        filter: invert(1) brightness(1.2);
+        opacity: 0.95;
+        cursor: pointer;
+    }
+    .main-content input[type="file"]::file-selector-button {
+        background-color: #374151;
+        color: #f9fafb;
+        border: none;
+        border-right: 1px solid #525866;
+        cursor: pointer;
+    }
+    .main-content input[type="file"]::file-selector-button:hover {
+        background-color: #4b5563;
+    }
+    .main-content .modal-body label,
+    .main-content .form-check-label {
+        color: #e5e7eb !important;
+    }
+    .main-content .input-group-text {
+        color: #e5e7eb !important;
+        background-color: #262933 !important;
+        border-color: #525866 !important;
+    }
+
+    /* Modals */
+    .hr-modal-content {
+        background-color: #24262d;
+        border: 1px solid #525866;
+        color: #f9fafb;
+    }
+    .hr-modal-header {
+        background-color: #181a1f;
+        border-bottom: 1px solid #3f3f46;
+    }
+    .hr-modal-footer {
+        background-color: #181a1f;
+        border-top: 1px solid #3f3f46;
+    }
+
+    /* Roster compact sizing & clean scrollbar */
+    .hr-roster-table td, .hr-roster-table th {
+        vertical-align: middle;
+    }
+    .table-responsive::-webkit-scrollbar {
+        height: 8px;
+        width: 8px;
+    }
+    .table-responsive::-webkit-scrollbar-track {
+        background: #181a1f;
+        border-radius: 4px;
+    }
+    .table-responsive::-webkit-scrollbar-thumb {
+        background: #4b5563;
+        border-radius: 4px;
+    }
+    .table-responsive::-webkit-scrollbar-thumb:hover {
+        background: #6b7280;
+    }
+
+    /* Scheduler clopening & holiday badges */
+    .main-content .table td.clopen-cell {
+        background-color: rgba(239, 68, 68, 0.28) !important;
+        border: 2px solid #ef4444 !important;
+    }
+    .hol-badge-reg { background-color: rgba(239, 68, 68, 0.22); border: 1px solid #ef4444; color: #fecaca; }
+    .hol-badge-sp { background-color: rgba(245, 158, 11, 0.22); border: 1px solid #f59e0b; color: #fde68a; }
+    .hol-badge-wk { background-color: rgba(59, 130, 246, 0.22); border: 1px solid #3b82f6; color: #bfdbfe; }
+    .sched-select {
+        font-size: 12px !important;
+        font-weight: 700;
+        padding: 4px 6px !important;
+    }
+    .hr-disabled-pill {
+        color: #cbd5e1 !important;
+        background-color: #181a1f !important;
+        border-color: #3f3f46 !important;
+        opacity: 0.78;
+        cursor: default;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-3 pb-3" style="border-bottom: 1px solid #3f3f46;">
+    <div>
+        <div class="small fw-bold text-uppercase" style="color: #60a5fa; letter-spacing: 1.5px;">Store HR &amp; Workforce Suite (Phase 1)</div>
+        <h2 class="m-0 fw-bold text-white">Staff Roster, Smart Scheduler &amp; DTR</h2>
+        <div class="small text-secondary mt-1">
+            Cutoff Cycle: <b class="text-white">{{ settings.cutoff_1_day }}th &amp; {{ settings.cutoff_2_day }}th</b>
+            (Payout: <b class="text-white">{{ settings.payout_1_day }}th &amp; {{ settings.payout_2_day }}th</b>)
+            &bull; Clopening Guard: <b class="text-white">&lt; {{ settings.min_rest_gap_hours|int }}h rest</b>
+            &bull; Night Diff: <b class="text-white">{{ settings.nsd_start_hour }}:00 – 0{{ settings.nsd_end_hour }}:00 (+{{ settings.nsd_pct|int }}%)</b>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary btn-sm fw-bold" onclick="openEmpModal('add')">+ Add Staff</button>
+        <button type="button" class="btn btn-outline-light btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#hrSettingsModal">⚙ HR Rules &amp; Cutoffs</button>
+    </div>
+</div>
+
+{% if msg %}
+<div class="alert alert-{{ 'warning' if alert_type == 'warning' else ('danger' if alert_type == 'danger' else 'success') }} alert-dismissible fade show py-2 small fw-bold">
+    {{ msg }}
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+{% if error_msg %}
+<div class="alert alert-danger alert-dismissible fade show py-2 small fw-bold">
+    {{ error_msg }}
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<!-- PHASE 1 SUB-TABS -->
+<div class="hr-subtabs">
+    <a href="/portal/{{ username }}/staff?tab=roster&week={{ week_iso }}&cutoff_ref={{ dtr_ref_iso }}" class="hr-subtab {{ 'active' if active_tab == 'roster' else '' }}">
+        1. Roster &amp; Compliance ({{ kpis.active_staff }})
+    </a>
+    <a href="/portal/{{ username }}/staff?tab=schedule&week={{ week_iso }}&cutoff_ref={{ dtr_ref_iso }}" class="hr-subtab {{ 'active' if active_tab == 'schedule' else '' }}">
+        2. Smart Scheduler {% if kpis.clopenings + kpis.offs_warnings > 0 %}<span class="badge bg-danger ms-1">{{ kpis.clopenings + kpis.offs_warnings }}</span>{% endif %}
+    </a>
+    <a href="/portal/{{ username }}/staff?tab=dtr&week={{ week_iso }}&cutoff_ref={{ dtr_ref_iso }}" class="hr-subtab {{ 'active' if active_tab == 'dtr' else '' }}">
+        3. Attendance (DTR) &amp; UTAK CSV ({{ kpis.dtr_rows }})
+    </a>
+    <a href="/portal/{{ username }}/staff?tab=holidays&week={{ week_iso }}&cutoff_ref={{ dtr_ref_iso }}" class="hr-subtab {{ 'active' if active_tab == 'holidays' else '' }}">
+        4. PH Holidays ({{ holidays|length }})
+    </a>
+    <span class="hr-subtab hr-disabled-pill ms-auto" title="Coming next in Phase 2">
+        Phase 2: Payroll, Payslips, KPIs &amp; IRs
+    </span>
+</div>
+
+<!-- KPI SUMMARY ROW -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="hr-kpi ok">
+            <div class="hr-kpi-label">Active Workforce</div>
+            <div class="hr-kpi-val">{{ kpis.active_staff }}</div>
+            <div class="hr-kpi-sub">{{ kpis.probationary }} Probationary &bull; {{ kpis.part_timers }} Part-Timer(s)</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hr-kpi {{ 'danger' if kpis.compliance_alerts > 0 else 'ok' }}">
+            <div class="hr-kpi-label">HR &amp; Food Safety Alerts</div>
+            <div class="hr-kpi-val">{{ kpis.compliance_alerts }}</div>
+            <div class="hr-kpi-sub">5-Mo Regularization &amp; RA 10611 Health Certs</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hr-kpi {{ 'danger' if kpis.clopenings > 0 else ('warn' if kpis.offs_warnings > 0 else 'ok') }}">
+            <div class="hr-kpi-label">Schedule Warnings</div>
+            <div class="hr-kpi-val">{{ kpis.clopenings + kpis.offs_warnings }}</div>
+            <div class="hr-kpi-sub">{{ kpis.clopenings }} Clopening(s) &bull; {{ kpis.offs_warnings }} Off-Day Alert(s)</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="hr-kpi {{ 'warn' if kpis.dtr_flagged > 0 else '' }}">
+            <div class="hr-kpi-label">Cutoff DTR Logs</div>
+            <div class="hr-kpi-val">{{ kpis.dtr_rows }}</div>
+            <div class="hr-kpi-sub">{{ kpis.dtr_flagged }} flagged row(s) in current cutoff</div>
+        </div>
+    </div>
+</div>
+
+{% if active_tab == 'roster' %}
+<!-- ====================================================================== -->
+<!-- TAB 1: ROSTER, STATUTORY BRACKETS & COMPLIANCE ALERTS                  -->
+<!-- ====================================================================== -->
+{% if compliance_alerts %}
+<div class="content-card p-3 mb-3" style="border-left: 4px solid #ef4444;">
+    <h6 class="fw-bold text-warning text-uppercase mb-2" style="font-size:12px;">⚠ Active Compliance &amp; Regularization Alerts ({{ compliance_alerts|length }})</h6>
+    <div class="d-flex flex-column gap-2">
+        {% for al in compliance_alerts %}
+        <div class="p-2 rounded d-flex justify-content-between align-items-center flex-wrap gap-2" style="background:#1c1c20; border:1px solid #3f3f46;">
+            <div>
+                <span class="badge {{ 'bg-danger' if al.severity == 'danger' else 'bg-warning text-dark' }} me-2">{{ al.badge }}</span>
+                <b class="small text-white">{{ al.title }}</b>
+                <div class="small text-secondary">{{ al.detail }}</div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<div class="content-card p-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <input type="text" id="empSearch" class="form-control form-control-sm hr-input" style="max-width:340px;" placeholder="Live search staff name, station, UTAK name..." oninput="filterEmployees()">
+        <div class="small text-secondary">Showing {{ employees|length }} staff profile(s) &bull; Statutory preview uses editable 2026 PH brackets</div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle hr-roster-table">
+            <thead>
+                <tr>
+                    <th>Staff &amp; UTAK Map</th>
+                    <th>Station / Type</th>
+                    <th class="text-end">Pay Rate</th>
+                    <th>Statutories (Est. EE / Mo)</th>
+                    <th>Hire &amp; Health Cert</th>
+                    <th>Status</th>
+                    <th class="text-end" style="width:155px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="empTableBody">
+                {% for e in employees %}
+                <tr class="emp-row" data-search="{{ (e.Full_Name ~ ' ' ~ e.Display_Name ~ ' ' ~ e.Utak_Name ~ ' ' ~ e.Station ~ ' ' ~ e.Employment_Type)|lower|e }}">
+                    <td>
+                        <div class="fw-bold text-white">{{ e.Full_Name }}</div>
+                        <small class="text-secondary font-monospace">{{ e.Emp_ID }} &bull; UTAK: <span class="text-info">{{ e.Utak_Name or '—' }}</span></small>
+                    </td>
+                    <td>
+                        <span class="badge bg-dark border border-secondary">{{ e.Station }}</span>
+                        <span class="badge {{ 'bg-success' if e.Employment_Type == 'Regular' else ('bg-info text-dark' if e.Employment_Type == 'Part-Timer' else 'bg-warning text-dark') }}">{{ e.Employment_Type }}</span>
+                    </td>
+                    <td class="text-end font-monospace">
+                        <div class="fw-bold text-white">₱{{ "{:,.2f}".format(e.Base_Rate) }}</div>
+                        <small class="text-secondary">per {{ e.Pay_Basis }}</small>
+                    </td>
+                    <td class="small">
+                        {% if e.Statutory_Mode == 'EXEMPT' %}
+                            <span class="badge bg-secondary">Exempt / None</span>
+                        {% else %}
+                            <div class="font-monospace text-white fw-bold">₱{{ "{:,.2f}".format(e.stat_preview.total_ee_monthly) }}/mo
+                                <span class="badge bg-dark border border-secondary text-info">{{ e.Statutory_Mode }}</span>
+                            </div>
+                            <small class="text-secondary font-monospace">
+                                SSS ₱{{ "{:,.0f}".format(e.stat_preview.sss_ee) }} &bull; PH ₱{{ "{:,.0f}".format(e.stat_preview.philhealth_ee) }} &bull; HDMF ₱{{ "{:,.0f}".format(e.stat_preview.pagibig_ee) }}
+                            </small>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        <div class="text-white">Hired: <span class="font-monospace">{{ e.Hire_Date or '—' }}</span>
+                            {% if e.probation_flag %}<span class="badge bg-warning text-dark ms-1">{{ e.probation_flag }}</span>{% endif %}
+                        </div>
+                        <div class="text-white">Health Cert: <span class="font-monospace">{{ e.Health_Cert_Expiry or '—' }}</span>
+                            {% if e.health_flag %}<span class="badge bg-danger ms-1">{{ e.health_flag }}</span>{% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        <span class="badge {{ 'bg-success' if e.Status == 'Active' else ('bg-secondary' if e.Status == 'Inactive' else 'bg-danger') }}">{{ e.Status }}</span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-outline-light btn-sm py-0 px-2" onclick="openEmpModal('edit', '{{ e.Emp_ID }}')">Edit</button>
+                        <form method="post" action="/portal/{{ username }}/staff" class="d-inline">
+                            <input type="hidden" name="action_type" value="set_employee_status">
+                            <input type="hidden" name="return_tab" value="roster">
+                            <input type="hidden" name="emp_id" value="{{ e.Emp_ID }}">
+                            <input type="hidden" name="new_status" value="{{ 'Inactive' if e.Status == 'Active' else 'Active' }}">
+                            <button type="submit" class="btn btn-outline-warning btn-sm py-0 px-2">{{ 'Deactivate' if e.Status == 'Active' else 'Reactivate' }}</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="text-center text-secondary py-5">
+                        No staff profiles yet. Click <b>+ Add Staff</b> above, or upload a <b>UTAK CSV</b> in Tab 3 to auto-create your whole team in one click!
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% elif active_tab == 'schedule' %}
+<!-- ====================================================================== -->
+<!-- TAB 2: SMART WEEKLY SHIFT SCHEDULER + CLOPENING & 2-OFFS GUARDRAILS    -->
+<!-- ====================================================================== -->
+<div class="content-card p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a href="/portal/{{ username }}/staff?tab=schedule&week={{ prev_week_iso }}" class="btn btn-outline-light btn-sm">&larr; Prev Week</a>
+            <span class="fw-bold text-white px-2">
+                Week of {{ week_dates[0].strftime('%b %d') }} – {{ week_dates[6].strftime('%b %d, %Y') }}
+            </span>
+            <a href="/portal/{{ username }}/staff?tab=schedule&week={{ next_week_iso }}" class="btn btn-outline-light btn-sm">Next Week &rarr;</a>
+            <span class="badge bg-dark border border-secondary text-info ms-2">{{ sched_cutoff_lbl }} (Payout {{ sched_payout_lbl }})</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-info btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#shiftTemplatesModal">⏱ Edit Shift Times</button>
+            <form method="post" action="/portal/{{ username }}/staff" class="d-inline" onsubmit="return confirm('Auto-generate a fair rotated schedule for this week? Existing cells for this week will be replaced.');">
+                <input type="hidden" name="action_type" value="auto_generate_week">
+                <input type="hidden" name="return_tab" value="schedule">
+                <input type="hidden" name="return_week" value="{{ week_iso }}">
+                <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark">⚡ Auto-Generate Fair Week</button>
+            </form>
+            <a href="/portal/{{ username }}/staff/schedule/print?week={{ week_iso }}" target="_blank" class="btn btn-outline-light btn-sm fw-bold">🖨 Print Shift Board</a>
+        </div>
+    </div>
+
+    <!-- SHIFT LEGEND -->
+    <div class="d-flex flex-wrap gap-2 mt-3 pt-2" style="border-top: 1px solid #3f3f46;">
+        {% for t in shift_templates %}
+        <span class="badge px-2 py-1" style="background:#1c1c20; border:1px solid {{ t.Color_Hex }}; color:#fff;">
+            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{{ t.Color_Hex }};margin-right:5px;"></span>
+            <b>{{ t.Shift_Code }}</b>
+            {% if not t.Is_Off %}({{ fmt_12h(t.Start_Time) }} – {{ fmt_12h(t.End_Time) }}){% else %}(Rest Day){% endif %}
+        </span>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- LIVE SCHEDULING WARNINGS -->
+{% if clopening_alerts or offs_alerts or coverage_alerts %}
+<div class="content-card p-3 mb-3" style="border-left: 4px solid #ef4444;">
+    <h6 class="fw-bold text-warning text-uppercase mb-2" style="font-size:12px;">⚠ Schedule Health Prompts</h6>
+    {% for ca in clopening_alerts %}
+        <div class="small text-danger fw-bold mb-1">🔴 {{ ca.message }}</div>
+    {% endfor %}
+    {% for oa in offs_alerts %}
+        <div class="small {{ 'text-danger' if oa.severity == 'danger' else 'text-warning' }} mb-1">
+            {{ '🔴' if oa.severity == 'danger' else '🟡' }} {{ oa.message }}
+        </div>
+    {% endfor %}
+    {% if coverage_alerts %}
+        <div class="small text-info mt-1">
+            ℹ <b>Station Coverage Gaps ({{ coverage_alerts|length }}):</b>
+            {% for cv in coverage_alerts[:6] %}
+                <span class="badge bg-dark border border-info me-1">{{ cv.day_label }} {{ cv.shift_code }}: {{ cv.station }} ({{ cv.have }}/{{ cv.need }})</span>
+            {% endfor %}
+            {% if coverage_alerts|length > 6 %}<span class="text-secondary">+{{ coverage_alerts|length - 6 }} more</span>{% endif %}
+        </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<form method="post" action="/portal/{{ username }}/staff">
+    <input type="hidden" name="action_type" value="save_week_schedule">
+    <input type="hidden" name="return_tab" value="schedule">
+    <input type="hidden" name="return_week" value="{{ week_iso }}">
+
+    <div class="content-card p-3">
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle" style="border-color:#3f3f46;">
+                <thead>
+                    <tr>
+                        <th style="min-width:170px;">Staff / Station</th>
+                        {% for d in week_dates %}
+                        {% set d_iso = d.strftime('%Y-%m-%d') %}
+                        {% set hol = holidays_by_date.get(d_iso) %}
+                        <th class="text-center" style="min-width:115px;">
+                            <div>{{ d.strftime('%a') }} <span class="text-info">{{ d.strftime('%b %d') }}</span></div>
+                            {% if hol %}
+                                <span class="badge {{ 'hol-badge-reg' if hol.Holiday_Type == 'REGULAR' else ('hol-badge-sp' if hol.Holiday_Type == 'SPECIAL_NON_WORKING' else 'hol-badge-wk') }}" style="font-size:9px;" title="{{ hol.Holiday_Name }}">
+                                    {{ hol.Holiday_Name[:16] }}
+                                </span>
+                            {% endif %}
+                        </th>
+                        {% endfor %}
+                        <th class="text-center" style="width:95px;">Cutoff Offs</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for e in active_employees %}
+                    {% set eid = e.Emp_ID %}
+                    {% set off_cnt = cutoff_offs_map.get(eid, 0) %}
+                    {% set is_pt = (e.Employment_Type == 'Part-Timer') %}
+                    <tr>
+                        <td>
+                            <div class="fw-bold text-white">{{ e.Display_Name }}</div>
+                            <small class="text-secondary">{{ e.Station }} &bull; {{ e.Employment_Type }}</small>
+                        </td>
+                        {% for d in week_dates %}
+                        {% set d_iso = d.strftime('%Y-%m-%d') %}
+                        {% set cur_code = (sched_grid.get(eid) or {}).get(d_iso, 'OFF') %}
+                        {% set is_clopen = ((eid, d_iso) in clopening_cells) %}
+                        <td class="p-1 text-center {{ 'clopen-cell' if is_clopen else '' }}" title="{{ 'CLOPENING WARNING: Insufficient rest gap!' if is_clopen else '' }}">
+                            <select name="sched_{{ eid }}_{{ d_iso }}" class="form-select form-select-sm sched-select">
+                                {% for t in shift_templates %}
+                                    <option value="{{ t.Shift_Code }}" {{ 'selected' if cur_code == t.Shift_Code else '' }}>{{ t.Shift_Code }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if is_clopen %}<div style="font-size:9px; color:#fca5a5; font-weight:700;">CLOPENING!</div>{% endif %}
+                        </td>
+                        {% endfor %}
+                        <td class="text-center">
+                            {% if is_pt %}
+                                <span class="badge bg-secondary">Part-Time</span>
+                            {% elif off_cnt == settings.target_offs_per_cutoff %}
+                                <span class="badge bg-success">{{ off_cnt }} / {{ settings.target_offs_per_cutoff }} OK</span>
+                            {% elif off_cnt < settings.target_offs_per_cutoff %}
+                                <span class="badge bg-danger">{{ off_cnt }} / {{ settings.target_offs_per_cutoff }} Low</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">{{ off_cnt }} / {{ settings.target_offs_per_cutoff }} Over</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="text-center text-secondary py-5">Add active staff in Tab 1 (Roster) to build your weekly schedule.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if active_employees %}
+        <div class="text-end mt-3">
+            <button type="submit" class="btn btn-primary fw-bold px-4">💾 Save Weekly Schedule</button>
+        </div>
+        {% endif %}
+    </div>
+</form>
+
+{% elif active_tab == 'dtr' %}
+<!-- ====================================================================== -->
+<!-- TAB 3: ATTENDANCE (DTR), UTAK CSV AUDIT IMPORTER & BULK PRE-FILL       -->
+<!-- ====================================================================== -->
+<div class="content-card p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a href="/portal/{{ username }}/staff?tab=dtr&cutoff_ref={{ prev_cutoff_ref }}" class="btn btn-outline-light btn-sm">&larr; Prev Cutoff</a>
+            <span class="fw-bold text-white px-2">{{ dtr_cutoff_lbl }}</span>
+            <span class="badge bg-success">Payout: {{ dtr_payout_lbl }}</span>
+            <a href="/portal/{{ username }}/staff?tab=dtr&cutoff_ref={{ next_cutoff_ref }}" class="btn btn-outline-light btn-sm">Next Cutoff &rarr;</a>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary btn-sm fw-bold" onclick="openDtrModal()">+ Log Daily Time</button>
+            <form method="post" action="/portal/{{ username }}/staff" class="d-inline" onsubmit="return confirm('Pre-fill missing DTR rows for this cutoff using assigned weekly schedules? Existing DTR logs will NOT be overwritten.');">
+                <input type="hidden" name="action_type" value="prefill_dtr_from_schedule">
+                <input type="hidden" name="return_tab" value="dtr">
+                <input type="hidden" name="return_cutoff_ref" value="{{ dtr_ref_iso }}">
+                <button type="submit" class="btn btn-outline-info btn-sm fw-bold">⚡ Pre-Fill from Schedule</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- UTAK POS CSV UPLOAD BAR -->
+    <form method="post" action="/portal/{{ username }}/staff" enctype="multipart/form-data" class="row g-2 align-items-center mt-3 pt-3" style="border-top: 1px solid #3f3f46;">
+        <input type="hidden" name="action_type" value="stage_utak_csv">
+        <input type="hidden" name="return_tab" value="dtr">
+        <input type="hidden" name="return_cutoff_ref" value="{{ dtr_ref_iso }}">
+        <div class="col-md-4">
+            <div class="fw-bold small text-info">📥 Import UTAK POS Staff Details (.csv)</div>
+            <div class="small text-secondary" style="font-size:11px;">Auto-merges multi-breaks, calculates overnight NSD (10PM–6AM), flags glitched breaks &amp; missing clock-outs.</div>
+        </div>
+        <div class="col-md-5">
+            <input type="file" name="utak_csv" accept=".csv" required class="form-control form-control-sm hr-input">
+        </div>
+        <div class="col-md-3 text-end">
+            <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark w-100">Upload &amp; Audit UTAK CSV</button>
+        </div>
+    </form>
+</div>
+
+<!-- STAGED UTAK CSV PRE-IMPORT AUDIT QUEUE -->
+{% if staged_utak %}
+<form method="post" action="/portal/{{ username }}/staff" class="content-card p-3 mb-4" style="border: 2px solid #f59e0b;">
+    <input type="hidden" name="action_type" value="commit_utak_csv">
+    <input type="hidden" name="return_tab" value="dtr">
+    <input type="hidden" name="return_cutoff_ref" value="{{ dtr_ref_iso }}">
+    <input type="hidden" name="utak_token" value="{{ utak_token }}">
+
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h5 class="fw-bold text-warning m-0">🔍 UTAK CSV Pre-Import Audit Queue ({{ staged_utak.min_date }} to {{ staged_utak.max_date }})</h5>
+            <small class="text-secondary">
+                Detected <b class="text-white">{{ staged_utak.total_shifts }}</b> shifts &bull;
+                <b class="text-info">{{ staged_utak.overnight_count }}</b> overnight shifts &bull;
+                <b class="text-warning">{{ staged_utak.glitched_breaks_count }}</b> glitched breaks (&gt;90m) &bull;
+                <b class="text-danger">{{ staged_utak.missing_out_count }}</b> missing clock-outs
+            </small>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="/portal/{{ username }}/staff?tab=dtr&cutoff_ref={{ dtr_ref_iso }}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+            <button type="submit" class="btn btn-success btn-sm fw-bold px-3">✓ Confirm &amp; Import to DTR</button>
+        </div>
+    </div>
+
+    <!-- STEP 1: BREAK GLITCH & AUTO-CREATE DEFAULTS -->
+    <div class="p-3 rounded mb-3 row g-2 align-items-center" style="background:#1c1c20; border:1px solid #3f3f46;">
+        <div class="col-md-5">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" name="cap_glitched_breaks" value="yes" id="capGlitchChk" checked>
+                <label class="form-check-label small text-white fw-bold" for="capGlitchChk">
+                    Auto-Cap Glitched Breaks (&gt;90m / forgotten break-out) to:
+                </label>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="input-group input-group-sm">
+                <input type="number" name="cap_break_mins" value="60" min="0" max="120" class="form-control hr-input">
+                <span class="input-group-text bg-dark text-secondary border-secondary">mins</span>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <select name="default_new_station" class="form-select form-select-sm hr-select" title="Default station for auto-created staff">
+                {% for st in stations %}<option value="{{ st }}">New Staff Station: {{ st }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <input type="number" name="default_new_rate" value="600" step="10" class="form-control form-control-sm hr-input" placeholder="Daily Rate ₱" title="Default daily rate for auto-created staff">
+        </div>
+    </div>
+
+    <!-- STEP 2: UTAK STAFF NAME MAPPING -->
+    <h6 class="fw-bold text-white small text-uppercase mb-2">1. Map UTAK Names to HR Roster ({{ staged_utak.unique_names|length }} unique)</h6>
+    <div class="row g-2 mb-3">
+        {% for u_nm in staged_utak.unique_names %}
+        {% set sug = utak_name_suggestions.get(u_nm, 'CREATE') %}
+        <div class="col-md-4 col-lg-3">
+            <div class="p-2 rounded" style="background:#1c1c20; border:1px solid #3f3f46;">
+                <div class="small fw-bold text-info mb-1">{{ u_nm }}</div>
+                <select name="map_staff::{{ u_nm }}" class="form-select form-select-sm hr-select">
+                    <option value="CREATE" {{ 'selected' if sug == 'CREATE' else '' }}>+ Auto-Create New Staff</option>
+                    <option value="IGNORE" {{ 'selected' if sug == 'IGNORE' else '' }}>⊘ Ignore (Non-Payroll Account)</option>
+                    {% for emp in employees %}
+                        <option value="{{ emp.Emp_ID }}" {{ 'selected' if sug == emp.Emp_ID else '' }}>Map &rarr; {{ emp.Display_Name }} ({{ emp.Emp_ID }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- STEP 3: FLAGGED SHIFTS REVIEW (MISSING CLOCK-OUTS & GLITCHED BREAKS) -->
+    {% set flagged_list = [] %}
+    {% for sh in staged_utak.shifts %}
+        {% if sh.missing_out or sh.glitched_break %}
+            {% set _ = flagged_list.append(sh) %}
+        {% endif %}
+    {% endfor %}
+    {% if flagged_list %}
+    <h6 class="fw-bold text-warning small text-uppercase mb-2">2. Review Flagged Exceptions ({{ flagged_list|length }} shifts — optional inline fixes)</h6>
+    <div class="table-responsive" style="max-height: 290px; overflow-y:auto;">
+        <table class="table table-sm table-dark align-middle m-0">
+            <thead>
+                <tr>
+                    <th>UTAK Staff</th>
+                    <th>Date</th>
+                    <th>In</th>
+                    <th>Out (Fix Missing)</th>
+                    <th>Break (Override Mins)</th>
+                    <th>Issue Detected</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sh in flagged_list %}
+                <tr>
+                    <td class="fw-bold text-white">{{ sh.utak_name }}</td>
+                    <td class="font-monospace small">{{ sh.work_date }}</td>
+                    <td class="font-monospace small">{{ sh.time_in_raw or '—' }}</td>
+                    <td>
+                        {% if sh.missing_out %}
+                            <input type="time" name="fix_out::{{ sh.row_idx }}" class="form-control form-control-sm hr-input" style="width:125px;">
+                        {% else %}
+                            <span class="font-monospace small">{{ sh.out_time_raw }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if sh.glitched_break %}
+                            <input type="number" name="fix_brk::{{ sh.row_idx }}" placeholder="Auto 60m" min="0" max="300" class="form-control form-control-sm hr-input" style="width:100px;">
+                        {% else %}
+                            <span class="font-monospace small">{{ sh.break_mins }}m</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if sh.missing_out %}<span class="badge bg-danger">Missing Clock-Out</span>{% endif %}
+                        {% if sh.glitched_break %}<span class="badge bg-warning text-dark">Glitched Break ({{ sh.break_mins }}m)</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</form>
+{% endif %}
+
+<!-- CUTOFF EMPLOYEE TOTALS TABLE (HOURS, BREAKS, LATE, UNDERTIME, OT, NSD) -->
+<div class="content-card p-3 mb-3">
+    <h6 class="fw-bold text-white text-uppercase mb-2" style="font-size:12px;">Cutoff Attendance Totals by Staff ({{ dtr_cutoff_lbl }})</h6>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Staff</th>
+                    <th class="text-center">Days</th>
+                    <th class="text-end">Total Worked</th>
+                    <th class="text-end">Breaks</th>
+                    <th class="text-end">Late</th>
+                    <th class="text-end">Undertime</th>
+                    <th class="text-end">Overtime (OT)</th>
+                    <th class="text-end">Night Diff (10PM-6AM)</th>
+                    <th class="text-center">Flags</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in dtr_emp_totals %}
+                <tr>
+                    <td>
+                        <div class="fw-bold text-white">{{ s.display_name }}</div>
+                        <small class="text-secondary">{{ s.station }} &bull; {{ s.emp_type }}</small>
+                    </td>
+                    <td class="text-center fw-bold text-white">{{ s.days_worked }}</td>
+                    <td class="text-end font-monospace fw-bold text-white">{{ "%.2f"|format(s.worked_mins / 60.0) }} hrs</td>
+                    <td class="text-end font-monospace text-secondary">{{ "%.1f"|format(s.break_mins / 60.0) }} hrs</td>
+                    <td class="text-end font-monospace {{ 'text-danger fw-bold' if s.late_mins > 0 else 'text-secondary' }}">{{ s.late_mins }}m</td>
+                    <td class="text-end font-monospace {{ 'text-warning fw-bold' if s.undertime_mins > 0 else 'text-secondary' }}">{{ s.undertime_mins }}m</td>
+                    <td class="text-end font-monospace {{ 'text-success fw-bold' if s.ot_mins > 0 else 'text-secondary' }}">{{ "%.2f"|format(s.ot_mins / 60.0) }} hrs</td>
+                    <td class="text-end font-monospace {{ 'text-info fw-bold' if s.nsd_mins > 0 else 'text-secondary' }}">{{ "%.2f"|format(s.nsd_mins / 60.0) }} hrs</td>
+                    <td class="text-center">
+                        {% if s.flagged_rows > 0 %}<span class="badge bg-warning text-dark">{{ s.flagged_rows }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9" class="text-center text-secondary py-4">No DTR logs recorded for this cutoff yet. Upload a UTAK CSV, click <b>Pre-Fill from Schedule</b>, or click <b>+ Log Daily Time</b>.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- DETAILED DAILY LOGS TABLE -->
+<div class="content-card p-3">
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <h6 class="fw-bold text-white text-uppercase m-0" style="font-size:12px;">Detailed Daily Time Records ({{ dtr_records|length }})</h6>
+        <input type="text" id="dtrSearch" class="form-control form-control-sm hr-input" style="max-width:280px;" placeholder="Filter by staff name, date, status..." oninput="filterDtrRows()">
+    </div>
+    <div class="table-responsive" style="max-height:460px; overflow-y:auto;">
+        <table class="table table-sm table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Staff</th>
+                    <th>In / Out</th>
+                    <th class="text-end">Break</th>
+                    <th class="text-end">Worked</th>
+                    <th class="text-end">OT / NSD</th>
+                    <th class="text-end">Late / UT</th>
+                    <th>Status &amp; Flags</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="dtrTbody">
+                {% for r in dtr_records %}
+                {% set hol = holidays_by_date.get(r.Work_Date) %}
+                <tr class="dtr-row" data-search="{{ (r.Work_Date ~ ' ' ~ r.Display_Name ~ ' ' ~ r.Status ~ ' ' ~ r.Flag_Note ~ ' ' ~ r.Source)|lower|e }}">
+                    <td class="font-monospace small">
+                        <div class="text-white fw-bold">{{ r.Work_Date }}</div>
+                        {% if hol %}<span class="badge {{ 'hol-badge-reg' if hol.Holiday_Type == 'REGULAR' else 'hol-badge-sp' }}" style="font-size:9px;">{{ hol.Holiday_Name[:18] }}</span>{% endif %}
+                    </td>
+                    <td class="fw-bold text-white small">{{ r.Display_Name }}</td>
+                    <td class="font-monospace small text-white text-nowrap">
+                        {{ fmt_12h(r.Time_In) or '—' }} &rarr; {{ fmt_12h(r.Time_Out) or '—' }}
+                        {% if r.Out_Date and r.Out_Date != r.Work_Date %}<span class="badge bg-info text-dark" style="font-size:9px;">+1d</span>{% endif %}
+                    </td>
+                    <td class="text-end font-monospace small text-secondary">{{ r.Break_Mins }}m</td>
+                    <td class="text-end font-monospace small fw-bold text-white">{{ "%.2f"|format((r.Worked_Mins or 0) / 60.0) }}h</td>
+                    <td class="text-end font-monospace small">
+                        <span class="{{ 'text-success fw-bold' if r.OT_Mins > 0 else 'text-secondary' }}">OT {{ "%.1f"|format((r.OT_Mins or 0)/60.0) }}h</span>
+                        / <span class="{{ 'text-info fw-bold' if r.NSD_Mins > 0 else 'text-secondary' }}">NSD {{ "%.1f"|format((r.NSD_Mins or 0)/60.0) }}h</span>
+                    </td>
+                    <td class="text-end font-monospace small">
+                        <span class="{{ 'text-danger' if r.Late_Mins > 0 else 'text-secondary' }}">L:{{ r.Late_Mins }}m</span>
+                        / <span class="{{ 'text-warning' if r.Undertime_Mins > 0 else 'text-secondary' }}">U:{{ r.Undertime_Mins }}m</span>
+                    </td>
+                    <td class="small">
+                        <span class="badge {{ 'bg-success' if r.Status == 'Present' else ('bg-danger' if r.Status in ['Absent', 'Incomplete'] else 'bg-secondary') }}">{{ r.Status }}</span>
+                        <span class="badge bg-dark border border-secondary text-secondary">{{ r.Source }}</span>
+                        {% if r.Flag_Note %}<div class="text-warning" style="font-size:10px;">{{ r.Flag_Note }}</div>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        <button type="button" class="btn btn-outline-light btn-sm py-0 px-2"
+                                onclick="openDtrModal('{{ r.Emp_ID }}', '{{ r.Work_Date }}', '{{ r.Time_In }}', '{{ r.Out_Date or r.Work_Date }}', '{{ r.Time_Out }}', '{{ r.Break_Mins }}', '{{ r.Status }}', '{{ (r.Notes or '')|e }}')">Edit</button>
+                        <form method="post" action="/portal/{{ username }}/staff" class="d-inline" onsubmit="return confirm('Delete this DTR record?');">
+                            <input type="hidden" name="action_type" value="delete_dtr_entry">
+                            <input type="hidden" name="return_tab" value="dtr">
+                            <input type="hidden" name="return_cutoff_ref" value="{{ dtr_ref_iso }}">
+                            <input type="hidden" name="dtr_id" value="{{ r.DTR_ID }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">×</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" class="text-center text-secondary py-4">No daily records in this cutoff.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% elif active_tab == 'holidays' %}
+<!-- ====================================================================== -->
+<!-- TAB 4: PHILIPPINE MANDATED HOLIDAYS (2026 & 2027) + LOCAL HOLIDAYS     -->
+<!-- ====================================================================== -->
+<div class="content-card p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex gap-2 align-items-center">
+            <a href="/portal/{{ username }}/staff?tab=holidays&hol_year=2026" class="btn btn-sm {{ 'btn-primary' if hol_year == '2026' else 'btn-outline-light' }}">2026 (Proc. 1006)</a>
+            <a href="/portal/{{ username }}/staff?tab=holidays&hol_year=2027" class="btn btn-sm {{ 'btn-primary' if hol_year == '2027' else 'btn-outline-light' }}">2027 (Proc. 1427)</a>
+            <a href="/portal/{{ username }}/staff?tab=holidays&hol_year=ALL" class="btn btn-sm {{ 'btn-primary' if hol_year == 'ALL' else 'btn-outline-light' }}">All Years</a>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#addHolidayModal">+ Add Local / Proclaimed Holiday</button>
+    </div>
+</div>
+
+<div class="content-card p-3">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Holiday Name</th>
+                    <th>Classification &amp; Pay Rule</th>
+                    <th>Scope</th>
+                    <th>Proclamation / Source</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in holidays %}
+                <tr>
+                    <td class="font-monospace fw-bold text-white">{{ h.Holiday_Date }}</td>
+                    <td class="fw-bold text-white">{{ h.Holiday_Name }}</td>
+                    <td>
+                        {% if h.Holiday_Type == 'REGULAR' %}
+                            <span class="badge hol-badge-reg">Regular Holiday (200% Worked / 100% Unworked)</span>
+                        {% elif h.Holiday_Type == 'SPECIAL_NON_WORKING' %}
+                            <span class="badge hol-badge-sp">Special Non-Working (130% Worked / No Work No Pay)</span>
+                        {% else %}
+                            <span class="badge hol-badge-wk">Special Working (100% Ordinary Rate)</span>
+                        {% endif %}
+                    </td>
+                    <td><span class="badge bg-dark border border-secondary">{{ h.Scope }}</span></td>
+                    <td class="small text-secondary">{{ h.Source_Note }}</td>
+                    <td class="text-end">
+                        <form method="post" action="/portal/{{ username }}/staff" class="d-inline" onsubmit="return confirm('Remove holiday {{ h.Holiday_Name|e }}?');">
+                            <input type="hidden" name="action_type" value="delete_holiday">
+                            <input type="hidden" name="return_tab" value="holidays">
+                            <input type="hidden" name="holiday_date" value="{{ h.Holiday_Date }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Remove</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- ====================================================================== -->
+<!-- MODAL 1: ADD / EDIT EMPLOYEE PROFILE                                   -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="empModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content hr-modal-content">
+            <form method="post" action="/portal/{{ username }}/staff">
+                <input type="hidden" name="action_type" id="empAction" value="add_employee">
+                <input type="hidden" name="return_tab" value="roster">
+                <input type="hidden" name="emp_id" id="empId">
+                <div class="modal-header hr-modal-header">
+                    <h5 class="modal-title fw-bold" id="empModalTitle">Add New Staff Profile</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold text-secondary">Full Name *</label>
+                            <input type="text" name="full_name" id="eFullName" required class="form-control hr-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Display / Nickname</label>
+                            <input type="text" name="display_name" id="eDisplayName" class="form-control hr-input">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-info">UTAK CSV Name</label>
+                            <input type="text" name="utak_name" id="eUtakName" placeholder="Exact UTAK name" class="form-control hr-input">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Station (for Scheduler)</label>
+                            <select name="station" id="eStation" class="form-select hr-select">
+                                {% for st in stations %}<option value="{{ st }}">{{ st }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Position / Title</label>
+                            <input type="text" name="position" id="ePosition" placeholder="e.g. Senior Barista" class="form-control hr-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Employment Type</label>
+                            <select name="employment_type" id="eType" class="form-select hr-select" onchange="syncDefaultStatMode()">
+                                {% for et in employment_types %}<option value="{{ et }}">{{ et }}</option>{% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Pay Basis</label>
+                            <select name="pay_basis" id="ePayBasis" class="form-select hr-select">
+                                {% for pb in pay_bases %}<option value="{{ pb }}">{{ pb }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Base Rate (PHP) *</label>
+                            <input type="number" step="0.01" min="0" name="base_rate" id="eBaseRate" value="600" required class="form-control hr-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Allowance / Cutoff (PHP)</label>
+                            <input type="number" step="0.01" min="0" name="allowance_per_cutoff" id="eAllowance" value="0" class="form-control hr-input">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-warning">Statutory Deductions Mode (SSS / PhilHealth / Pag-IBIG)</label>
+                            <select name="statutory_mode" id="eStatMode" class="form-select hr-select" onchange="toggleCustomStatBox()">
+                                {% for sk, sl in statutory_modes %}<option value="{{ sk }}">{{ sl }}</option>{% endfor %}
+                            </select>
+                            <small class="text-secondary" style="font-size:10.5px;">Note: Under PH labor law, statutory coverage starts Day 1, though non-regular/trainees may be toggled to Exempt or Custom as configured.</small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary">Deduct Statutories On</label>
+                            <select name="statutory_cutoff" id="eStatCutoff" class="form-select hr-select">
+                                {% for ck, cl in statutory_cutoffs %}<option value="{{ ck }}">{{ cl }}</option>{% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-12 d-none" id="customStatBox">
+                            <div class="p-3 rounded row g-2" style="background:#1c1c20; border:1px solid #4b5563;">
+                                <div class="col-12 small fw-bold text-info">Custom Monthly Employee Share (PHP)</div>
+                                <div class="col-md-4"><label class="small text-secondary">SSS (EE / Mo)</label><input type="number" step="0.01" name="custom_sss" id="eCustomSss" value="0" class="form-control form-control-sm hr-input"></div>
+                                <div class="col-md-4"><label class="small text-secondary">PhilHealth (EE / Mo)</label><input type="number" step="0.01" name="custom_philhealth" id="eCustomPh" value="0" class="form-control form-control-sm hr-input"></div>
+                                <div class="col-md-4"><label class="small text-secondary">Pag-IBIG (EE / Mo)</label><input type="number" step="0.01" name="custom_pagibig" id="eCustomHdmf" value="0" class="form-control form-control-sm hr-input"></div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Hire Date (5-Mo Review Alert)</label>
+                            <input type="date" name="hire_date" id="eHireDate" class="form-control hr-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Health Cert Expiry (RA 10611)</label>
+                            <input type="date" name="health_cert_expiry" id="eHealthExp" class="form-control hr-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Contact Number</label>
+                            <input type="text" name="contact_no" id="eContact" class="form-control hr-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-secondary">HR Notes</label>
+                            <input type="text" name="notes" id="eNotes" class="form-control hr-input">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer hr-modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-bold">Save Staff Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: EDIT SHIFT TEMPLATES (OPENING / MID / CLOSING TIMES & QUOTAS) -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="shiftTemplatesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content hr-modal-content">
+            <div class="modal-header hr-modal-header">
+                <h5 class="modal-title fw-bold">Opening / Mid / Closing Shift Definitions &amp; Station Quotas</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                {% for t in shift_templates if not t.Is_Off %}
+                <form method="post" action="/portal/{{ username }}/staff" class="p-3 rounded mb-2 row g-2 align-items-end" style="background:#1c1c20; border:1px solid #3f3f46;">
+                    <input type="hidden" name="action_type" value="save_shift_template">
+                    <input type="hidden" name="return_tab" value="schedule">
+                    <input type="hidden" name="return_week" value="{{ week_iso }}">
+                    <input type="hidden" name="shift_code" value="{{ t.Shift_Code }}">
+                    <input type="hidden" name="color_hex" value="{{ t.Color_Hex }}">
+                    <div class="col-md-2"><label class="small text-secondary">Code</label><input type="text" value="{{ t.Shift_Code }}" disabled class="form-control form-control-sm hr-input fw-bold"></div>
+                    <div class="col-md-3"><label class="small text-secondary">Shift Name</label><input type="text" name="shift_name" value="{{ t.Shift_Name }}" required class="form-control form-control-sm hr-input"></div>
+                    <div class="col-md-2"><label class="small text-secondary">Start</label><input type="time" name="start_time" value="{{ t.Start_Time }}" required class="form-control form-control-sm hr-input"></div>
+                    <div class="col-md-2"><label class="small text-secondary">End</label><input type="time" name="end_time" value="{{ t.End_Time }}" required class="form-control form-control-sm hr-input"></div>
+                    <div class="col-md-1"><label class="small text-secondary">Brk(m)</label><input type="number" name="break_mins" value="{{ t.Break_Mins }}" class="form-control form-control-sm hr-input"></div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">Save</button></div>
+                    <div class="col-3"><label class="small text-secondary">Min Barista</label><input type="number" min="0" name="req_barista" value="{{ t.Req_Barista }}" class="form-control form-control-sm hr-input"></div>
+                    <div class="col-3"><label class="small text-secondary">Min Kitchen</label><input type="number" min="0" name="req_kitchen" value="{{ t.Req_Kitchen }}" class="form-control form-control-sm hr-input"></div>
+                    <div class="col-3"><label class="small text-secondary">Min FOH</label><input type="number" min="0" name="req_foh" value="{{ t.Req_FOH }}" class="form-control form-control-sm hr-input"></div>
+                    <div class="col-3"><label class="small text-secondary">Min Lead</label><input type="number" min="0" name="req_lead" value="{{ t.Req_Lead }}" class="form-control form-control-sm hr-input"></div>
+                </form>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 3: LOG / EDIT DAILY ATTENDANCE (DTR)                             -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="dtrModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content hr-modal-content">
+            <form method="post" action="/portal/{{ username }}/staff">
+                <input type="hidden" name="action_type" value="save_dtr_entry">
+                <input type="hidden" name="return_tab" value="dtr">
+                <input type="hidden" name="return_cutoff_ref" value="{{ dtr_ref_iso }}">
+                <div class="modal-header hr-modal-header">
+                    <h5 class="modal-title fw-bold">Log / Edit Daily Time Record</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-7">
+                            <label class="form-label small fw-bold text-secondary">Employee *</label>
+                            <select name="emp_id" id="dEmpId" required class="form-select hr-select">
+                                {% for e in active_employees %}<option value="{{ e.Emp_ID }}">{{ e.Display_Name }} ({{ e.Station }})</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold text-secondary">Work Date *</label>
+                            <input type="date" name="work_date" id="dWorkDate" value="{{ today_iso }}" required class="form-control hr-input">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary">Status</label>
+                            <select name="status" id="dStatus" class="form-select hr-select">
+                                {% for st in dtr_statuses %}<option value="{{ st }}">{{ st }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary">Break Duration (mins)</label>
+                            <input type="number" name="break_mins" id="dBreakMins" value="60" min="0" class="form-control hr-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Time In</label>
+                            <input type="time" name="time_in" id="dTimeIn" class="form-control hr-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Out Date</label>
+                            <input type="date" name="out_date" id="dOutDate" value="{{ today_iso }}" class="form-control hr-input">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Time Out</label>
+                            <input type="time" name="time_out" id="dTimeOut" class="form-control hr-input">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-secondary">Notes</label>
+                            <input type="text" name="notes" id="dNotes" placeholder="Optional overtime approval or late note" class="form-control hr-input">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer hr-modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-bold">Save DTR Record</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 4: ADD LOCAL / PROCLAIMED HOLIDAY                                -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="addHolidayModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content hr-modal-content">
+            <form method="post" action="/portal/{{ username }}/staff">
+                <input type="hidden" name="action_type" value="save_holiday">
+                <input type="hidden" name="return_tab" value="holidays">
+                <div class="modal-header hr-modal-header">
+                    <h5 class="modal-title fw-bold">Add Local or Proclaimed Holiday</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-secondary">Holiday Date *</label>
+                        <input type="date" name="holiday_date" required class="form-control hr-input">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-secondary">Holiday Name *</label>
+                        <input type="text" name="holiday_name" required placeholder="e.g. Bulacan Foundation Day" class="form-control hr-input">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-secondary">Pay Classification</label>
+                        <select name="holiday_type" class="form-select hr-select">
+                            {% for hk, hl in holiday_types %}<option value="{{ hk }}">{{ hl }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold text-secondary">Proclamation / Note</label>
+                        <input type="text" name="source_note" value="LGU / Local Proclamation" class="form-control hr-input">
+                    </div>
+                </div>
+                <div class="modal-footer hr-modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-bold">Save Holiday</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 5: STORE HR RULES, CUTOFFS, PAYROLL RATES & 2026 STATUTORY CAPS  -->
+<!-- ====================================================================== -->
+<div class="modal fade" id="hrSettingsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content hr-modal-content">
+            <form method="post" action="/portal/{{ username }}/staff">
+                <input type="hidden" name="action_type" value="save_hr_settings">
+                <input type="hidden" name="return_tab" value="{{ active_tab }}">
+                <input type="hidden" name="return_week" value="{{ week_iso }}">
+                <input type="hidden" name="return_cutoff_ref" value="{{ dtr_ref_iso }}">
+                <div class="modal-header hr-modal-header">
+                    <h5 class="modal-title fw-bold">Store HR Rules, Cutoffs &amp; Editable 2026 PH Statutory Rates</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <h6 class="small fw-bold text-info text-uppercase mb-2">1. Cutoffs, Payouts &amp; Scheduler Guardrails</h6>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-3"><label class="small text-secondary">1st Cutoff Day</label><input type="number" name="cutoff_1_day" value="{{ settings.cutoff_1_day }}" min="1" max="28" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">2nd Cutoff Day</label><input type="number" name="cutoff_2_day" value="{{ settings.cutoff_2_day }}" min="1" max="31" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">1st Payout Day</label><input type="number" name="payout_1_day" value="{{ settings.payout_1_day }}" min="1" max="28" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">2nd Payout Day</label><input type="number" name="payout_2_day" value="{{ settings.payout_2_day }}" min="1" max="31" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">Min Rest Gap (Hrs)</label><input type="number" step="0.5" name="min_rest_gap_hours" value="{{ settings.min_rest_gap_hours }}" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">Target Offs / Cutoff</label><input type="number" name="target_offs_per_cutoff" value="{{ settings.target_offs_per_cutoff }}" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">Late Grace (Mins)</label><input type="number" name="grace_period_mins" value="{{ settings.grace_period_mins }}" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">Work Hours / Day</label><input type="number" step="0.5" name="work_hours_per_day" value="{{ settings.work_hours_per_day }}" class="form-control form-control-sm hr-input"></div>
+                    </div>
+
+                    <h6 class="small fw-bold text-info text-uppercase mb-2">2. OT, Night Diff &amp; Holiday Percentages (DOLE Defaults)</h6>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-3"><label class="small text-secondary">Regular OT (%)</label><input type="number" step="1" name="ot_regular_pct" value="{{ settings.ot_regular_pct }}" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">Night Diff (%)</label><input type="number" step="1" name="nsd_pct" value="{{ settings.nsd_pct }}" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">Reg. Holiday (%)</label><input type="number" step="1" name="holiday_regular_worked_pct" value="{{ settings.holiday_regular_worked_pct }}" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">Spec. Non-Work (%)</label><input type="number" step="1" name="holiday_special_worked_pct" value="{{ settings.holiday_special_worked_pct }}" class="form-control form-control-sm hr-input"></div>
+                    </div>
+
+                    <h6 class="small fw-bold text-info text-uppercase mb-2">3. Editable 2026 PH Statutory Brackets</h6>
+                    <div class="row g-2">
+                        <div class="col-md-3"><label class="small text-secondary">SSS EE (%)</label><input type="number" step="0.1" name="sss_ee_pct" value="{{ settings.sss_ee_pct }}" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">SSS Max MSC (₱)</label><input type="number" step="500" name="sss_max_msc" value="{{ settings.sss_max_msc }}" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">PhilHealth Total (%)</label><input type="number" step="0.1" name="philhealth_total_pct" value="{{ settings.philhealth_total_pct }}" class="form-control form-control-sm hr-input"></div>
+                        <div class="col-md-3"><label class="small text-secondary">Pag-IBIG Cap (₱)</label><input type="number" step="500" name="pagibig_salary_cap" value="{{ settings.pagibig_salary_cap }}" class="form-control form-control-sm hr-input"></div>
+                    </div>
+                </div>
+                <div class="modal-footer hr-modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-bold">Save HR Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const empMap = {{ emp_map|tojson }};
+
+function filterEmployees() {
+    const q = (document.getElementById('empSearch')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#empTableBody tr.emp-row').forEach(tr => {
+        tr.classList.toggle('d-none', !!q && !(tr.getAttribute('data-search') || '').includes(q));
+    });
+}
+
+function filterDtrRows() {
+    const q = (document.getElementById('dtrSearch')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#dtrTbody tr.dtr-row').forEach(tr => {
+        tr.classList.toggle('d-none', !!q && !(tr.getAttribute('data-search') || '').includes(q));
+    });
+}
+
+function toggleCustomStatBox() {
+    const m = document.getElementById('eStatMode')?.value || 'AUTO';
+    document.getElementById('customStatBox')?.classList.toggle('d-none', m !== 'CUSTOM');
+}
+
+function syncDefaultStatMode() {
+    if (document.getElementById('empAction')?.value !== 'add_employee') return;
+    const et = document.getElementById('eType')?.value || 'Regular';
+    document.getElementById('eStatMode').value = (et === 'Regular') ? 'AUTO' : 'EXEMPT';
+    toggleCustomStatBox();
+}
+
+function openEmpModal(mode, empId = '') {
+    if (mode === 'edit' && empMap[empId]) {
+        const e = empMap[empId];
+        document.getElementById('empAction').value = 'edit_employee';
+        document.getElementById('empId').value = e.Emp_ID;
+        document.getElementById('empModalTitle').textContent = `Edit Staff Profile — ${e.Display_Name} (${e.Emp_ID})`;
+        document.getElementById('eFullName').value = e.Full_Name || '';
+        document.getElementById('eDisplayName').value = e.Display_Name || '';
+        document.getElementById('eUtakName').value = e.Utak_Name || '';
+        document.getElementById('eStation').value = e.Station || 'Barista';
+        document.getElementById('ePosition').value = e.Position || '';
+        document.getElementById('eType').value = e.Employment_Type || 'Regular';
+        document.getElementById('ePayBasis').value = e.Pay_Basis || 'Daily';
+        document.getElementById('eBaseRate').value = e.Base_Rate || 0;
+        document.getElementById('eAllowance').value = e.Allowance_Per_Cutoff || 0;
+        document.getElementById('eStatMode').value = e.Statutory_Mode || 'AUTO';
+        document.getElementById('eStatCutoff').value = e.Statutory_Cutoff || 'SPLIT';
+        document.getElementById('eCustomSss').value = e.Custom_SSS || 0;
+        document.getElementById('eCustomPh').value = e.Custom_PhilHealth || 0;
+        document.getElementById('eCustomHdmf').value = e.Custom_PagIBIG || 0;
+        document.getElementById('eHireDate').value = e.Hire_Date || '';
+        document.getElementById('eHealthExp').value = e.Health_Cert_Expiry || '';
+        document.getElementById('eContact').value = e.Contact_No || '';
+        document.getElementById('eNotes').value = e.Notes || '';
+    } else {
+        document.getElementById('empAction').value = 'add_employee';
+        document.getElementById('empId').value = '';
+        document.getElementById('empModalTitle').textContent = 'Add New Staff Profile';
+        document.getElementById('eFullName').value = '';
+        document.getElementById('eDisplayName').value = '';
+        document.getElementById('eUtakName').value = '';
+        document.getElementById('eStation').value = 'Barista';
+        document.getElementById('ePosition').value = '';
+        document.getElementById('eType').value = 'Regular';
+        document.getElementById('ePayBasis').value = 'Daily';
+        document.getElementById('eBaseRate').value = 600;
+        document.getElementById('eAllowance').value = 0;
+        document.getElementById('eStatMode').value = 'AUTO';
+        document.getElementById('eStatCutoff').value = 'SPLIT';
+        document.getElementById('eCustomSss').value = 0;
+        document.getElementById('eCustomPh').value = 0;
+        document.getElementById('eCustomHdmf').value = 0;
+        document.getElementById('eHireDate').value = '{{ today_iso }}';
+        document.getElementById('eHealthExp').value = '';
+        document.getElementById('eContact').value = '';
+        document.getElementById('eNotes').value = '';
+    }
+    toggleCustomStatBox();
+    new bootstrap.Modal(document.getElementById('empModal')).show();
+}
+
+function openDtrModal(empId='', wDate='{{ today_iso }}', tIn='', outD='{{ today_iso }}', tOut='', brk=60, st='Present', notes='') {
+    if (empId) document.getElementById('dEmpId').value = empId;
+    document.getElementById('dWorkDate').value = wDate || '{{ today_iso }}';
+    document.getElementById('dTimeIn').value = tIn || '';
+    document.getElementById('dOutDate').value = outD || wDate || '{{ today_iso }}';
+    document.getElementById('dTimeOut').value = tOut || '';
+    document.getElementById('dBreakMins').value = brk;
+    document.getElementById('dStatus').value = st || 'Present';
+    document.getElementById('dNotes').value = notes || '';
+    new bootstrap.Modal(document.getElementById('dtrModal')).show();
+}
+</script>
+{% endblock %}

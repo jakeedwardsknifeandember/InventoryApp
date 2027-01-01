@@ -28,6 +28,7 @@ from routes.corrections import corrections_bp
 from routes.pos import pos_bp
 from routes.distribution import distribution_bp
 from routes.consultancy import consultancy_bp
+from routes.staff_hr import staff_hr_bp
 
 app = Flask(__name__)
 app.secret_key = 'knife-and-ember-secret-saas-key'
@@ -50,6 +51,7 @@ app.register_blueprint(corrections_bp)
 app.register_blueprint(pos_bp)
 app.register_blueprint(distribution_bp)
 app.register_blueprint(consultancy_bp)
+app.register_blueprint(staff_hr_bp)
 
 USER_DB_PATH = "data/users.db"
 TREASURY_WALLETS = ['GCash', 'Maya', 'Cash', 'Bank Transfer']

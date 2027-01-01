@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Weekly Shift Board | {{ username|capitalize }}</title>
+    <style>
+        @page { size: A4 landscape; margin: 12mm; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; color: #111827; margin: 0; padding: 18px; }
+        .no-print { margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+        .btn-print { background: #1f2937; color: #fff; border: none; padding: 8px 16px; border-radius: 5px; font-weight: 700; cursor: pointer; }
+        .header { border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }
+        h1 { margin: 0; font-size: 20px; text-transform: uppercase; letter-spacing: 1px; }
+        .sub { font-size: 12px; color: #4b5563; }
+        .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; font-size: 11px; }
+        .legend-item { border: 1px solid #d1d5db; padding: 3px 8px; border-radius: 4px; background: #f9fafb; }
+        table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+        th, td { border: 1px solid #9ca3af; padding: 6px 8px; text-align: center; }
+        th { background: #1f2937; color: #ffffff; font-weight: 700; text-transform: uppercase; font-size: 10.5px; }
+        td.left { text-align: left; }
+        .pill { display: inline-block; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 11px; }
+        .pill-off { background: #e5e7eb; color: #4b5563; }
+        .pill-work { background: #dbeafe; color: #1e3a8a; border: 1px solid #93c5fd; }
+        .hol-tag { display: block; font-size: 9px; color: #fde047; font-weight: 700; margin-top: 2px; }
+        .sign-row { margin-top: 22px; display: flex; justify-content: space-between; font-size: 11px; }
+        .sign-box { width: 220px; border-top: 1px solid #111827; padding-top: 4px; text-align: center; }
+        @media print { .no-print { display: none !important; } body { padding: 0; } }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <span style="font-size:13px; color:#4b5563;">Printable A4 Landscape Shift Board</span>
+        <button class="btn-print" onclick="window.print()">🖨 Print / Save PDF</button>
+    </div>
+
+    <div class="header">
+        <div>
+            <h1>{{ username|upper }} — Weekly Staff Shift Board</h1>
+            <div class="sub">Week of {{ week_dates[0].strftime('%B %d') }} – {{ week_dates[6].strftime('%B %d, %Y') }}</div>
+        </div>
+        <div class="sub">Generated: {{ today_str }}</div>
+    </div>
+
+    <div class="legend">
+        {% for t in shift_templates %}
+        <div class="legend-item">
+            <b>{{ t.Shift_Code }}</b>:
+            {% if t.Is_Off %}Rest Day{% else %}{{ fmt_12h(t.Start_Time) }} – {{ fmt_12h(t.End_Time) }} ({{ t.Break_Mins }}m break){% endif %}
+        </div>
+        {% endfor %}
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th style="text-align:left; width:170px;">Staff Member</th>
+                {% for d in week_dates %}
+                {% set d_iso = d.strftime('%Y-%m-%d') %}
+                {% set hol = holidays_by_date.get(d_iso) %}
+                <th>
+                    {{ d.strftime('%a') }}<br>{{ d.strftime('%b %d') }}
+                    {% if hol %}<span class="hol-tag">{{ hol.Holiday_Name[:18] }}</span>{% endif %}
+                </th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for e in active_employees %}
+            <tr>
+                <td class="left">
+                    <b>{{ e.Display_Name }}</b><br>
+                    <span style="font-size:10px; color:#6b7280;">{{ e.Station }} &bull; {{ e.Employment_Type }}</span>
+                </td>
+                {% for d in week_dates %}
+                {% set d_iso = d.strftime('%Y-%m-%d') %}
+                {% set sc = (sched_grid.get(e.Emp_ID) or {}).get(d_iso, 'OFF') %}
+                {% set tmpl = templates_map.get(sc) %}
+                <td>
+                    {% if not tmpl or tmpl.Is_Off %}
+                        <span class="pill pill-off">OFF</span>
+                    {% else %}
+                        <span class="pill pill-work">{{ sc }}</span><br>
+                        <span style="font-size:9.5px; color:#374151;">{{ fmt_12h(tmpl.Start_Time) }}–{{ fmt_12h(tmpl.End_Time) }}</span>
+                    {% endif %}
+                </td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="sign-row">
+        <div class="sign-box">Prepared By (Store Manager)</div>
+        <div class="sign-box">Approved By (Owner / Admin)</div>
+    </div>
+</body>
+</html>
