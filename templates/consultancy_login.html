@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Knife &amp; Ember Command Center — Partner HQ</title>
-    <link rel="icon" type="image/png" href="/static/logo.png">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}?v=2">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.png') }}?v=2">
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * {
@@ -198,6 +199,39 @@
             color: #e4e4e7;
         }
 
+
+        .remember-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 4px 0 14px 0;
+        }
+
+        .remember-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #d1d5db;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .remember-label input[type="checkbox"] {
+            width: 15px;
+            height: 15px;
+            accent-color: #8f1519;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        .remember-hint {
+            font-size: 0.68rem;
+            color: #71717a;
+            font-weight: 600;
+        }
+
         .submit-btn {
             width: 100%;
             background: #8f1519;
@@ -325,6 +359,14 @@
                             </svg>
                         </button>
                     </div>
+                </div>
+
+                <div class="remember-row">
+                    <label class="remember-label" for="remember_me">
+                        <input type="checkbox" id="remember_me" name="remember_me" value="1" checked>
+                        <span>Keep me logged in</span>
+                    </label>
+                    <span class="remember-hint">30 days</span>
                 </div>
 
                 <button type="submit" class="submit-btn">

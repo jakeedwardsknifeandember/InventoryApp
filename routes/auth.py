@@ -1,4 +1,4 @@
-# routes/auth.py - Multi-Role Authentication, Tenant Mode Loader & Smart POS Dispatcher
+# routes/auth.py - Multi-Role Authentication, Persistent "Keep Me Logged In", Tenant Mode Loader & Smart POS Dispatcher
 from flask import Blueprint, render_template, request, redirect, session, flash
 from routes.admin import get_users_db_connection, normalize_business_mode
 import sqlite3
@@ -8,6 +8,7 @@ auth_bp = Blueprint('auth', __name__)
 
 USER_DB_PATH = "data/users.db"
 
+
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
@@ -15,10 +16,11 @@ def login():
         staff_username = request.form.get('staff_username', '').strip().lower()
         password = request.form.get('password', '').strip()
         login_role = request.form.get('login_type', 'owner').strip()
+        remember_me = str(request.form.get('remember_me', '')).strip().lower() in ('1', 'true', 'on', 'yes')
 
         if not username or not password:
             flash('Please enter all required login details.', 'danger')
-            return render_template('login.html', username=username, staff_username=staff_username, active_tab=login_role)
+            return render_template('login.html', username=username, staff_username=staff_username, active_tab=login_role, remember_me=remember_me)
 
         if login_role == 'owner':
             # BUSINESS OWNER / ADMINISTRATOR LOGIN
@@ -29,6 +31,8 @@ def login():
             conn.close()
 
             if user and user[1] == password:
+                session.permanent = remember_me
+                session['_remember_me'] = remember_me
                 session['logged_in_user'] = username
                 session['staff_role'] = 'Platform Owner Admin'
                 session['staff_username'] = username.title()
@@ -36,7 +40,7 @@ def login():
                 return redirect(f"/portal/{username}")
             else:
                 flash('Invalid Business Owner credentials supplied.', 'danger')
-                return render_template('login.html', username=username, active_tab='owner')
+                return render_template('login.html', username=username, active_tab='owner', remember_me=remember_me)
 
         else:
             # COUNTER STAFF / KITCHEN CREW LOGIN
@@ -48,7 +52,7 @@ def login():
 
             if not store_record:
                 flash('Store account not found. Please check the Store Name.', 'danger')
-                return render_template('login.html', username=username, staff_username=staff_username, active_tab='kitchen')
+                return render_template('login.html', username=username, staff_username=staff_username, active_tab='kitchen', remember_me=remember_me)
 
             store_name = store_record[0].lower()
             master_pass = store_record[1]
@@ -87,6 +91,8 @@ def login():
                     staff_role = row[0]
                     actual_staff_name = row[1] if row[1] else (staff_username or 'Counter Staff')
 
+                    session.permanent = remember_me
+                    session['_remember_me'] = remember_me
                     session['logged_in_user'] = store_name
                     session['staff_role'] = staff_role
                     session['staff_username'] = actual_staff_name.title()
@@ -100,6 +106,8 @@ def login():
 
             # Fallback: Owner using master store password on terminal
             if password == master_pass:
+                session.permanent = remember_me
+                session['_remember_me'] = remember_me
                 session['logged_in_user'] = store_name
                 session['staff_role'] = 'Barista / Kitchen Crew'
                 session['staff_username'] = 'Floor Staff'
@@ -107,9 +115,10 @@ def login():
                 return redirect(f"/portal/{store_name}/pos")
 
             flash('Invalid Staff Terminal credentials supplied.', 'danger')
-            return render_template('login.html', username=username, staff_username=staff_username, active_tab='kitchen')
+            return render_template('login.html', username=username, staff_username=staff_username, active_tab='kitchen', remember_me=remember_me)
 
-    return render_template('login.html', active_tab='owner')
+    return render_template('login.html', active_tab='owner', remember_me=True)
+
 
 @auth_bp.route('/logout')
 def logout():
