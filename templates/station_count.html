@@ -2,136 +2,209 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>{{ station_label|default('Station Count') }} - {{ brand_name|default('Inventory Count') }}</title>
     <style>
         :root {
-            --bg: #0f1117;
-            --card: #1a1d27;
-            --card-alt: #141720;
-            --border: #2e3345;
+            --bg: #0b0d13;
+            --surface: #151822;
+            --surface-2: #1c2030;
+            --input-bg: #0c0e14;
+            --border: #2a3042;
+            --border-strong: #394159;
             --text: #f8fafc;
             --muted: #94a3b8;
             --accent: #38bdf8;
+            --accent-dim: rgba(56, 189, 248, 0.14);
             --success: #10b981;
+            --success-dim: rgba(16, 185, 129, 0.14);
             --warning: #f59e0b;
             --danger: #ef4444;
             --purple: #8b5cf6;
         }
-        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        body {
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
             margin: 0;
-            padding: 0 0 96px 0;
+            padding: 0;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: hidden;
             background: var(--bg);
             color: var(--text);
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
             font-size: 15px;
             line-height: 1.4;
+            -webkit-text-size-adjust: 100%;
         }
-        .wrap { max-width: 760px; margin: 0 auto; padding: 14px; }
+
+        body {
+            padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+        }
+
+        .wrap {
+            width: 100%;
+            max-width: 680px;
+            margin: 0 auto;
+            padding: 12px 12px 24px 12px;
+        }
+
+        /* HEADER */
         .top-header {
-            background: var(--card);
+            background: linear-gradient(145deg, #181c2a 0%, #131622 100%);
             border: 1px solid var(--border);
-            border-radius: 10px;
-            padding: 14px 16px;
-            margin-bottom: 12px;
+            border-radius: 14px;
+            padding: 14px;
+            margin-bottom: 10px;
         }
         .brand-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
             gap: 8px;
-            flex-wrap: wrap;
         }
-        .brand-name { font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
+        .brand-name {
+            font-size: 17px;
+            font-weight: 800;
+            letter-spacing: 0.2px;
+            color: #ffffff;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
         .station-badge {
+            flex: 0 0 auto;
             background: var(--purple);
             color: #ffffff;
             font-size: 11px;
             font-weight: 800;
             text-transform: uppercase;
             padding: 4px 10px;
-            border-radius: 6px;
+            border-radius: 999px;
             letter-spacing: 0.5px;
         }
-        .sub-meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+        .sub-meta {
+            color: var(--muted);
+            font-size: 12px;
+            margin-top: 4px;
+        }
         .last-pill {
-            margin-top: 8px;
-            padding: 7px 10px;
-            background: #13222e;
-            border: 1px solid #38bdf855;
-            border-radius: 6px;
+            margin-top: 10px;
+            padding: 8px 10px;
+            background: var(--accent-dim);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 8px;
             font-size: 12px;
             color: #bae6fd;
+            word-break: break-word;
         }
+
         .alert-err {
-            background: #3b1219;
+            background: rgba(239, 68, 68, 0.14);
             border: 1px solid var(--danger);
             color: #fecaca;
-            padding: 12px 14px;
-            border-radius: 8px;
-            margin-bottom: 12px;
-            font-weight: 700;
-            font-size: 13.5px;
-        }
-        .panel {
-            background: var(--card);
-            border: 1px solid var(--border);
+            padding: 11px 13px;
             border-radius: 10px;
-            padding: 14px;
-            margin-bottom: 12px;
+            margin-bottom: 10px;
+            font-weight: 700;
+            font-size: 13px;
+        }
+
+        /* SHIFT DETAILS CARD */
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 12px;
+            margin-bottom: 10px;
         }
         .field-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
             gap: 10px;
         }
-        @media (max-width: 560px) {
-            .field-grid { grid-template-columns: 1fr; }
+        @media (max-width: 480px) {
+            .field-grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
         }
         label.lbl {
             display: block;
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.4px;
+            letter-spacing: 0.5px;
             color: var(--muted);
-            margin-bottom: 5px;
+            margin-bottom: 4px;
         }
         input.inp, select.inp, textarea.inp {
+            display: block;
             width: 100%;
-            background: #0d1017;
+            max-width: 100%;
+            min-width: 0;
+            background: var(--input-bg);
             color: #ffffff;
-            border: 1px solid var(--border);
-            border-radius: 8px;
+            border: 1px solid var(--border-strong);
+            border-radius: 10px;
             padding: 10px 12px;
             font-size: 16px;
             outline: none;
+            appearance: none;
+            -webkit-appearance: none;
+        }
+        select.inp {
+            background-image: linear-gradient(45deg, transparent 50%, #94a3b8 50%), linear-gradient(135deg, #94a3b8 50%, transparent 50%);
+            background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+            background-size: 5px 5px, 5px 5px;
+            background-repeat: no-repeat;
+            padding-right: 30px;
         }
         input.inp:focus, select.inp:focus, textarea.inp:focus {
             border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
         }
+
+        /* STICKY SEARCH & CATEGORY FILTER BAR */
         .sticky-tools {
             position: sticky;
             top: 0;
-            z-index: 20;
-            background: rgba(15, 17, 23, 0.96);
+            z-index: 25;
+            background: rgba(11, 13, 19, 0.96);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
             padding: 8px 0 10px 0;
+            margin: 0 -12px 12px -12px;
+            padding-left: 12px;
+            padding-right: 12px;
             border-bottom: 1px solid var(--border);
-            margin-bottom: 12px;
         }
         .search-row {
             display: flex;
-            gap: 8px;
+            align-items: stretch;
+            gap: 6px;
             margin-bottom: 8px;
+            width: 100%;
+        }
+        .search-row .inp {
+            flex: 1 1 0%;
+            width: 0;
+            min-width: 0;
+            padding: 9px 11px;
+            font-size: 15px;
         }
         .btn-toggle {
-            background: var(--card);
+            flex: 0 0 auto;
+            background: var(--surface-2);
             color: var(--text);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 8px 12px;
-            font-size: 12.5px;
+            border: 1px solid var(--border-strong);
+            border-radius: 10px;
+            padding: 0 11px;
+            font-size: 12px;
             font-weight: 700;
             cursor: pointer;
             white-space: nowrap;
@@ -147,10 +220,12 @@
             overflow-x: auto;
             padding-bottom: 2px;
             scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
         }
         .cat-strip::-webkit-scrollbar { display: none; }
         .cat-chip {
-            background: var(--card);
+            flex: 0 0 auto;
+            background: var(--surface);
             color: var(--muted);
             border: 1px solid var(--border);
             border-radius: 999px;
@@ -165,238 +240,324 @@
             color: #0b1120;
             border-color: var(--accent);
         }
-        .cat-section { margin-bottom: 16px; }
+
+        /* CATEGORY SECTION */
+        .cat-section {
+            margin-bottom: 16px;
+            width: 100%;
+        }
         .cat-heading {
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.7px;
             color: var(--accent);
-            padding: 6px 2px;
+            padding: 4px 2px 6px 2px;
             border-bottom: 1px solid var(--border);
             margin-bottom: 8px;
             display: flex;
             justify-content: space-between;
+            align-items: center;
         }
+
+        /* ITEM CARD — ZERO HORIZONTAL OVERFLOW GUARANTEED */
         .item-card {
-            background: var(--card);
+            width: 100%;
+            max-width: 100%;
+            overflow: hidden;
+            background: var(--surface);
             border: 1px solid var(--border);
-            border-radius: 10px;
-            padding: 12px;
-            margin-bottom: 8px;
+            border-radius: 12px;
+            padding: 11px;
+            margin-bottom: 9px;
             transition: border-color 0.15s ease, background 0.15s ease;
         }
         .item-card.counted {
-            border-color: #10b98188;
-            background: #14221d;
+            border-color: rgba(16, 185, 129, 0.7);
+            background: linear-gradient(180deg, rgba(16, 185, 129, 0.10) 0%, var(--surface) 100%);
         }
         .item-top {
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
             gap: 8px;
-            margin-bottom: 8px;
+            margin-bottom: 9px;
         }
-        .item-name { font-weight: 800; font-size: 15px; color: #ffffff; }
+        .item-title-wrap {
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+        .item-name {
+            font-weight: 800;
+            font-size: 14.5px;
+            color: #ffffff;
+            word-break: break-word;
+        }
         .brand-pill {
             display: inline-block;
-            background: #1e293b;
-            border: 1px solid #38bdf8;
+            background: rgba(56, 189, 248, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.45);
             color: #7dd3fc;
-            font-size: 10.5px;
+            font-size: 10px;
             font-weight: 700;
             padding: 1px 6px;
-            border-radius: 4px;
-            margin-left: 5px;
+            border-radius: 5px;
+            margin-left: 4px;
             vertical-align: middle;
         }
         .item-preview {
-            font-family: Consolas, monospace;
+            flex: 0 0 auto;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
             font-size: 11.5px;
             color: #34d399;
-            font-weight: 700;
-            text-align: right;
+            font-weight: 800;
+            background: rgba(16, 185, 129, 0.14);
+            padding: 2px 7px;
+            border-radius: 6px;
             white-space: nowrap;
         }
+        .item-preview:empty { display: none; }
+
+        /* TWO-COLUMN INPUT GRID (IOS SAFARI SAFE) */
         .cols-2 {
             display: grid;
-            grid-template-columns: 1fr 1.25fr;
-            gap: 10px;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+            gap: 8px;
             align-items: start;
+            width: 100%;
+        }
+        .cols-2.whole-layout {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .cols-2 > div {
+            min-width: 0;
+            max-width: 100%;
         }
         .col-lbl {
-            font-size: 10.5px;
+            font-size: 10px;
             font-weight: 700;
             text-transform: uppercase;
+            letter-spacing: 0.4px;
             color: var(--muted);
             margin-bottom: 4px;
             display: flex;
             justify-content: space-between;
+            align-items: center;
+            gap: 4px;
+            min-height: 18px;
         }
+
         .unit-inp-wrap {
             display: flex;
             align-items: stretch;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            border-radius: 9px;
+            overflow: hidden;
+            border: 1px solid var(--border-strong);
+            background: var(--input-bg);
+        }
+        .unit-inp-wrap:focus-within {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
         }
         .unit-inp-wrap input {
-            flex: 1;
+            flex: 1 1 0%;
+            width: 0;
             min-width: 0;
-            background: #0d1017;
+            background: transparent;
             color: #ffffff;
-            border: 1px solid var(--border);
-            border-right: none;
-            border-radius: 8px 0 0 8px;
-            padding: 9px 10px;
+            border: none;
+            padding: 9px 6px;
             font-size: 16px;
-            font-family: Consolas, monospace;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
             font-weight: 700;
             text-align: center;
             outline: none;
+            appearance: none;
+            -webkit-appearance: none;
         }
-        .unit-inp-wrap input:focus { border-color: var(--accent); }
+        .unit-inp-wrap input::placeholder {
+            color: #475569;
+            font-weight: 600;
+        }
         .unit-tag {
-            background: #262b3d;
+            flex: 0 0 auto;
+            background: #23283a;
             color: #cbd5e1;
-            border: 1px solid var(--border);
-            border-radius: 0 8px 8px 0;
-            padding: 0 10px;
-            font-size: 12px;
+            border-left: 1px solid var(--border-strong);
+            padding: 0 8px;
+            font-size: 11px;
             font-weight: 700;
             display: flex;
             align-items: center;
+            justify-content: center;
             white-space: nowrap;
+            max-width: 68px;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
-        .whole-only-box {
-            background: #131620;
-            border: 1px dashed #2e3345;
-            border-radius: 8px;
-            padding: 10px;
-            text-align: center;
-            color: #64748b;
-            font-size: 12px;
-            font-weight: 600;
-        }
+
         .level-pills {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 5px;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 4px;
+            width: 100%;
         }
         .lvl-btn {
-            background: #0d1017;
+            background: var(--input-bg);
             color: #cbd5e1;
-            border: 1px solid var(--border);
-            border-radius: 7px;
-            padding: 9px 4px;
-            font-size: 13px;
+            border: 1px solid var(--border-strong);
+            border-radius: 8px;
+            padding: 9px 2px;
+            font-size: 12.5px;
             font-weight: 800;
             cursor: pointer;
+            text-align: center;
         }
         .lvl-btn.active {
             background: var(--accent);
             color: #0b1120;
             border-color: var(--accent);
         }
+
+        .tare-meta-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            margin-top: 5px;
+            flex-wrap: wrap;
+        }
         .tare-hint {
-            font-size: 11px;
-            color: #cbd5e1;
-            margin-top: 4px;
-            font-family: Consolas, monospace;
+            font-size: 10.5px;
+            color: var(--muted);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         }
         .tare-warn {
             font-size: 11px;
             color: #fbbf24;
-            margin-top: 3px;
+            margin-top: 4px;
             font-weight: 700;
+            line-height: 1.3;
         }
         .extra-open-row {
             display: flex;
-            gap: 6px;
+            gap: 5px;
             margin-top: 6px;
-            align-items: center;
+            align-items: stretch;
+            width: 100%;
         }
         .btn-mini {
-            background: #24193d;
+            flex: 0 0 auto;
+            background: rgba(139, 92, 246, 0.16);
             color: #d8b4fe;
-            border: 1px solid #7c3aed;
-            border-radius: 5px;
+            border: 1px solid rgba(139, 92, 246, 0.6);
+            border-radius: 6px;
             padding: 2px 7px;
-            font-size: 10.5px;
+            font-size: 10px;
             font-weight: 700;
             cursor: pointer;
+            white-space: nowrap;
         }
         .btn-mini-rm {
-            background: #3b1219;
+            flex: 0 0 auto;
+            background: rgba(239, 68, 68, 0.16);
             color: #fca5a5;
-            border: 1px solid #ef4444;
-            border-radius: 6px;
-            padding: 8px 10px;
+            border: 1px solid rgba(239, 68, 68, 0.65);
+            border-radius: 8px;
+            padding: 0 10px;
             font-size: 12px;
             font-weight: 800;
             cursor: pointer;
         }
+
+        /* FIXED BOTTOM SUBMIT BAR */
         .bottom-bar {
             position: fixed;
             left: 0;
             right: 0;
             bottom: 0;
             z-index: 30;
-            background: rgba(15, 17, 23, 0.98);
+            background: rgba(11, 13, 19, 0.97);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
             border-top: 1px solid var(--border);
-            padding: 10px 14px;
+            padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
         }
         .bottom-inner {
-            max-width: 760px;
+            max-width: 680px;
             margin: 0 auto;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 10px;
         }
-        .progress-txt { font-size: 13px; font-weight: 700; color: var(--muted); font-family: Consolas, monospace; }
+        .progress-txt {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--muted);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            white-space: nowrap;
+        }
         .progress-txt b { color: #ffffff; }
         .btn-primary {
             background: var(--success);
             color: #ffffff;
             border: none;
-            border-radius: 8px;
-            padding: 12px 18px;
-            font-size: 14.5px;
+            border-radius: 10px;
+            padding: 11px 16px;
+            font-size: 14px;
             font-weight: 800;
             cursor: pointer;
+            white-space: nowrap;
         }
         .btn-secondary {
-            background: #272b3b;
+            background: var(--surface-2);
             color: #e2e8f0;
-            border: 1px solid var(--border);
-            border-radius: 8px;
+            border: 1px solid var(--border-strong);
+            border-radius: 10px;
             padding: 10px 14px;
             font-size: 13px;
             font-weight: 700;
             cursor: pointer;
             text-decoration: none;
             display: inline-block;
+            text-align: center;
         }
-        /* Review Modal */
+
+        /* REVIEW MODAL */
         .modal-backdrop {
             position: fixed;
             inset: 0;
-            background: rgba(0, 0, 0, 0.78);
-            z-index: 50;
+            background: rgba(0, 0, 0, 0.80);
+            z-index: 60;
             display: none;
-            align-items: center;
+            align-items: flex-end;
             justify-content: center;
-            padding: 14px;
+            padding: 0;
+        }
+        @media (min-width: 560px) {
+            .modal-backdrop {
+                align-items: center;
+                padding: 16px;
+            }
         }
         .modal-backdrop.open { display: flex; }
         .modal-box {
             width: 100%;
             max-width: 560px;
-            max-height: 85vh;
-            background: var(--card);
+            max-height: 86vh;
+            background: var(--surface);
             border: 1px solid var(--accent);
-            border-radius: 12px;
+            border-radius: 16px 16px 0 0;
             display: flex;
             flex-direction: column;
             overflow: hidden;
+        }
+        @media (min-width: 560px) {
+            .modal-box { border-radius: 14px; }
         }
         .modal-head {
             padding: 14px 16px;
@@ -404,14 +565,16 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
         }
         .modal-body {
             padding: 14px 16px;
             overflow-y: auto;
             flex: 1;
+            -webkit-overflow-scrolling: touch;
         }
         .modal-foot {
-            padding: 12px 16px;
+            padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) 16px;
             border-top: 1px solid var(--border);
             display: flex;
             justify-content: flex-end;
@@ -421,21 +584,23 @@
             display: flex;
             justify-content: space-between;
             gap: 10px;
-            padding: 7px 0;
-            border-bottom: 1px solid #262b3d;
+            padding: 8px 0;
+            border-bottom: 1px solid #24293b;
             font-size: 13px;
         }
         .review-row:last-child { border-bottom: none; }
+
         pre.summary-box {
-            background: #0d1017;
+            background: var(--input-bg);
             border: 1px solid var(--border);
-            border-radius: 8px;
+            border-radius: 10px;
             padding: 12px;
             color: #e2e8f0;
-            font-family: Consolas, monospace;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
             font-size: 12.5px;
             white-space: pre-wrap;
-            max-height: 45vh;
+            word-break: break-word;
+            max-height: 48vh;
             overflow-y: auto;
             margin: 12px 0;
         }
@@ -444,13 +609,13 @@
 <body>
 <div class="wrap">
     {% if invalid_link %}
-    <div class="panel" style="margin-top: 40px; text-align: center; padding: 32px 20px;">
-        <h2 style="margin: 0 0 8px 0; color: #f87171;">Station Link Unavailable</h2>
-        <p style="color: #cbd5e1; margin: 0;">{{ error_msg }}</p>
+    <div class="panel" style="margin-top: 32px; text-align: center; padding: 28px 18px;">
+        <h2 style="margin: 0 0 8px 0; color: #f87171; font-size: 19px;">Station Link Unavailable</h2>
+        <p style="color: #cbd5e1; margin: 0; font-size: 14px;">{{ error_msg }}</p>
     </div>
 
     {% elif submitted %}
-    <div class="panel" style="margin-top: 20px; border-color: #10b981;">
+    <div class="panel" style="margin-top: 14px; border-color: var(--success);">
         <div class="brand-row" style="margin-bottom: 8px;">
             <div class="brand-name" style="color: #34d399;">Live Count Submitted</div>
             <span class="station-badge">{{ station_label }}</span>
@@ -462,12 +627,12 @@
 
         <pre class="summary-box" id="submittedSummaryBox">{{ messenger_summary }}</pre>
 
-        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <button type="button" class="btn-primary" style="flex: 1;" onclick="copySubmittedSummary(this)">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn-primary" style="flex: 1 1 200px;" onclick="copySubmittedSummary(this)">
                 Copy Summary for Messenger
             </button>
-            <a href="/count/{{ username }}/{{ station_key }}/{{ token }}" class="btn-secondary" style="text-align: center;">
-                Count / Adjust Again
+            <a href="/count/{{ username }}/{{ station_key }}/{{ token }}" class="btn-secondary" style="flex: 1 1 140px;">
+                Count Again
             </a>
         </div>
     </div>
@@ -500,11 +665,11 @@
             <span class="station-badge">{{ station_label }}</span>
         </div>
         <div class="sub-meta">
-            {{ today_display }} &middot; Blind Physical Shelf Count (updates live stock immediately on submit)
+            {{ today_display }} &middot; Blind Physical Shelf Count
         </div>
         {% if last_submission %}
         <div class="last-pill">
-            Last submitted: <b>{{ last_submission.Counter_Name }}</b> on {{ last_submission.Submitted_At }} ({{ last_submission.Items_Counted }} items)
+            Last count: <b>{{ last_submission.Counter_Name }}</b> ({{ last_submission.Submitted_At }}, {{ last_submission.Items_Counted }} items)
         </div>
         {% endif %}
     </div>
@@ -514,9 +679,9 @@
     {% endif %}
 
     {% if not items %}
-    <div class="panel" style="text-align: center; padding: 32px 16px;">
-        <h3 style="margin: 0 0 8px 0;">No Items Assigned to {{ station_label }} Yet</h3>
-        <p style="color: var(--muted); margin: 0;">
+    <div class="panel" style="text-align: center; padding: 28px 14px;">
+        <h3 style="margin: 0 0 8px 0; font-size: 16px;">No Items Assigned to {{ station_label }} Yet</h3>
+        <p style="color: var(--muted); margin: 0; font-size: 13.5px;">
             Ask your manager to open <b>Inventory &rarr; Station Locations &amp; Mobile Links</b> and tick the items counted by {{ station_label }}.
         </p>
     </div>
@@ -527,7 +692,7 @@
             <div class="field-grid">
                 <div>
                     <label class="lbl" for="counterNameInp">Your Name *</label>
-                    <input type="text" id="counterNameInp" name="counter_name" list="staffNameDatalist" class="inp" required placeholder="Type or select your name..." autocomplete="off" oninput="saveDraft()">
+                    <input type="text" id="counterNameInp" name="counter_name" list="staffNameDatalist" class="inp" required placeholder="Type or pick your name..." autocomplete="off" oninput="saveDraft()">
                     <datalist id="staffNameDatalist">
                         {% for sn in staff_names %}
                         <option value="{{ sn }}"></option>
@@ -546,7 +711,7 @@
             </div>
             <div style="margin-top: 10px;">
                 <label class="lbl" for="shiftNotesInp">Shift Notes (Optional)</label>
-                <input type="text" id="shiftNotesInp" name="shift_notes" class="inp" placeholder="e.g. Out of strawberry syrup, delivery needed tomorrow..." oninput="saveDraft()">
+                <input type="text" id="shiftNotesInp" name="shift_notes" class="inp" placeholder="e.g. Out of strawberry syrup..." oninput="saveDraft()">
             </div>
         </div>
 
@@ -572,6 +737,7 @@
             </div>
 
             {% for it in items if it.category == cat %}
+            {% set is_whole_only = (it.open_mode == 'none') %}
             <div class="item-card"
                  id="card_{{ it.id }}"
                  data-id="{{ it.id }}"
@@ -585,7 +751,7 @@
                  data-tare="{{ it.tare_g }}"
                  data-full="{{ it.full_g }}">
                 <div class="item-top">
-                    <div>
+                    <div class="item-title-wrap">
                         <span class="item-name">{{ it.name }}</span>
                         {% if it.brand %}
                         <span class="brand-pill">{{ it.brand }}</span>
@@ -594,11 +760,11 @@
                     <div class="item-preview" id="prev_{{ it.id }}"></div>
                 </div>
 
-                <div class="cols-2">
+                <div class="cols-2 {% if is_whole_only %}whole-layout{% endif %}">
                     <!-- COLUMN 1: SEALED / FULL UNITS -->
                     <div>
                         <div class="col-lbl">
-                            <span>Sealed (Full)</span>
+                            <span>{{ 'On-Hand Count' if is_whole_only else 'Sealed (Full)' }}</span>
                         </div>
                         <div class="unit-inp-wrap">
                             <input type="number" step="any" min="0" inputmode="decimal"
@@ -611,17 +777,18 @@
                         </div>
                     </div>
 
-                    <!-- COLUMN 2: OPEN / IN-USE -->
+                    <!-- COLUMN 2: OPEN / IN-USE (HIDDEN COMPLETELY FOR WHOLE-ONLY ITEMS) -->
+                    {% if not is_whole_only %}
                     <div>
                         <div class="col-lbl">
                             <span>
-                                {% if it.open_mode == 'weigh' %}Open (Scale g)
-                                {% elif it.open_mode == 'level' %}Open (Level)
-                                {% elif it.open_mode == 'loose' %}Open (Loose)
-                                {% else %}Open{% endif %}
+                                {% if it.open_mode == 'weigh' %}Open (Scale)
+                                {% elif it.open_mode == 'level' %}Open Level
+                                {% elif it.open_mode == 'loose' %}Open Loose
+                                {% endif %}
                             </span>
                             {% if it.open_mode == 'weigh' %}
-                            <button type="button" class="btn-mini" onclick="addExtraOpenBottle('{{ it.id }}')">+2nd Btl</button>
+                            <button type="button" class="btn-mini" onclick="addExtraOpenBottle('{{ it.id }}')">+2nd</button>
                             {% endif %}
                         </div>
 
@@ -631,14 +798,16 @@
                                    name="open_{{ it.id }}"
                                    id="open_{{ it.id }}"
                                    class="open-inp"
-                                   placeholder="Scale g"
+                                   placeholder="0"
                                    oninput="onItemChanged('{{ it.id }}')">
                             <span class="unit-tag">g</span>
                         </div>
                         <div id="extra_wrap_{{ it.id }}"></div>
-                        <div class="tare-hint" id="tare_hint_{{ it.id }}">
-                            {% if it.tare_g > 0 %}Tare: {{ "{:g}".format(it.tare_g) }}g auto-deducted{% else %}Net weight in g{% endif %}
-                            {% if it.base_unit|lower == 'ml' and it.full_g > it.tare_g %} | Full: {{ "{:g}".format(it.full_g) }}g{% endif %}
+                        <div class="tare-meta-row">
+                            <span class="tare-hint" id="tare_hint_{{ it.id }}">
+                                {% if it.tare_g > 0 %}Tare -{{ "{:g}".format(it.tare_g) }}g{% else %}Net weight{% endif %}
+                                {% if it.base_unit|lower == 'ml' and it.full_g > it.tare_g %} &middot; Full {{ "{:g}".format(it.full_g) }}g{% endif %}
+                            </span>
                         </div>
                         <div class="tare-warn" id="tare_warn_{{ it.id }}" style="display: none;"></div>
 
@@ -661,12 +830,11 @@
                                    oninput="onItemChanged('{{ it.id }}')">
                             <span class="unit-tag">{{ it.base_unit }}</span>
                         </div>
-
-                        {% else %}
-                        <input type="hidden" name="open_{{ it.id }}" id="open_{{ it.id }}" value="">
-                        <div class="whole-only-box">Whole / Sealed Only</div>
                         {% endif %}
                     </div>
+                    {% else %}
+                    <input type="hidden" name="open_{{ it.id }}" id="open_{{ it.id }}" value="">
+                    {% endif %}
                 </div>
             </div>
             {% endfor %}
@@ -674,29 +842,29 @@
         {% endfor %}
     </form>
 
-    <!-- STICKY BOTTOM SUBMIT BAR -->
+    <!-- FIXED BOTTOM SUBMIT BAR -->
     <div class="bottom-bar">
         <div class="bottom-inner">
             <div class="progress-txt">
                 Counted: <b id="countedNum">0</b> / <b id="totalNum">{{ items|length }}</b>
             </div>
             <button type="button" class="btn-primary" onclick="openReviewModal()">
-                Review &amp; Submit Live
+                Review &amp; Submit
             </button>
         </div>
     </div>
 
-    <!-- REVIEW & CONFIRMATION MODAL -->
+    <!-- REVIEW & CONFIRMATION SHEET -->
     <div class="modal-backdrop" id="reviewModal">
         <div class="modal-box">
             <div class="modal-head">
-                <div style="font-weight: 800; font-size: 16px; color: var(--accent);">Review Count Before Submitting</div>
+                <div style="font-weight: 800; font-size: 15.5px; color: var(--accent);">Review Count Before Submitting</div>
                 <button type="button" class="btn-secondary" style="padding: 4px 10px;" onclick="closeReviewModal()">X</button>
             </div>
             <div class="modal-body" id="reviewModalBody"></div>
             <div class="modal-foot">
-                <button type="button" class="btn-secondary" onclick="closeReviewModal()">Back to Edit</button>
-                <button type="button" class="btn-primary" id="confirmSubmitBtn" onclick="submitConfirmedCount()">Confirm &amp; Update Live Stock</button>
+                <button type="button" class="btn-secondary" onclick="closeReviewModal()">Back</button>
+                <button type="button" class="btn-primary" id="confirmSubmitBtn" onclick="submitConfirmedCount()">Confirm &amp; Update Live</button>
             </div>
         </div>
     </div>
@@ -786,7 +954,7 @@
 
             const prevEl = document.getElementById('prev_' + id);
             if (prevEl) {
-                prevEl.textContent = res.hasAny ? `= ${res.totalBase.toLocaleString()} ${res.baseUnit}` : '';
+                prevEl.textContent = res.hasAny ? `${res.totalBase.toLocaleString()} ${res.baseUnit}` : '';
             }
             const warnEl = document.getElementById('tare_warn_' + id);
             if (warnEl) {
@@ -813,10 +981,10 @@
             const row = document.createElement('div');
             row.className = 'extra-open-row';
             row.innerHTML = `
-                <div class="unit-inp-wrap" style="flex:1;">
+                <div class="unit-inp-wrap" style="flex:1 1 0%;">
                     <input type="number" step="any" min="0" inputmode="decimal"
                            name="open_extra_${id}[]"
-                           placeholder="2nd open g"
+                           placeholder="2nd g"
                            value="${initialVal !== undefined ? initialVal : ''}"
                            oninput="onItemChanged('${id}')">
                     <span class="unit-tag">g</span>
@@ -940,8 +1108,8 @@
                 if (!res.hasAny) return;
                 rows.push(`
                     <div class="review-row">
-                        <div style="font-weight:700; color:#fff;">${card.dataset.name}</div>
-                        <div style="text-align:right; font-family:Consolas, monospace;">
+                        <div style="font-weight:700; color:#fff; min-width:0; word-break:break-word;">${card.dataset.name}</div>
+                        <div style="text-align:right; font-family:ui-monospace, Consolas, monospace; flex:0 0 auto;">
                             <div style="color:#38bdf8;">${res.summaryLabel}</div>
                             <div style="font-size:11px; color:#34d399;">Total: ${res.totalBase.toLocaleString()} ${res.baseUnit}</div>
                         </div>
