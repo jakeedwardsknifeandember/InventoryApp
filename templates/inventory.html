@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+if (typeof Chart === 'undefined') {
+    document.write('<script src="{{ url_for("static", filename="js/chart.min.js") }}"><\/script>');
+}
+</script>
 {% set _mode = business_mode|default('hybrid') %}
 {% set _show_cafe = has_cafe_features if has_cafe_features is defined else (_mode in ['cafe', 'hybrid']) %}
 {% set _show_dist = has_distribution_features if has_distribution_features is defined else (_mode in ['distribution', 'hybrid']) %}
@@ -13,6 +19,121 @@
     
     .ledger-table th { color: #cbd5e1 !important; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; border-bottom: 2px solid #3f3f46 !important; }
     .ledger-table td { font-size: 13.5px; color: #ffffff; vertical-align: middle; border-bottom: 1px solid #2d2d3f; }
+    th.sortable-col {
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 0.15s ease, color 0.15s ease;
+        white-space: nowrap;
+    }
+    th.sortable-col:hover {
+        background-color: #242436 !important;
+        color: #60a5fa !important;
+    }
+    .sort-indicator {
+        display: inline-block;
+        margin-left: 4px;
+        font-size: 10.5px;
+        color: #64748b;
+    }
+    th.sortable-col.sort-active {
+        color: #38bdf8 !important;
+    }
+    th.sortable-col.sort-active .sort-indicator {
+        color: #38bdf8 !important;
+        font-weight: 800;
+    }
+    .sealed-badge {
+        background: rgba(16, 185, 129, 0.14);
+        border: 1px solid rgba(16, 185, 129, 0.45);
+        color: #6ee7b7;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 3px 7px;
+        border-radius: 5px;
+        display: inline-block;
+        white-space: nowrap;
+    }
+    .open-badge {
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fcd34d;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 3px 7px;
+        border-radius: 5px;
+        display: inline-block;
+        white-space: nowrap;
+    }
+    .chart-card {
+        background: #161622;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        padding: 14px;
+        height: 100%;
+    }
+    .station-pill-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 12px;
+    }
+    .station-filter-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+        background: #161622;
+        color: #cbd5e1;
+        border: 1px solid #3f3f46;
+        transition: all 0.15s ease;
+    }
+    .station-filter-pill:hover {
+        color: #ffffff;
+        border-color: #60a5fa;
+        background: #1e2438;
+    }
+    .station-filter-pill.active-all {
+        background: #3b8ed0;
+        border-color: #3b8ed0;
+        color: #ffffff;
+    }
+    .station-filter-pill.active-bar {
+        background: #0ea5e9;
+        border-color: #0ea5e9;
+        color: #082f49;
+    }
+    .station-filter-pill.active-kitchen {
+        background: #f59e0b;
+        border-color: #f59e0b;
+        color: #1c1917;
+    }
+    .station-filter-pill.active-outside {
+        background: #94a3b8;
+        border-color: #94a3b8;
+        color: #0f172a;
+    }
+    .station-filter-pill.active-unassigned {
+        background: #ef4444;
+        border-color: #ef4444;
+        color: #ffffff;
+    }
+    .st-mini-badge {
+        display: inline-block;
+        font-size: 9.5px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        margin-right: 3px;
+    }
+    .st-mini-bar { background: rgba(14, 165, 233, 0.18); color: #7dd3fc; border: 1px solid rgba(14, 165, 233, 0.45); }
+    .st-mini-kitchen { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45); }
+    .st-mini-outside { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.45); }
     .status-badge { font-size: 11px; font-weight: bold; padding: 4px 8px; border-radius: 4px; }
     
     .stream-panel { background: #1e1e2e; border: 1px solid #3f3f46; border-radius: 8px; padding: 18px; }
@@ -233,6 +354,12 @@
             <span class="badge bg-danger text-white ms-1" style="font-size: 10.5px;">{{ low_stock_count }}</span>
             {% else %}
             <span class="badge bg-success text-white ms-1" style="font-size: 10px;">OK</span>
+            {% endif %}
+        </a>
+        <a href="/portal/{{ username }}/inventory?type=FORECAST" class="nav-link-custom {% if current_type == 'FORECAST' %}active{% endif %}">
+            Forecast &amp; Trends
+            {% if forecast_data and forecast_data.summary.critical_runout_count > 0 %}
+            <span class="badge bg-warning text-dark ms-1" style="font-size: 10px;">{{ forecast_data.summary.critical_runout_count }} Risk</span>
             {% endif %}
         </a>
         {% endif %}
@@ -683,42 +810,347 @@
     </div>
     {% endif %}
 
-    {% if current_type != 'LOW_STOCK' %}
+    <!-- ======================================================================
+         FORECAST, STOCK MOVEMENT TRENDS & PAR LEVEL RECOMMENDATIONS
+         ====================================================================== -->
+    {% if current_type == 'FORECAST' and not is_crew %}
+    {% set fs = forecast_data.summary %}
+    <!-- FORECAST PARAMETER CONTROLS -->
+    <div class="content-card p-3 mb-3">
+        <form method="get" action="/portal/{{ username }}/inventory" class="row g-2 align-items-end">
+            <input type="hidden" name="type" value="FORECAST">
+            <div class="col-md-2 col-6">
+                <label class="form-label-custom">Lookback Window:</label>
+                <select name="days" class="form-select form-select-sm bg-dark text-white border-secondary fw-bold">
+                    <option value="7" {% if fs.days == 7 %}selected{% endif %}>Last 7 Days</option>
+                    <option value="14" {% if fs.days == 14 %}selected{% endif %}>Last 14 Days</option>
+                    <option value="30" {% if fs.days == 30 %}selected{% endif %}>Last 30 Days</option>
+                    <option value="60" {% if fs.days == 60 %}selected{% endif %}>Last 60 Days</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label-custom text-warning">Lead Time (Days):</label>
+                <input type="number" step="0.5" min="0.5" max="30" name="lead_days" value="{{ fs.lead_days }}" class="form-control form-control-sm bg-dark text-warning border-secondary font-monospace fw-bold">
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label-custom text-info">Order Cover (Days):</label>
+                <input type="number" step="0.5" min="1" max="60" name="cover_days" value="{{ fs.cover_days }}" class="form-control form-control-sm bg-dark text-info border-secondary font-monospace fw-bold">
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label-custom">Safety Buffer (%):</label>
+                <input type="number" step="5" min="0" max="200" name="safety_pct" value="{{ fs.safety_pct }}" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace fw-bold">
+            </div>
+            <div class="col-md-4 d-flex gap-2 justify-content-md-end flex-wrap">
+                <button type="submit" class="btn btn-sm btn-primary fw-bold px-3">Recalculate</button>
+                <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="document.getElementById('applyAllRecommendedParsForm').submit();">
+                    Apply All Recommended Pars ({{ fs.items_with_forecast }})
+                </button>
+            </div>
+        </form>
+        <form method="post" id="applyAllRecommendedParsForm" action="/portal/{{ username }}/inventory?type=FORECAST" class="d-none" onsubmit="return confirm('Overwrite Par Min and Par Target for all {{ fs.items_with_forecast }} item(s) with usage history?');">
+            <input type="hidden" name="action_type" value="apply_all_recommended_pars">
+            <input type="hidden" name="days" value="{{ fs.days }}">
+            <input type="hidden" name="lead_days" value="{{ fs.lead_days }}">
+            <input type="hidden" name="cover_days" value="{{ fs.cover_days }}">
+            <input type="hidden" name="safety_pct" value="{{ fs.safety_pct }}">
+        </form>
+    </div>
+
+    <!-- FORECAST KPI STRIP -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-3 col-6">
+            <div class="content-card p-3 h-100" style="border-left: 4px solid #38bdf8;">
+                <div class="small text-uppercase fw-bold text-high-contrast-muted" style="font-size: 10.5px;">Items With Usage Forecast</div>
+                <div class="fs-4 fw-bold font-monospace text-info">{{ fs.items_with_forecast }} <span class="small text-high-contrast-muted">/ {{ fs.tracked_items }}</span></div>
+                <div class="small text-high-contrast-muted">Over last {{ fs.days }} day(s)</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="content-card p-3 h-100" style="border-left: 4px solid {{ '#ef4444' if fs.critical_runout_count > 0 else '#10b981' }};">
+                <div class="small text-uppercase fw-bold text-high-contrast-muted" style="font-size: 10.5px;">Run-Out Risk (&le; {{ fs.lead_days }}d)</div>
+                <div class="fs-4 fw-bold font-monospace {{ 'text-danger' if fs.critical_runout_count > 0 else 'text-success' }}">{{ fs.critical_runout_count }}</div>
+                <div class="small text-warning">{{ fs.warning_runout_count }} approaching reorder window</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="content-card p-3 h-100" style="border-left: 4px solid #10b981;">
+                <div class="small text-uppercase fw-bold text-high-contrast-muted" style="font-size: 10.5px;">Actual vs. Theoretical Spend</div>
+                <div class="fs-5 fw-bold font-monospace text-white">PHP {{ "{:,.2f}".format(fs.total_actual_cost) }}</div>
+                <div class="small text-high-contrast-muted">Theoretical: PHP {{ "{:,.2f}".format(fs.total_theo_cost) }}</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="content-card p-3 h-100" style="border-left: 4px solid #ef4444;">
+                <div class="small text-uppercase fw-bold text-high-contrast-muted" style="font-size: 10.5px;">Logged Waste ({{ fs.days }}d)</div>
+                <div class="fs-4 fw-bold font-monospace text-danger">PHP {{ "{:,.2f}".format(fs.total_waste_cost) }}</div>
+                <div class="small text-high-contrast-muted">Includes Mobile &amp; Desktop waste logs</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- INTERACTIVE TREND CHARTS PANEL -->
+    <div class="content-card p-3 mb-3" id="forecastChartsAnchor">
+        <div class="row g-2 align-items-center mb-3">
+            <div class="col-md-6">
+                <h5 class="fw-bold text-white m-0" style="font-size: 15.5px;">Stock Movement &amp; Consumption Trend Graphs</h5>
+                <small class="text-high-contrast-muted" id="trendChartSubtitle">Compare Theoretical Usage (POS/DR/Prep) vs. Actual Consumption (Physical Counts) and Logged Waste.</small>
+            </div>
+            <div class="col-md-6">
+                <select id="trendItemSelector" class="form-select form-select-sm bg-dark text-white border-info fw-bold searchable-select" data-search-placeholder="Type to chart a specific ingredient..." onchange="renderForecastCharts(this.value)">
+                    <option value="__ALL__" {% if not forecast_selected_item %}selected{% endif %}>All Raw Materials Combined (PHP Value Trend)</option>
+                    {% for r in forecast_data.rows %}
+                    <option value="{{ r.Ingredient_ID }}" {% if forecast_selected_item == r.Ingredient_ID %}selected{% endif %}>
+                        {{ r.Ingredient_Name }} ({{ r.Category }}) {% if r.Has_Rec %}- Avg {{ "{:g}".format(r.Avg_Daily_Actual) }} {{ r.Base_Unit }}/day{% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <div class="chart-card">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-uppercase text-info" id="usageChartTitle">Daily Consumption: Theoretical vs. Actual vs. Waste</span>
+                    </div>
+                    <div style="position: relative; height: 270px;">
+                        <canvas id="forecastUsageChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="chart-card">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-uppercase text-success" id="stockChartTitle">Physical Count Trend vs. Deliveries &amp; Par Levels</span>
+                    </div>
+                    <div style="position: relative; height: 270px;">
+                        <canvas id="forecastStockChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- FORECAST & RECOMMENDED PAR LEVELS TABLE (CLICKABLE TO SORT) -->
+    <div class="content-card p-3">
+        <div class="row g-2 align-items-center mb-3">
+            <div class="col-md-4">
+                <h5 class="fw-bold text-white m-0" style="font-size: 15px;">Consumption Forecast &amp; Par Recommendations</h5>
+            </div>
+            <div class="col-md-8 d-flex gap-2 justify-content-md-end flex-wrap align-items-center">
+                <select id="fcStationFilter" class="form-select form-select-sm bg-dark text-white border-secondary" style="width: auto;" onchange="filterForecastTable()">
+                    <option value="all">All Stations</option>
+                    <option value="bar">Bar Team Only</option>
+                    <option value="kitchen">Kitchen Team Only</option>
+                    <option value="outside">Outside Stock Only</option>
+                </select>
+                <input type="text" id="fcSearchInput" class="form-control form-control-sm bg-dark text-white border-secondary" style="width: 210px;" placeholder="Search item, category, supplier..." oninput="filterForecastTable()">
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" id="fcOnlyActiveChk" onchange="filterForecastTable()">
+                    <label class="form-check-label small text-info fw-bold" for="fcOnlyActiveChk">With Usage Only</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm align-middle m-0" id="forecastMasterTable">
+                <thead>
+                    <tr class="small text-uppercase text-secondary" style="background: #151518;">
+                        <th class="sortable-col" data-col="0" data-type="text" onclick="sortTableByHeader('forecastMasterTable', this)">Item &amp; Category <span class="sort-indicator">-</span></th>
+                        <th class="sortable-col text-end" data-col="1" data-type="num" onclick="sortTableByHeader('forecastMasterTable', this)">Current Stock <span class="sort-indicator">-</span></th>
+                        <th class="sortable-col text-end" data-col="2" data-type="num" onclick="sortTableByHeader('forecastMasterTable', this)">Avg Daily Actual <span class="sort-indicator">-</span></th>
+                        <th class="sortable-col text-end" data-col="3" data-type="num" onclick="sortTableByHeader('forecastMasterTable', this)">Avg Daily Theo. <span class="sort-indicator">-</span></th>
+                        <th class="sortable-col text-end" data-col="4" data-type="num" onclick="sortTableByHeader('forecastMasterTable', this)">Waste / Var. <span class="sort-indicator">-</span></th>
+                        <th class="sortable-col text-center" data-col="5" data-type="num" onclick="sortTableByHeader('forecastMasterTable', this)">Days Left <span class="sort-indicator">-</span></th>
+                        <th class="sortable-col text-end" data-col="6" data-type="num" onclick="sortTableByHeader('forecastMasterTable', this)">Current Par <span class="sort-indicator">-</span></th>
+                        <th class="sortable-col text-end" data-col="7" data-type="num" onclick="sortTableByHeader('forecastMasterTable', this)">Rec. Par Min / Target <span class="sort-indicator">-</span></th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in forecast_data.rows %}
+                    <tr class="forecast-data-row"
+                        data-search="{{ (r.Ingredient_Name ~ ' ' ~ r.Category ~ ' ' ~ r.Supplier)|lower }}"
+                        data-stations="{{ r.stations_csv }}"
+                        data-has-rec="{{ 'yes' if r.Has_Rec else 'no' }}">
+                        <td data-sort-val="{{ r.Ingredient_Name|lower }}">
+                            <div class="fw-bold text-white">{{ r.Ingredient_Name }}</div>
+                            <div class="small text-high-contrast-muted" style="font-size: 10.5px;">{{ r.Category }} &middot; {{ r.Supplier }} ({{ r.Observed_Days }}d obs.)</div>
+                        </td>
+                        <td class="text-end font-monospace" data-sort-val="{{ r.Current_Stock }}">
+                            <div class="fw-bold text-white">{{ "{:,.2f}".format(r.Current_Stock) }} {{ r.Base_Unit }}</div>
+                            <div class="small text-high-contrast-muted" style="font-size: 10.5px;">{{ "{:g}".format(r.Current_CUnits) }} {{ r.Count_Unit }}</div>
+                        </td>
+                        <td class="text-end font-monospace" data-sort-val="{{ r.Avg_Daily_Actual }}">
+                            {% if r.Avg_Daily_Actual > 0 %}
+                            <div class="fw-bold text-info">{{ "{:,.2f}".format(r.Avg_Daily_Actual) }} {{ r.Base_Unit }}/d</div>
+                            <div class="small text-high-contrast-muted" style="font-size: 10.5px;">{{ "{:g}".format(r.Avg_Daily_Actual_CUnits) }} {{ r.Count_Unit }}/d</div>
+                            {% else %}
+                            <span class="high-contrast-muted small">0</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace" data-sort-val="{{ r.Avg_Daily_Theo }}">
+                            {% if r.Avg_Daily_Theo > 0 %}
+                            <span class="text-light">{{ "{:,.2f}".format(r.Avg_Daily_Theo) }} {{ r.Base_Unit }}/d</span>
+                            {% else %}
+                            <span class="high-contrast-muted small">0</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace small" data-sort-val="{{ r.Total_Waste + r.Shrinkage_Base }}">
+                            {% if r.Total_Waste > 0 %}
+                            <div class="text-danger">Waste: {{ "{:g}".format(r.Total_Waste) }} {{ r.Base_Unit }}</div>
+                            {% endif %}
+                            {% if r.Shrinkage_Base > 0 %}
+                            <div class="text-warning">Shrink: {{ "{:g}".format(r.Shrinkage_Base) }} {{ r.Base_Unit }}</div>
+                            {% endif %}
+                            {% if r.Total_Waste == 0 and r.Shrinkage_Base == 0 %}
+                            <span class="text-success">Clean</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center font-monospace" data-sort-val="{{ r.Days_Left if r.Days_Left is not none else 999999 }}">
+                            {% if r.Urgency == 'CRITICAL' %}
+                            <span class="badge bg-danger px-2 py-1">{{ r.Days_Left }}d</span>
+                            {% elif r.Urgency == 'WARNING' %}
+                            <span class="badge bg-warning text-dark px-2 py-1">{{ r.Days_Left }}d</span>
+                            {% elif r.Urgency == 'HEALTHY' %}
+                            <span class="badge bg-success px-2 py-1">{{ r.Days_Left }}d</span>
+                            {% else %}
+                            <span class="high-contrast-muted small">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace small" data-sort-val="{{ r.Current_Min }}">
+                            <div class="text-high-contrast-muted">Min: {{ "{:g}".format(r.Current_Min) }}</div>
+                            <div class="text-high-contrast-muted">Tgt: {{ "{:g}".format(r.Current_Target) }}</div>
+                        </td>
+                        <td class="text-end font-monospace small" data-sort-val="{{ r.Rec_Par_Min }}">
+                            {% if r.Has_Rec %}
+                            <div class="fw-bold text-warning">Min: {{ "{:g}".format(r.Rec_Par_Min) }} {{ r.Base_Unit }} <span class="text-high-contrast-muted">({{ "{:g}".format(r.Rec_Par_Min_CUnits) }} {{ r.Count_Unit }})</span></div>
+                            <div class="fw-bold text-info">Tgt: {{ "{:g}".format(r.Rec_Par_Target) }} {{ r.Base_Unit }} <span class="text-high-contrast-muted">({{ "{:g}".format(r.Rec_Par_Target_CUnits) }} {{ r.Count_Unit }})</span></div>
+                            {% else %}
+                            <span class="high-contrast-muted">Need 2+ counts</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-xs btn-outline-info py-1 px-2 fw-bold" style="font-size: 11px;" onclick="selectItemForTrendChart('{{ r.Ingredient_ID }}')">
+                                Graph
+                            </button>
+                            {% if r.Has_Rec %}
+                            <form method="post" action="/portal/{{ username }}/inventory?type=FORECAST" class="d-inline">
+                                <input type="hidden" name="action_type" value="apply_recommended_par">
+                                <input type="hidden" name="ingredient_id" value="{{ r.Ingredient_ID }}">
+                                <input type="hidden" name="ingredient_name" value="{{ r.Ingredient_Name }}">
+                                <input type="hidden" name="rec_par_min" value="{{ r.Rec_Par_Min }}">
+                                <input type="hidden" name="rec_par_target" value="{{ r.Rec_Par_Target }}">
+                                <input type="hidden" name="days" value="{{ fs.days }}">
+                                <input type="hidden" name="lead_days" value="{{ fs.lead_days }}">
+                                <input type="hidden" name="cover_days" value="{{ fs.cover_days }}">
+                                <input type="hidden" name="safety_pct" value="{{ fs.safety_pct }}">
+                                <button type="submit" class="btn btn-xs btn-success py-1 px-2 fw-bold" style="font-size: 11px;">Apply Par</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if current_type not in ['LOW_STOCK', 'FORECAST'] %}
     <div class="row g-4">
         <div class="col-lg-8">
             <div class="content-card p-3 mb-4">
+                <!-- QUICK 1-CLICK STATION FILTER PILLS -->
+                {% set _st = current_station|default('all') %}
+                {% set _sc = station_counts|default({'all': 0, 'bar': 0, 'kitchen': 0, 'outside': 0, 'unassigned': 0}) %}
+                <div class="station-pill-bar">
+                    <a href="/portal/{{ username }}/inventory?type={{ current_type }}&station=all{% if current_category != 'All' %}&category={{ current_category|urlencode }}{% endif %}{% if current_search %}&search={{ current_search|urlencode }}{% endif %}"
+                       class="station-filter-pill {% if _st == 'all' %}active-all{% endif %}">
+                        All Stations <span class="badge bg-dark text-light">{{ _sc.all }}</span>
+                    </a>
+                    <a href="/portal/{{ username }}/inventory?type={{ current_type }}&station=bar{% if current_category != 'All' %}&category={{ current_category|urlencode }}{% endif %}{% if current_search %}&search={{ current_search|urlencode }}{% endif %}"
+                       class="station-filter-pill {% if _st == 'bar' %}active-bar{% endif %}">
+                        Bar Team Only <span class="badge bg-dark text-info">{{ _sc.bar }}</span>
+                    </a>
+                    <a href="/portal/{{ username }}/inventory?type={{ current_type }}&station=kitchen{% if current_category != 'All' %}&category={{ current_category|urlencode }}{% endif %}{% if current_search %}&search={{ current_search|urlencode }}{% endif %}"
+                       class="station-filter-pill {% if _st == 'kitchen' %}active-kitchen{% endif %}">
+                        Kitchen Team Only <span class="badge bg-dark text-warning">{{ _sc.kitchen }}</span>
+                    </a>
+                    <a href="/portal/{{ username }}/inventory?type={{ current_type }}&station=outside{% if current_category != 'All' %}&category={{ current_category|urlencode }}{% endif %}{% if current_search %}&search={{ current_search|urlencode }}{% endif %}"
+                       class="station-filter-pill {% if _st == 'outside' %}active-outside{% endif %}">
+                        Outside Stock Only <span class="badge bg-dark text-light">{{ _sc.outside }}</span>
+                    </a>
+                    {% if _sc.unassigned > 0 and not is_crew %}
+                    <a href="/portal/{{ username }}/inventory?type={{ current_type }}&station=unassigned{% if current_category != 'All' %}&category={{ current_category|urlencode }}{% endif %}{% if current_search %}&search={{ current_search|urlencode }}{% endif %}"
+                       class="station-filter-pill {% if _st == 'unassigned' %}active-unassigned{% endif %}">
+                        Unassigned <span class="badge bg-dark text-danger">{{ _sc.unassigned }}</span>
+                    </a>
+                    {% endif %}
+                </div>
+
                 <form method="get" action="/portal/{{ username }}/inventory" class="row g-2 mb-3">
                     <input type="hidden" name="type" value="{{ current_type }}">
-                    <div class="col-md-5">
-                        <input type="text" name="search" value="{{ current_search }}" placeholder="Search item description, ID register..." class="form-control form-control-sm bg-dark text-white border-secondary">
-                    </div>
+                    {% if current_filter_date %}<input type="hidden" name="filter_date" value="{{ current_filter_date }}">{% endif %}
                     <div class="col-md-4">
-                        <select name="category" class="form-select form-select-sm bg-dark text-white border-secondary">
+                        <input type="text" name="search" value="{{ current_search }}" placeholder="Search item, brand, ID..." class="form-control form-control-sm bg-dark text-white border-secondary">
+                    </div>
+                    <div class="col-md-3">
+                        <select name="category" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="this.form.submit()">
                             <option value="All">All Food Categories</option>
                             {% for cat in categories %}
                                 <option value="{{ cat }}" {% if current_category == cat %}selected{% endif %}>{{ cat }}</option>
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-3 d-flex gap-1">
+                    <div class="col-md-3">
+                        <select name="station" class="form-select form-select-sm bg-dark text-white border-info fw-bold" onchange="this.form.submit()">
+                            <option value="all" {% if _st == 'all' %}selected{% endif %}>All Stations</option>
+                            <option value="bar" {% if _st == 'bar' %}selected{% endif %}>Bar Team Only</option>
+                            <option value="kitchen" {% if _st == 'kitchen' %}selected{% endif %}>Kitchen Team Only</option>
+                            <option value="outside" {% if _st == 'outside' %}selected{% endif %}>Outside Stock Only</option>
+                            <option value="unassigned" {% if _st == 'unassigned' %}selected{% endif %}>Unassigned Only</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex gap-1">
                         <button type="submit" class="btn btn-sm btn-secondary w-100 fw-bold">Filter</button>
                         <a href="/portal/{{ username }}/inventory?type={{ current_type }}" class="btn btn-sm btn-outline-secondary text-nowrap fw-bold">Reset</a>
                     </div>
                 </form>
 
                 <div class="table-responsive">
-                    <table class="table ledger-table m-0">
+                    <table class="table ledger-table m-0" id="inventoryLedgerTable">
                         <thead>
                             <tr>
-                                <th style="width: 100px;">ID</th>
-                                <th>Item Name Description</th>
-                                <th>Commercial Packaging</th>
+                                <th class="sortable-col" data-col="0" data-type="text" style="width: 90px;" onclick="sortTableByHeader('inventoryLedgerTable', this)">
+                                    ID <span class="sort-indicator">-</span>
+                                </th>
+                                <th class="sortable-col" data-col="1" data-type="text" onclick="sortTableByHeader('inventoryLedgerTable', this)">
+                                    Item Name <span class="sort-indicator">▲</span>
+                                </th>
+                                <th class="sortable-col" data-col="2" data-type="text" onclick="sortTableByHeader('inventoryLedgerTable', this)">
+                                    Packaging <span class="sort-indicator">-</span>
+                                </th>
                                 {% if not is_crew %}
-                                <th class="text-end">Current Base Stock</th>
-                                <th class="text-end">Par Min</th>
-                                <th class="text-end" style="width: 130px;">Status Alerts</th>
+                                <th class="sortable-col text-end" data-col="3" data-type="num" onclick="sortTableByHeader('inventoryLedgerTable', this)">
+                                    Sealed <span class="sort-indicator">-</span>
+                                </th>
+                                <th class="sortable-col text-end" data-col="4" data-type="num" onclick="sortTableByHeader('inventoryLedgerTable', this)">
+                                    Opened <span class="sort-indicator">-</span>
+                                </th>
+                                <th class="sortable-col text-end" data-col="5" data-type="num" onclick="sortTableByHeader('inventoryLedgerTable', this)">
+                                    Total Base Stock <span class="sort-indicator">-</span>
+                                </th>
+                                <th class="sortable-col text-end" data-col="6" data-type="num" onclick="sortTableByHeader('inventoryLedgerTable', this)">
+                                    Par Min <span class="sort-indicator">-</span>
+                                </th>
+                                <th class="sortable-col text-end" data-col="7" data-type="text" style="width: 115px;" onclick="sortTableByHeader('inventoryLedgerTable', this)">
+                                    Status <span class="sort-indicator">-</span>
+                                </th>
                                 {% else %}
-                                <th class="text-end" style="width: 170px;">Standard Batch Yield</th>
+                                <th class="sortable-col text-end" data-col="3" data-type="num" style="width: 170px;" onclick="sortTableByHeader('inventoryLedgerTable', this)">
+                                    Standard Batch Yield <span class="sort-indicator">-</span>
+                                </th>
                                 <th class="text-end" style="width: 140px;">Station Action</th>
                                 {% endif %}
                             </tr>
@@ -726,26 +1158,54 @@
                         <tbody>
                             {% for item in inventory_status %}
                             <tr>
-                                <td class="font-monospace text-info fw-bold">{{ item.Ingredient_ID }}</td>
-                                <td class="fw-bold text-white">{{ item.Ingredient_Name }}</td>
-                                <td>
+                                <td class="font-monospace text-info fw-bold" data-sort-val="{{ item.Ingredient_ID|lower }}">{{ item.Ingredient_ID }}</td>
+                                <td class="fw-bold text-white" data-sort-val="{{ item.Ingredient_Name|lower }}">
+                                    <div>{{ item.Ingredient_Name }}</div>
+                                    {% if item.stations %}
+                                    <div class="mt-1">
+                                        {% for st in item.stations %}
+                                        <span class="st-mini-badge st-mini-{{ st }}">{{ 'Bar' if st == 'bar' else ('Kitchen' if st == 'kitchen' else 'Outside') }}</span>
+                                        {% endfor %}
+                                    </div>
+                                    {% endif %}
+                                </td>
+                                <td data-sort-val="{{ (item.Purchase_Unit|default('') ~ ' ' ~ item.Pack_Size|default(1))|lower }}">
                                     {% if item.Ingredient_Type == 'PREPPED' %}
                                         <span class="badge bg-info text-dark fw-bold">In-House Prep</span>
                                     {% elif item.Pack_Size and item.Pack_Size > 1 %}
-                                        <span class="badge bg-dark border border-secondary text-info fw-bold">1 {{ item.Purchase_Unit|capitalize }} = {{ item.Pack_Size }} {{ item.Unit }}</span>
+                                        <span class="badge bg-dark border border-secondary text-info fw-bold">1 {{ item.Purchase_Unit|capitalize }} = {{ "{:g}".format(item.Pack_Size) }} {{ item.Unit }}</span>
                                     {% else %}
                                         <span class="high-contrast-muted small font-monospace">Standard (1:1)</span>
                                     {% endif %}
                                 </td>
                                 {% if not is_crew %}
-                                <td class="text-end fw-bold font-monospace text-white">
+                                <td class="text-end font-monospace" data-sort-val="{{ item.Sealed_Qty|default(0) }}">
+                                    {% if (item.Sealed_Qty|default(0)) > 0 %}
+                                        <span class="sealed-badge">{{ item.Sealed_Qty_Display }} {{ item.Count_Unit_Label }}</span>
+                                    {% else %}
+                                        <span class="high-contrast-muted small">0 {{ item.Count_Unit_Label }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end font-monospace" data-sort-val="{{ item.Open_Base_Qty|default(0) }}">
+                                    {% if (item.Open_Base_Qty|default(0)) > 0 %}
+                                        <span class="open-badge">{{ item.Open_Base_Display }} {{ item.Unit }}</span>
+                                    {% else %}
+                                        <span class="high-contrast-muted small">&mdash;</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end fw-bold font-monospace text-white" data-sort-val="{{ item.Current_Stock|default(0) }}">
                                     <div>{{ "{:,.2f}".format(item.Current_Stock) }} <span class="text-high-contrast-muted small">{{ item.Unit }}</span></div>
                                     {% if item.Incoming_Stock and item.Incoming_Stock > 0 %}
                                     <div class="small" style="color: #38bdf8; font-size: 10.5px;">+{{ "{:,.2f}".format(item.Incoming_Stock) }} {{ item.Unit }} in transit</div>
                                     {% endif %}
                                 </td>
-                                <td class="text-end font-monospace text-high-contrast-muted">{{ "{:,.2f}".format(item.Min_Stock or 0.0) }} {{ item.Unit }}</td>
-                                <td class="text-end">
+                                <td class="text-end font-monospace text-high-contrast-muted" data-sort-val="{{ item.Min_Stock or 0.0 }}">
+                                    <div>{{ "{:,.2f}".format(item.Min_Stock or 0.0) }} {{ item.Unit }}</div>
+                                    {% if item.Par_Target and item.Par_Target > 0 %}
+                                    <div class="small text-info" style="font-size: 10px;">Tgt: {{ "{:g}".format(item.Par_Target) }}</div>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end" data-sort-val="{{ '0_low' if item.Status == 'Low Stock' else '1_healthy' }}">
                                     {% if item.Status == 'Low Stock' %}
                                         <span class="status-badge bg-danger text-white shadow-sm">LOW STOCK</span>
                                     {% else %}
@@ -753,7 +1213,7 @@
                                     {% endif %}
                                 </td>
                                 {% else %}
-                                <td class="text-end font-monospace text-warning fw-bold">
+                                <td class="text-end font-monospace text-warning fw-bold" data-sort-val="{{ item.Batch_Yield or 1.0 }}">
                                     {{ "{:,.2f}".format(item.Batch_Yield or 1.0) }} {{ item.Unit }} / batch
                                 </td>
                                 <td class="text-end">
@@ -766,7 +1226,7 @@
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="{{ 5 if is_crew else 6 }}" class="text-center text-high-contrast-muted py-5">
+                                <td colspan="{{ 5 if is_crew else 8 }}" class="text-center text-high-contrast-muted py-5">
                                     No item records found matching criteria variables.
                                 </td>
                             </tr>
@@ -783,6 +1243,9 @@
                 
                 <form method="get" action="/portal/{{ username }}/inventory" class="mb-3">
                     <input type="hidden" name="type" value="{{ current_type }}">
+                    {% if current_station and current_station != 'all' %}<input type="hidden" name="station" value="{{ current_station }}">{% endif %}
+                    {% if current_category and current_category != 'All' %}<input type="hidden" name="category" value="{{ current_category }}">{% endif %}
+                    {% if current_search %}<input type="hidden" name="search" value="{{ current_search }}">{% endif %}
                     <input type="date" name="filter_date" value="{{ current_filter_date }}" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" onchange="this.form.submit()">
                 </form>
 
@@ -1306,9 +1769,17 @@
                             </div>
                         </div>
 
-                        <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
                             <label class="form-label-custom m-0 text-warning">Floor Shelf Tally (in Base Units):</label>
-                            <small class="text-info font-monospace" style="font-size: 11px;">Leave blank if item was not physically counted this shift</small>
+                            <div class="d-flex gap-2 align-items-center">
+                                <select id="auditStationFilter" class="form-select form-select-sm bg-dark text-white border-info" style="width: auto;" onchange="filterAuditCountRows()">
+                                    <option value="all">All Visible Stations</option>
+                                    <option value="bar">Bar Team Only</option>
+                                    <option value="kitchen">Kitchen Team Only</option>
+                                    <option value="outside">Outside Stock Only</option>
+                                </select>
+                                <input type="text" id="auditItemSearch" class="form-control form-control-sm bg-dark text-white border-secondary" style="width: 190px;" placeholder="Search item..." oninput="filterAuditCountRows()">
+                            </div>
                         </div>
 
                         <div style="max-height: 48vh; overflow-y: auto; padding-right:6px;" id="auditItemsListWrapper">
@@ -1316,6 +1787,7 @@
                             <div class="row g-2 align-items-center mb-2 p-2 rounded audit-count-row" style="background: rgba(255,255,255,0.02); border: 1px solid #2d2d3f;"
                                  data-id="{{ item.Ingredient_ID }}"
                                  data-name="{{ item.Ingredient_Name }}"
+                                 data-stations="{{ item.stations_csv|default('') }}"
                                  data-unit="{{ item.Unit }}"
                                  data-book="{{ item.Current_Stock }}"
                                  data-cost="{{ item.Cost_Per_Unit or 0.0 }}">
@@ -1684,6 +2156,7 @@
 <script>
 const preppedMasterData = {{ prepped_options_json|safe }};
 const pendingDeliveriesData = {{ pending_deliveries_json|default('[]')|safe }};
+const FORECAST_CHART_DATA = {{ forecast_chart_json|default('{}')|safe }};
 let selectedPreppedItem = null;
 let activeArrivalOrder = null;
 
@@ -2492,6 +2965,17 @@ function renderPrepDeductionPreview(batches) {
 // ==========================================
 // 2. TWO-STAGE AUDIT WIZARD ENGINE
 // ==========================================
+function filterAuditCountRows() {
+    const st = (document.getElementById('auditStationFilter')?.value || 'all').toLowerCase();
+    const q = (document.getElementById('auditItemSearch')?.value || '').toLowerCase().trim();
+    document.querySelectorAll('#auditItemsListWrapper .audit-count-row').forEach(row => {
+        const name = (row.getAttribute('data-name') || '').toLowerCase();
+        const sts = (row.getAttribute('data-stations') || '').split(',').filter(Boolean);
+        const show = (!q || name.includes(q)) && (st === 'all' || sts.includes(st));
+        row.style.display = show ? '' : 'none';
+    });
+}
+
 function resetReconciliationWizard() {
     goToAuditStage1();
     const switchNode = document.getElementById('unmaskBookBalSwitch');
@@ -3132,11 +3616,207 @@ function openReceiveModalWithSupplier(supplierName) {
     }, 60);
 }
 
+// ==========================================
+// 6. CLICK-TO-SORT TABLE ENGINE + FORECAST & TRENDS CHARTS
+// ==========================================
+const tableSortState = {};
+
+function sortTableByHeader(tableId, thEl) {
+    const table = document.getElementById(tableId);
+    if (!table || !thEl) return;
+    const colIndex = parseInt(thEl.getAttribute('data-col'), 10);
+    const colType = thEl.getAttribute('data-type') || 'text';
+
+    const state = tableSortState[tableId] || { col: -1, dir: 'asc' };
+    if (state.col === colIndex) {
+        state.dir = (state.dir === 'asc') ? 'desc' : 'asc';
+    } else {
+        state.col = colIndex;
+        state.dir = (colType === 'num') ? 'desc' : 'asc';
+    }
+    tableSortState[tableId] = state;
+
+    table.querySelectorAll('thead th.sortable-col').forEach(th => {
+        th.classList.remove('sort-active');
+        const ind = th.querySelector('.sort-indicator');
+        if (ind) ind.textContent = '-';
+    });
+    thEl.classList.add('sort-active');
+    const activeInd = thEl.querySelector('.sort-indicator');
+    if (activeInd) activeInd.textContent = (state.dir === 'asc') ? '▲' : '▼';
+
+    const tbody = table.querySelector('tbody');
+    if (!tbody) return;
+    const rows = Array.from(tbody.querySelectorAll('tr')).filter(tr => tr.children.length > colIndex);
+
+    rows.sort((a, b) => {
+        const cellA = a.children[colIndex];
+        const cellB = b.children[colIndex];
+        const rawA = cellA.hasAttribute('data-sort-val') ? cellA.getAttribute('data-sort-val') : cellA.innerText.trim();
+        const rawB = cellB.hasAttribute('data-sort-val') ? cellB.getAttribute('data-sort-val') : cellB.innerText.trim();
+
+        if (colType === 'num') {
+            const numA = parseFloat(String(rawA).replace(/[^0-9.-]+/g, '')) || 0.0;
+            const numB = parseFloat(String(rawB).replace(/[^0-9.-]+/g, '')) || 0.0;
+            return (state.dir === 'asc') ? (numA - numB) : (numB - numA);
+        } else {
+            const strA = String(rawA).toLowerCase();
+            const strB = String(rawB).toLowerCase();
+            if (strA < strB) return (state.dir === 'asc') ? -1 : 1;
+            if (strA > strB) return (state.dir === 'asc') ? 1 : -1;
+            return 0;
+        }
+    });
+
+    rows.forEach(r => tbody.appendChild(r));
+}
+
+let forecastUsageChartInst = null;
+let forecastStockChartInst = null;
+
+function selectItemForTrendChart(ingId) {
+    const sel = document.getElementById('trendItemSelector');
+    if (sel) {
+        sel.value = ingId;
+        syncSearchableSelectDisplay(sel);
+        renderForecastCharts(ingId);
+    }
+    const anchor = document.getElementById('forecastChartsAnchor');
+    if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderForecastCharts(selectedKey) {
+    const usageCanvas = document.getElementById('forecastUsageChart');
+    const stockCanvas = document.getElementById('forecastStockChart');
+    if (!usageCanvas || !stockCanvas || typeof Chart === 'undefined' || !FORECAST_CHART_DATA || !FORECAST_CHART_DATA.labels) return;
+
+    const labels = FORECAST_CHART_DATA.labels || [];
+    const usageTitle = document.getElementById('usageChartTitle');
+    const stockTitle = document.getElementById('stockChartTitle');
+    const subtitle = document.getElementById('trendChartSubtitle');
+
+    if (forecastUsageChartInst) { forecastUsageChartInst.destroy(); forecastUsageChartInst = null; }
+    if (forecastStockChartInst) { forecastStockChartInst.destroy(); forecastStockChartInst = null; }
+
+    const isAll = (!selectedKey || selectedKey === '__ALL__' || !(FORECAST_CHART_DATA.items && FORECAST_CHART_DATA.items[selectedKey]));
+
+    if (isAll) {
+        const agg = FORECAST_CHART_DATA.aggregate || {};
+        if (usageTitle) usageTitle.textContent = 'All Materials Combined: Daily Consumption Value (PHP)';
+        if (stockTitle) stockTitle.textContent = 'All Materials Combined: Stock Inflow (Deliveries) vs. Actual Usage (PHP)';
+        if (subtitle) subtitle.textContent = 'Viewing store-wide daily PHP trends. Pick any ingredient on the right to see exact base units, physical counts & Par lines.';
+
+        forecastUsageChartInst = new Chart(usageCanvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: 'Theoretical Usage (PHP)', data: agg.theoretical_cost || [], backgroundColor: 'rgba(56, 189, 248, 0.55)', borderColor: '#38bdf8', borderWidth: 1 },
+                    { label: 'Actual Consumption (PHP)', data: agg.actual_cost || [], type: 'line', borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.15)', tension: 0.3, borderWidth: 2.5, pointRadius: 2.5 },
+                    { label: 'Logged Waste (PHP)', data: agg.waste_cost || [], backgroundColor: 'rgba(239, 68, 68, 0.65)', borderColor: '#ef4444', borderWidth: 1 }
+                ]
+            },
+            options: _darkChartOpts('PHP')
+        });
+
+        forecastStockChartInst = new Chart(stockCanvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: 'Deliveries / Stock-In (PHP)', data: agg.deliveries_cost || [], backgroundColor: 'rgba(16, 185, 129, 0.6)', borderColor: '#10b981', borderWidth: 1 },
+                    { label: 'Actual Outflow (PHP)', data: agg.actual_cost || [], type: 'line', borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.12)', tension: 0.3, borderWidth: 2.5, pointRadius: 2.5 }
+                ]
+            },
+            options: _darkChartOpts('PHP')
+        });
+    } else {
+        const it = FORECAST_CHART_DATA.items[selectedKey];
+        const unit = it.unit || '';
+        const parMinLine = labels.map(() => it.current_min > 0 ? it.current_min : null);
+        const recTargetLine = labels.map(() => it.rec_target > 0 ? it.rec_target : null);
+
+        if (usageTitle) usageTitle.textContent = `${it.name}: Theoretical vs. Actual Consumption (${unit})`;
+        if (stockTitle) stockTitle.textContent = `${it.name}: Physical Count Trend vs. Deliveries & Par (${unit})`;
+        if (subtitle) {
+            const dlTxt = (it.days_left !== null && it.days_left !== undefined) ? `Est. ${it.days_left} day(s) of stock left` : 'Awaiting more usage data';
+            subtitle.innerHTML = `<b class="text-white">${escapeHtml(it.name)}</b> &middot; Current: <b class="text-info">${Number(it.current_stock).toLocaleString()} ${escapeHtml(unit)}</b> &middot; Avg Actual: <b class="text-success">${Number(it.avg_daily_actual).toLocaleString()} ${escapeHtml(unit)}/day</b> &middot; ${dlTxt}`;
+        }
+
+        forecastUsageChartInst = new Chart(usageCanvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: `Theoretical (${unit})`, data: it.theoretical || [], backgroundColor: 'rgba(56, 189, 248, 0.55)', borderColor: '#38bdf8', borderWidth: 1 },
+                    { label: `Actual Consumption (${unit})`, data: it.actual || [], type: 'line', borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.15)', tension: 0.3, borderWidth: 2.5, pointRadius: 3 },
+                    { label: `Logged Waste (${unit})`, data: it.waste || [], backgroundColor: 'rgba(239, 68, 68, 0.7)', borderColor: '#ef4444', borderWidth: 1 }
+                ]
+            },
+            options: _darkChartOpts(unit)
+        });
+
+        forecastStockChartInst = new Chart(stockCanvas.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: `Actual Physical Count (${unit})`, data: it.physical_counts || [], borderColor: '#38bdf8', backgroundColor: 'rgba(56, 189, 248, 0.18)', fill: true, spanGaps: true, tension: 0.25, borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#38bdf8' },
+                    { label: `Deliveries +In (${unit})`, data: it.deliveries || [], type: 'bar', backgroundColor: 'rgba(16, 185, 129, 0.55)', borderColor: '#10b981', borderWidth: 1 },
+                    { label: `Current Par Min (${it.current_min} ${unit})`, data: parMinLine, borderColor: '#f59e0b', borderDash: [6, 4], borderWidth: 1.8, pointRadius: 0, fill: false },
+                    { label: `Rec. Par Target (${it.rec_target} ${unit})`, data: recTargetLine, borderColor: '#a78bfa', borderDash: [4, 4], borderWidth: 1.8, pointRadius: 0, fill: false }
+                ]
+            },
+            options: _darkChartOpts(unit)
+        });
+    }
+}
+
+function _darkChartOpts(unitLabel) {
+    return {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11, weight: 'bold' }, boxWidth: 12 } },
+            tooltip: {
+                backgroundColor: '#0f172a',
+                borderColor: '#38bdf8',
+                borderWidth: 1,
+                titleColor: '#ffffff',
+                bodyColor: '#e2e8f0'
+            }
+        },
+        scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10.5 }, maxRotation: 45 }, grid: { color: 'rgba(148, 163, 184, 0.08)' } },
+            y: { beginAtZero: true, ticks: { color: '#94a3b8', font: { size: 10.5 } }, grid: { color: 'rgba(148, 163, 184, 0.12)' }, title: { display: Boolean(unitLabel), text: unitLabel, color: '#94a3b8', font: { size: 10.5, weight: 'bold' } } }
+        }
+    };
+}
+
+function filterForecastTable() {
+    const st = (document.getElementById('fcStationFilter')?.value || 'all').toLowerCase();
+    const q = (document.getElementById('fcSearchInput')?.value || '').toLowerCase().trim();
+    const onlyActive = Boolean(document.getElementById('fcOnlyActiveChk')?.checked);
+
+    document.querySelectorAll('.forecast-data-row').forEach(tr => {
+        const hay = tr.getAttribute('data-search') || '';
+        const sts = (tr.getAttribute('data-stations') || '').split(',').filter(Boolean);
+        const hasRec = tr.getAttribute('data-has-rec') === 'yes';
+        const show = (!q || hay.includes(q)) && (st === 'all' || sts.includes(st)) && (!onlyActive || hasRec);
+        tr.style.display = show ? '' : 'none';
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initAllSearchableSelects(document);
     togglePrintModalOptions();
     toggleReceiveTransitMode();
     recalcDeliveryInvoiceTotals();
+    const trendSel = document.getElementById('trendItemSelector');
+    if (trendSel) {
+        renderForecastCharts(trendSel.value || '__ALL__');
+    }
 });
 </script>
 

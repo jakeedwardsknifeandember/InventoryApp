@@ -10,7 +10,7 @@ import math
 import os
 import re
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 
 inventory_bp = Blueprint('inventory', __name__)
 
@@ -209,6 +209,8 @@ def ensure_counting_and_par_schema(db_path):
                 'Open_Count_Mode': "TEXT DEFAULT 'none'",
                 'Tare_Weight_G': "REAL DEFAULT 0.0",
                 'Full_Weight_G': "REAL DEFAULT 0.0",
+                'Last_Sealed_Qty': "REAL DEFAULT -1.0",
+                'Last_Open_Base': "REAL DEFAULT 0.0",
             }
             for col_name, col_spec in needed.items():
                 if col_name not in ing_cols:
@@ -580,6 +582,350 @@ def _build_low_stock_reorder_data(db_path, station_map, incoming_by_ing_id):
     }
 
 
+def _compute_sealed_open_split(item_dict):
+    """
+    Returns dict with clean Sealed & Opened stock breakdown for any ingredient row.
+    Uses exact Last_Sealed_Qty + Last_Open_Base when matching Current_Stock (e.g. multi-open-bottle floor counts),
+    otherwise mathematically splits Current_Stock by effective Count_Unit_Size.
+    """
+    count_unit, count_size, pack_size, purchase_unit, base_unit = _resolve_effective_count_unit(item_dict)
+    curr = max(0.0, _safe_float(item_dict.get('Current_Stock'), 0.0))
+    last_sealed = _safe_float(item_dict.get('Last_Sealed_Qty'), -1.0)
+    last_open = max(0.0, _safe_float(item_dict.get('Last_Open_Base'), 0.0))
+
+    if curr <= 1e-6:
+        sealed_qty = 0.0
+        open_base = 0.0
+    elif last_sealed >= 0.0 and abs((last_sealed * count_size + last_open) - curr) <= max(0.05, count_size * 0.002):
+        sealed_qty = round(last_sealed, 2)
+        open_base = round(last_open, 2)
+    else:
+        if count_size > 1e-6:
+            whole_units = math.floor((curr + 1e-6) / count_size)
+            rem = round(max(0.0, curr - (whole_units * count_size)), 2)
+            # Guard floating-point rounding like 999.999 -> 1000
+            if rem >= count_size - 1e-4:
+                whole_units += 1
+                rem = 0.0
+            sealed_qty = float(whole_units)
+            open_base = rem
+        else:
+            sealed_qty = round(curr, 2)
+            open_base = 0.0
+
+    sealed_disp = int(sealed_qty) if abs(sealed_qty - round(sealed_qty)) < 1e-6 else round(sealed_qty, 2)
+    open_disp = int(open_base) if abs(open_base - round(open_base)) < 1e-6 else round(open_base, 2)
+
+    return {
+        'Count_Unit_Label': count_unit,
+        'Count_Unit_Size_Eff': round(count_size, 4),
+        'Sealed_Qty': sealed_qty,
+        'Sealed_Qty_Display': sealed_disp,
+        'Open_Base_Qty': open_base,
+        'Open_Base_Display': open_disp,
+    }
+
+
+def _build_forecast_and_trends_data(db_path, station_map, incoming_by_ing_id, days=30, lead_days=2.0, cover_days=5.0, safety_pct=25.0):
+    """
+    Analyzes Inventory_Audit_Log across the selected rolling window to build:
+      - Daily Theoretical Usage (POS / DR / Prep consumed) vs. Actual Consumption vs. Waste vs. Deliveries
+      - Daily Actual Physical Count snapshots for trend charts
+      - Recommended Par Min & Par Target per item based on Lead Time, Cover Days, and Safety Buffer %
+    Works seamlessly both with full POS depletion and during pre-POS physical-count test drives.
+    """
+    ensure_counting_and_par_schema(db_path)
+    days = max(7, min(90, int(_safe_float(days, 30))))
+    lead_days = max(0.5, min(30.0, _safe_float(lead_days, 2.0)))
+    cover_days = max(1.0, min(60.0, _safe_float(cover_days, 5.0)))
+    safety_pct = max(0.0, min(200.0, _safe_float(safety_pct, 25.0)))
+    buffer_mult = 1.0 + (safety_pct / 100.0)
+
+    today_dt = datetime.now().date()
+    start_dt = today_dt - timedelta(days=days - 1)
+    date_keys = [(start_dt + timedelta(days=i)).strftime('%Y-%m-%d') for i in range(days)]
+    date_labels = [(start_dt + timedelta(days=i)).strftime('%b %d') for i in range(days)]
+    date_idx_map = {d: i for i, d in enumerate(date_keys)}
+
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    conn.row_factory = sqlite3.Row
+    items_meta = {}
+    name_to_iid = {}
+    audit_rows = []
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM Ingredients ORDER BY Category ASC, Ingredient_Name ASC")
+        for r in cursor.fetchall():
+            d = dict(r)
+            if _clean_text(d.get('Active'), 'Yes').upper() == 'NO':
+                continue
+            if _clean_text(d.get('Ingredient_Type'), 'RAW').upper() == 'PREPPED':
+                continue
+            iid = _clean_text(d.get('Ingredient_ID'), '')
+            if not iid:
+                continue
+            raw_name = _clean_text(d.get('Ingredient_Name'), iid)
+            brand = _clean_brand(d.get('Brand', ''))
+            disp_name = format_ingredient_display_name(raw_name, brand)
+            count_unit, count_size, pack_size, purchase_unit, base_unit = _resolve_effective_count_unit(d)
+            items_meta[iid] = {
+                'id': iid,
+                'name': disp_name,
+                'raw_name': raw_name,
+                'brand': brand,
+                'category': _clean_text(d.get('Category'), 'General') or 'General',
+                'supplier': _clean_text(d.get('Supplier'), ''),
+                'base_unit': base_unit,
+                'purchase_unit': purchase_unit,
+                'pack_size': pack_size,
+                'count_unit': count_unit,
+                'count_size': count_size,
+                'current_stock': round(max(0.0, _safe_float(d.get('Current_Stock'), 0.0)), 2),
+                'incoming_stock': round(max(0.0, _safe_float(incoming_by_ing_id.get(iid, 0.0), 0.0)), 2),
+                'min_stock': round(max(0.0, _safe_float(d.get('Min_Stock'), 0.0)), 2),
+                'par_target': round(max(0.0, _safe_float(d.get('Par_Target'), 0.0)), 2),
+                'cost_per_unit': round(max(0.0, _safe_float(d.get('Cost_Per_Unit'), 0.0)), 4),
+                'stations': station_map.get(iid, []),
+            }
+            name_to_iid[disp_name.lower()] = iid
+            if raw_name.lower() not in name_to_iid:
+                name_to_iid[raw_name.lower()] = iid
+
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Inventory_Audit_Log'")
+        if cursor.fetchone():
+            cursor.execute("SELECT Audit_ID, Date, Ingredient_Name, Theoretical, Physical, Variance, Notes FROM Inventory_Audit_Log")
+            audit_rows = [dict(r) for r in cursor.fetchall()]
+    finally:
+        conn.close()
+
+    # Initialize per-item daily buckets
+    per_item_daily = {}
+    for iid in items_meta:
+        per_item_daily[iid] = {
+            'theoretical': [0.0] * days,
+            'waste': [0.0] * days,
+            'deliveries': [0.0] * days,
+            'audit_variance': [0.0] * days,
+            'physical_counts': [None] * days,
+            'first_idx': None,
+            'audit_count_events': 0,
+            'usage_events': 0,
+        }
+
+    for row in audit_rows:
+        raw_d = _clean_text(row.get('Date'), '')[:10]
+        if raw_d not in date_idx_map:
+            continue
+        d_idx = date_idx_map[raw_d]
+        ing_name_key = _clean_text(row.get('Ingredient_Name'), '').lower()
+        iid = name_to_iid.get(ing_name_key)
+        if not iid or iid not in per_item_daily:
+            continue
+
+        b = per_item_daily[iid]
+        if b['first_idx'] is None or d_idx < b['first_idx']:
+            b['first_idx'] = d_idx
+
+        aid = _clean_text(row.get('Audit_ID'), '').upper()
+        notes = _clean_text(row.get('Notes'), '')
+        var = _safe_float(row.get('Variance'), 0.0)
+        phys = _safe_float(row.get('Physical'), 0.0)
+
+        is_waste = aid.startswith('WST') or aid.startswith('PRD') or 'Product Waste:' in notes or 'Direct Loss:' in notes
+        is_rcv = aid.startswith('RCV')
+        is_aud = aid.startswith('AUD')
+        is_void_or_restore = aid.startswith('VOID') or aid.startswith('DSR') or aid.startswith('DSE') or 'VOID RESTORE:' in notes
+        is_depletion = (
+            aid.startswith('POS') or aid.startswith('SAL') or aid.startswith('MOD') or
+            aid.startswith('DST') or (aid.startswith('PRP') and var < 0) or
+            'POS Depletion:' in notes or 'Wholesale DR ' in notes
+        )
+
+        if is_rcv:
+            if var > 0:
+                b['deliveries'][d_idx] += var
+        elif is_waste:
+            b['waste'][d_idx] += abs(var)
+            b['usage_events'] += 1
+        elif is_aud:
+            b['audit_variance'][d_idx] += var
+            b['physical_counts'][d_idx] = round(phys, 2)
+            b['audit_count_events'] += 1
+            if var < 0:
+                b['usage_events'] += 1
+        elif is_void_or_restore:
+            if var > 0:
+                b['theoretical'][d_idx] = max(0.0, b['theoretical'][d_idx] - var)
+        elif is_depletion:
+            if var < 0:
+                b['theoretical'][d_idx] += abs(var)
+                b['usage_events'] += 1
+
+    # Aggregate metrics & recommendations
+    forecast_rows = []
+    series_by_item = {}
+    agg_theo_cost = [0.0] * days
+    agg_actual_cost = [0.0] * days
+    agg_waste_cost = [0.0] * days
+    agg_deliv_cost = [0.0] * days
+
+    for iid, meta in items_meta.items():
+        b = per_item_daily[iid]
+        actual_daily = [0.0] * days
+        for i in range(days):
+            theo_i = b['theoretical'][i]
+            waste_i = b['waste'][i]
+            aud_var_i = b['audit_variance'][i]
+            # Actual consumption = Theoretical + Waste - Audit Variance (clamped >= 0 so initial setup counts aren't negative usage)
+            act_i = max(0.0, theo_i + waste_i - aud_var_i)
+            actual_daily[i] = round(act_i, 2)
+            b['theoretical'][i] = round(theo_i, 2)
+            b['waste'][i] = round(waste_i, 2)
+            b['deliveries'][i] = round(b['deliveries'][i], 2)
+
+            cpu = meta['cost_per_unit']
+            agg_theo_cost[i] += theo_i * cpu
+            agg_actual_cost[i] += act_i * cpu
+            agg_waste_cost[i] += waste_i * cpu
+            agg_deliv_cost[i] += b['deliveries'][i] * cpu
+
+        total_theo = round(sum(b['theoretical']), 2)
+        total_actual = round(sum(actual_daily), 2)
+        total_waste = round(sum(b['waste']), 2)
+        total_deliv = round(sum(b['deliveries']), 2)
+        shrinkage_base = round(max(0.0, total_actual - total_theo - total_waste), 2)
+
+        if b['first_idx'] is not None:
+            observed_days = max(1, days - b['first_idx'])
+        else:
+            observed_days = days
+
+        avg_daily_actual = round(total_actual / observed_days, 2) if total_actual > 0 else 0.0
+        avg_daily_theo = round(total_theo / observed_days, 2) if total_theo > 0 else 0.0
+        avg_daily_waste = round(total_waste / observed_days, 2) if total_waste > 0 else 0.0
+        forecast_daily = avg_daily_actual if avg_daily_actual > 0 else avg_daily_theo
+
+        c_size = meta['count_size'] if meta['count_size'] > 0 else 1.0
+        rec_par_min = round(forecast_daily * lead_days * buffer_mult, 2) if forecast_daily > 0 else 0.0
+        rec_par_target = round(forecast_daily * (lead_days + cover_days) * buffer_mult, 2) if forecast_daily > 0 else 0.0
+
+        # Ensure Target >= Min
+        if rec_par_target < rec_par_min:
+            rec_par_target = rec_par_min
+
+        days_left = round(meta['current_stock'] / forecast_daily, 1) if forecast_daily > 1e-6 else None
+        if days_left is None:
+            urgency = 'NO_DATA'
+        elif days_left <= lead_days:
+            urgency = 'CRITICAL'
+        elif days_left <= (lead_days + cover_days * 0.5):
+            urgency = 'WARNING'
+        else:
+            urgency = 'HEALTHY'
+
+        variance_pct = round(((total_actual - total_theo) / total_theo) * 100.0, 1) if total_theo > 1e-6 else None
+
+        has_history = (total_actual > 0 or total_theo > 0 or total_waste > 0 or total_deliv > 0 or b['audit_count_events'] > 0)
+
+        row_data = {
+            'Ingredient_ID': iid,
+            'Ingredient_Name': meta['name'],
+            'Category': meta['category'],
+            'Supplier': meta['supplier'] or 'Unassigned',
+            'Base_Unit': meta['base_unit'],
+            'Count_Unit': meta['count_unit'],
+            'Count_Size': c_size,
+            'Current_Stock': meta['current_stock'],
+            'Current_CUnits': round(meta['current_stock'] / c_size, 2),
+            'Current_Min': meta['min_stock'],
+            'Current_Target': meta['par_target'],
+            'Observed_Days': observed_days,
+            'Total_Theoretical': total_theo,
+            'Total_Actual': total_actual,
+            'Total_Waste': total_waste,
+            'Total_Deliveries': total_deliv,
+            'Shrinkage_Base': shrinkage_base,
+            'Variance_Pct': variance_pct,
+            'Avg_Daily_Actual': avg_daily_actual,
+            'Avg_Daily_Actual_CUnits': round(avg_daily_actual / c_size, 2),
+            'Avg_Daily_Theo': avg_daily_theo,
+            'Forecast_Daily': forecast_daily,
+            'Days_Left': days_left,
+            'Urgency': urgency,
+            'Rec_Par_Min': rec_par_min,
+            'Rec_Par_Min_CUnits': round(rec_par_min / c_size, 2),
+            'Rec_Par_Target': rec_par_target,
+            'Rec_Par_Target_CUnits': round(rec_par_target / c_size, 2),
+            'Has_History': has_history,
+            'Has_Rec': forecast_daily > 0,
+            'Audit_Count_Events': b['audit_count_events'],
+            'stations_csv': ','.join(meta['stations']),
+        }
+        forecast_rows.append(row_data)
+
+        series_by_item[iid] = {
+            'id': iid,
+            'name': meta['name'],
+            'unit': meta['base_unit'],
+            'count_unit': meta['count_unit'],
+            'count_size': c_size,
+            'current_stock': meta['current_stock'],
+            'current_min': meta['min_stock'],
+            'rec_min': rec_par_min,
+            'rec_target': rec_par_target,
+            'avg_daily_actual': avg_daily_actual,
+            'avg_daily_theo': avg_daily_theo,
+            'total_waste': total_waste,
+            'days_left': days_left,
+            'theoretical': b['theoretical'],
+            'actual': actual_daily,
+            'waste': b['waste'],
+            'deliveries': b['deliveries'],
+            'physical_counts': b['physical_counts'],
+        }
+
+    # Sort: items with active forecast & lowest days left first, then items with history, then alphabetical
+    urgency_rank = {'CRITICAL': 0, 'WARNING': 1, 'HEALTHY': 2, 'NO_DATA': 3}
+    forecast_rows.sort(key=lambda r: (
+        urgency_rank.get(r['Urgency'], 3),
+        r['Days_Left'] if r['Days_Left'] is not None else 999999.0,
+        0 if r['Has_History'] else 1,
+        r['Ingredient_Name'].lower()
+    ))
+
+    summary = {
+        'days': days,
+        'lead_days': lead_days,
+        'cover_days': cover_days,
+        'safety_pct': safety_pct,
+        'tracked_items': len(forecast_rows),
+        'items_with_forecast': sum(1 for r in forecast_rows if r['Has_Rec']),
+        'critical_runout_count': sum(1 for r in forecast_rows if r['Urgency'] == 'CRITICAL'),
+        'warning_runout_count': sum(1 for r in forecast_rows if r['Urgency'] == 'WARNING'),
+        'total_waste_cost': round(sum(agg_waste_cost), 2),
+        'total_actual_cost': round(sum(agg_actual_cost), 2),
+        'total_theo_cost': round(sum(agg_theo_cost), 2),
+    }
+
+    chart_payload = {
+        'dates': date_keys,
+        'labels': date_labels,
+        'aggregate': {
+            'theoretical_cost': [round(v, 2) for v in agg_theo_cost],
+            'actual_cost': [round(v, 2) for v in agg_actual_cost],
+            'waste_cost': [round(v, 2) for v in agg_waste_cost],
+            'deliveries_cost': [round(v, 2) for v in agg_deliv_cost],
+        },
+        'items': series_by_item,
+    }
+
+    return {
+        'rows': forecast_rows,
+        'summary': summary,
+        'chart_payload': chart_payload,
+    }
+
+
 def _load_in_transit_deliveries(db_path):
     """Loads all IN_TRANSIT and PARTIAL pending deliveries with remaining line quantities and incoming base rollups."""
     ensure_pending_delivery_tables(db_path)
@@ -850,7 +1196,7 @@ def web_inventory_tab(username):
 
     ensure_counting_and_par_schema(client_db_path)
     current_type = request.args.get('type', 'RAW').upper().strip()
-    if current_type not in ['RAW', 'PREPPED', 'LOW_STOCK']:
+    if current_type not in ['RAW', 'PREPPED', 'LOW_STOCK', 'FORECAST']:
         current_type = 'RAW'
 
     if is_crew:
@@ -943,6 +1289,66 @@ def web_inventory_tab(username):
             finally:
                 conn_p.close()
             return redirect(f"/portal/{username}/inventory?type=LOW_STOCK&msg={quote(f'Saved Par Levels, Suppliers & Bottle Tare settings for {updated_cnt} item(s).')}&alert_type=success")
+
+        # 0A3. APPLY SINGLE RECOMMENDED PAR LEVEL FROM FORECAST ENGINE
+        if action == 'apply_recommended_par':
+            if is_crew:
+                return redirect(f"/portal/{username}/inventory?type=FORECAST&error={quote('Security Block: Par updates are reserved for Managers and Admins.')}")
+            iid = _clean_text(request.form.get('ingredient_id'), '')
+            rec_min = max(0.0, _safe_float(request.form.get('rec_par_min'), 0.0))
+            rec_tgt = max(rec_min, _safe_float(request.form.get('rec_par_target'), 0.0))
+            i_name = _clean_text(request.form.get('ingredient_name'), iid)
+            f_days = request.form.get('days', '30')
+            f_lead = request.form.get('lead_days', '2')
+            f_cover = request.form.get('cover_days', '5')
+            f_buf = request.form.get('safety_pct', '25')
+            if iid and rec_min > 0:
+                conn_rp = sqlite3.connect(client_db_path, timeout=20.0)
+                try:
+                    cur_rp = conn_rp.cursor()
+                    cur_rp.execute(
+                        "UPDATE Ingredients SET Min_Stock = ?, Par_Target = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                        (round(rec_min, 2), round(rec_tgt, 2), iid)
+                    )
+                    conn_rp.commit()
+                finally:
+                    conn_rp.close()
+                msg_ok = f"Applied recommended Par Levels for {i_name}: Min = {rec_min:g}, Target = {rec_tgt:g}."
+                return redirect(f"/portal/{username}/inventory?type=FORECAST&days={quote(str(f_days))}&lead_days={quote(str(f_lead))}&cover_days={quote(str(f_cover))}&safety_pct={quote(str(f_buf))}&msg={quote(msg_ok)}&alert_type=success")
+            return redirect(f"/portal/{username}/inventory?type=FORECAST&error={quote('Not enough consumption history yet for this item.')}")
+
+        # 0A4. BULK APPLY ALL RECOMMENDED PAR LEVELS FROM FORECAST ENGINE
+        if action == 'apply_all_recommended_pars':
+            if is_crew:
+                return redirect(f"/portal/{username}/inventory?type=FORECAST&error={quote('Security Block: Par updates are reserved for Managers and Admins.')}")
+            f_days = _safe_float(request.form.get('days'), 30)
+            f_lead = _safe_float(request.form.get('lead_days'), 2.0)
+            f_cover = _safe_float(request.form.get('cover_days'), 5.0)
+            f_buf = _safe_float(request.form.get('safety_pct'), 25.0)
+            st_map = get_inventory_station_map(client_db_path)
+            _, inc_map = _load_in_transit_deliveries(client_db_path)
+            fc = _build_forecast_and_trends_data(
+                client_db_path, st_map, inc_map,
+                days=int(f_days), lead_days=f_lead, cover_days=f_cover, safety_pct=f_buf
+            )
+            conn_rp = sqlite3.connect(client_db_path, timeout=20.0)
+            applied_cnt = 0
+            try:
+                cur_rp = conn_rp.cursor()
+                for r in fc['rows']:
+                    if r['Has_Rec'] and r['Rec_Par_Min'] > 0:
+                        cur_rp.execute(
+                            "UPDATE Ingredients SET Min_Stock = ?, Par_Target = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                            (round(r['Rec_Par_Min'], 2), round(r['Rec_Par_Target'], 2), r['Ingredient_ID'])
+                        )
+                        applied_cnt += 1
+                conn_rp.commit()
+            finally:
+                conn_rp.close()
+            if applied_cnt > 0:
+                msg_ok = f"Applied recommended Par Min & Par Target to {applied_cnt} item(s) based on {int(f_days)}-day consumption."
+                return redirect(f"/portal/{username}/inventory?type=FORECAST&days={int(f_days)}&lead_days={f_lead:g}&cover_days={f_cover:g}&safety_pct={f_buf:g}&msg={quote(msg_ok)}&alert_type=success")
+            return redirect(f"/portal/{username}/inventory?type=FORECAST&error={quote('No items have consumption history yet to compute recommended Par levels.')}")
 
         # 0B. CANCEL AN ENTIRE IN-TRANSIT / REMAINING PARTIAL ORDER
         if action == 'cancel_pending_delivery':
@@ -1699,11 +2105,15 @@ def web_inventory_tab(username):
 
     search_query = request.args.get('search', '').lower().strip()
     category_filter = request.args.get('category', 'All')
+    station_filter = request.args.get('station', 'all').lower().strip()
+    if station_filter not in ('all', 'bar', 'kitchen', 'outside', 'unassigned'):
+        station_filter = 'all'
     filter_date = request.args.get('filter_date', '').strip()
 
     categories = []
     inventory_list = []
     products_list = []
+    station_counts = {'all': 0, 'bar': 0, 'kitchen': 0, 'outside': 0, 'unassigned': 0}
 
     if not inventory_df.empty:
         if 'Ingredient_Type' not in inventory_df.columns:
@@ -1716,7 +2126,7 @@ def web_inventory_tab(username):
             for n, b in zip(inventory_df['Ingredient_Name'], inventory_df['Brand'])
         ]
 
-        filter_ing_type = 'RAW' if current_type == 'LOW_STOCK' else current_type
+        filter_ing_type = 'RAW' if current_type in ('LOW_STOCK', 'FORECAST') else current_type
         inventory_df = inventory_df[inventory_df['Ingredient_Type'] == filter_ing_type]
 
         if 'Category' in inventory_df.columns:
@@ -1728,15 +2138,72 @@ def web_inventory_tab(username):
                 inventory_df['Display_Name'].astype(str).str.lower().str.contains(search_query, regex=False) |
                 inventory_df['Ingredient_ID'].astype(str).str.lower().str.contains(search_query, regex=False)
             ]
+        # Compute live station counts across all items of this tab before station filtering
+        station_counts['all'] = int(len(inventory_df))
+        for raw_iid in inventory_df['Ingredient_ID'].astype(str):
+            assigned_locs = station_map.get(raw_iid.strip(), [])
+            if not assigned_locs:
+                station_counts['unassigned'] += 1
+            else:
+                if 'bar' in assigned_locs:
+                    station_counts['bar'] += 1
+                if 'kitchen' in assigned_locs:
+                    station_counts['kitchen'] += 1
+                if 'outside' in assigned_locs:
+                    station_counts['outside'] += 1
+
         if category_filter != 'All':
             inventory_df = inventory_df[inventory_df['Category'] == category_filter]
+        if station_filter == 'unassigned':
+            inventory_df = inventory_df[
+                inventory_df['Ingredient_ID'].astype(str).apply(lambda x: len(station_map.get(x.strip(), [])) == 0)
+            ]
+        elif station_filter in ('bar', 'kitchen', 'outside'):
+            inventory_df = inventory_df[
+                inventory_df['Ingredient_ID'].astype(str).apply(lambda x: station_filter in station_map.get(x.strip(), []))
+            ]
 
         inventory_df = inventory_df.sort_values(by=['Ingredient_Name', 'Brand'], ascending=[True, True], na_position='last')
         inventory_list = inventory_df.to_dict(orient='records')
+        # Fetch extra floor-counting columns (Count_Unit, Count_Unit_Size, Last_Sealed_Qty, Last_Open_Base, Par_Target) via SQLite
+        extra_meta_map = {}
+        conn_em = sqlite3.connect(client_db_path, timeout=20.0)
+        try:
+            cur_em = conn_em.cursor()
+            cur_em.execute("""
+                SELECT Ingredient_ID,
+                       COALESCE(Count_Unit, ''),
+                       COALESCE(Count_Unit_Size, 0.0),
+                       COALESCE(Last_Sealed_Qty, -1.0),
+                       COALESCE(Last_Open_Base, 0.0),
+                       COALESCE(Par_Target, 0.0),
+                       COALESCE(Open_Count_Mode, 'none')
+                FROM Ingredients
+            """)
+            for eid, cu, cus, lsq, lob, pt, ocm in cur_em.fetchall():
+                extra_meta_map[str(eid).strip()] = {
+                    'Count_Unit': _clean_text(cu, ''),
+                    'Count_Unit_Size': _safe_float(cus, 0.0),
+                    'Last_Sealed_Qty': _safe_float(lsq, -1.0),
+                    'Last_Open_Base': _safe_float(lob, 0.0),
+                    'Par_Target': _safe_float(pt, 0.0),
+                    'Open_Count_Mode': _clean_text(ocm, 'none').lower(),
+                }
+        finally:
+            conn_em.close()
+
         for item in inventory_list:
+            iid_str = str(item.get('Ingredient_ID', '')).strip()
             item['Raw_Ingredient_Name'] = item.get('Ingredient_Name', '')
             item['Ingredient_Name'] = item.get('Display_Name') or format_ingredient_display_name(item.get('Raw_Ingredient_Name', ''), item.get('Brand', ''))
-            item['Incoming_Stock'] = incoming_by_ing_id.get(str(item.get('Ingredient_ID', '')).strip(), 0.0)
+            item['Incoming_Stock'] = incoming_by_ing_id.get(iid_str, 0.0)
+            em = extra_meta_map.get(iid_str, {})
+            item.update(em)
+            split_info = _compute_sealed_open_split(item)
+            item.update(split_info)
+            assigned_st = station_map.get(iid_str, [])
+            item['stations'] = assigned_st if isinstance(assigned_st, list) else []
+            item['stations_csv'] = ','.join(item['stations'])
 
     if products_df is not None and not products_df.empty:
         products_list = products_df.to_dict(orient='records')
@@ -1897,6 +2364,17 @@ def web_inventory_tab(username):
 
     reorder_data = _build_low_stock_reorder_data(client_db_path, station_map, incoming_by_ing_id)
 
+    fc_days = int(_safe_float(request.args.get('days', 30), 30))
+    fc_lead = _safe_float(request.args.get('lead_days', 2.0), 2.0)
+    fc_cover = _safe_float(request.args.get('cover_days', 5.0), 5.0)
+    fc_safety = _safe_float(request.args.get('safety_pct', 25.0), 25.0)
+    fc_selected_item = _clean_text(request.args.get('trend_item'), '')
+    forecast_data = _build_forecast_and_trends_data(
+        client_db_path, station_map, incoming_by_ing_id,
+        days=fc_days, lead_days=fc_lead, cover_days=fc_cover, safety_pct=fc_safety
+    )
+    forecast_chart_json = json.dumps(forecast_data['chart_payload'], default=str).replace('</', '<\\/')
+
     return render_template(
         'inventory.html',
         username=username,
@@ -1921,12 +2399,17 @@ def web_inventory_tab(username):
         alert_type=request.args.get('alert_type', alert_type),
         current_search=search_query,
         current_category=category_filter,
+        current_station=station_filter,
+        station_counts=station_counts,
         current_filter_date=filter_date,
         store_settings=store_settings,
         station_links=station_links,
         reorder_data=reorder_data,
         low_stock_count=reorder_data['summary']['total_low_now'],
-        low_stock_need_order_count=reorder_data['summary']['total_need_order']
+        low_stock_need_order_count=reorder_data['summary']['total_need_order'],
+        forecast_data=forecast_data,
+        forecast_chart_json=forecast_chart_json,
+        forecast_selected_item=fc_selected_item
     )
 
 
@@ -2236,8 +2719,191 @@ def public_station_count_portal(username, station_key, token):
     finally:
         conn.close()
 
-    # POST: IMMEDIATELY COMMIT COUNT TO LIVE CURRENT_STOCK + AUDIT LOG + STATION COUNT LOG
+    # POST: HANDLE EITHER MOBILE WASTAGE LOG OR LIVE SHELF COUNT
     if request.method == 'POST':
+        form_mode = _clean_text(request.form.get('form_mode'), 'count').lower()
+
+        # BRANCH W: MOBILE STATION WASTAGE FORM
+        if form_mode == 'waste':
+            wasted_by = _clean_text(request.form.get('waste_counter_name'), '') or f"{station_label} Crew"
+            waste_reason = _clean_text(request.form.get('waste_reason'), 'Spoilage / Spill') or 'Spoilage / Spill'
+            waste_notes = _clean_text(request.form.get('waste_notes'), '')
+            w_ids = request.form.getlist('waste_ing_id[]')
+            w_qtys = request.form.getlist('waste_qty[]')
+            w_umodes = request.form.getlist('waste_unit_mode[]')
+
+            station_items_by_id = {it['id']: it for it in station_items}
+            now_dt = datetime.now()
+            date_str = now_dt.strftime('%Y-%m-%d')
+            display_date = now_dt.strftime('%B %d, %Y')
+            now_ts = now_dt.strftime('%Y-%m-%d %H:%M:%S')
+            time_compact = now_dt.strftime('%M%S')
+
+            waste_entries = []
+            for idx_w, raw_wid in enumerate(w_ids):
+                wid = _clean_text(raw_wid, '')
+                q_num = max(0.0, _safe_float(w_qtys[idx_w] if idx_w < len(w_qtys) else 0.0, 0.0))
+                u_mode = _clean_text(w_umodes[idx_w] if idx_w < len(w_umodes) else 'base', 'base').lower()
+                if not wid or q_num <= 0 or wid not in station_items_by_id:
+                    continue
+                it = station_items_by_id[wid]
+                if u_mode == 'count':
+                    base_loss = round(q_num * it['count_unit_size'], 4)
+                    qty_label = f"{q_num:g} {it['count_unit']} ({base_loss:g} {it['base_unit']})"
+                else:
+                    base_loss = round(q_num, 4)
+                    qty_label = f"{base_loss:g} {it['base_unit']}"
+                waste_entries.append({
+                    'id': wid,
+                    'display_name': it['display_name'],
+                    'base_unit': it['base_unit'],
+                    'base_loss': base_loss,
+                    'qty_label': qty_label,
+                })
+
+            if not waste_entries:
+                safe_items = [{k: v for k, v in it.items() if not k.startswith('_')} for it in station_items]
+                categories_list = []
+                for it in safe_items:
+                    if it['category'] not in categories_list:
+                        categories_list.append(it['category'])
+                return render_template(
+                    'station_count.html',
+                    invalid_link=False,
+                    submitted=False,
+                    waste_submitted=False,
+                    active_mode='waste',
+                    username=clean_user,
+                    brand_name=brand_name,
+                    station_key=st_key,
+                    station_label=station_label,
+                    token=clean_token,
+                    today_display=display_date,
+                    today_iso=date_str,
+                    items=safe_items,
+                    categories=categories_list,
+                    staff_names=staff_names,
+                    last_submission=last_submission,
+                    error_msg='Please select at least one item and enter a waste quantity greater than 0.'
+                )
+
+            conn_w = sqlite3.connect(client_db_path, timeout=20.0)
+            conn_w.isolation_level = None
+            waste_msg_lines = [
+                f"Wastage Report - {station_label}",
+                f"{brand_name} | {display_date} ({now_dt.strftime('%I:%M %p')})",
+                f"Logged by: {wasted_by} | Reason: {waste_reason}",
+                ""
+            ]
+            try:
+                cur_w = conn_w.cursor()
+                cur_w.execute("BEGIN IMMEDIATE")
+                cur_w.execute("PRAGMA table_info(Ingredients)")
+                ing_cols_w = {c[1] for c in cur_w.fetchall()}
+                has_last_upd = 'Last_Updated' in ing_cols_w
+                has_sealed_cols = {'Last_Sealed_Qty', 'Last_Open_Base'}.issubset(ing_cols_w)
+
+                cur_w.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Inventory_Audit_Log'")
+                has_audit_tbl = bool(cur_w.fetchone())
+
+                meta_notes = f"Reason: {waste_reason} (Logged by: {wasted_by} via Mobile {station_label})"
+                if waste_notes:
+                    meta_notes += f" | Notes: {waste_notes}"
+
+                for idx_e, we in enumerate(waste_entries):
+                    cur_w.execute(
+                        "SELECT Current_Stock FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                        (we['id'],)
+                    )
+                    r_cur = cur_w.fetchone()
+                    cur_amt = _safe_float(r_cur[0], 0.0) if r_cur else 0.0
+                    new_amt = round(max(0.0, cur_amt - we['base_loss']), 4)
+
+                    if has_last_upd and has_sealed_cols:
+                        cur_w.execute(
+                            "UPDATE Ingredients SET Current_Stock = ?, Last_Sealed_Qty = -1.0, Last_Open_Base = 0.0, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                            (new_amt, now_ts, we['id'])
+                        )
+                    elif has_last_upd:
+                        cur_w.execute(
+                            "UPDATE Ingredients SET Current_Stock = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                            (new_amt, now_ts, we['id'])
+                        )
+                    else:
+                        cur_w.execute(
+                            "UPDATE Ingredients SET Current_Stock = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                            (new_amt, we['id'])
+                        )
+
+                    if has_audit_tbl:
+                        wst_id = f"WST{time_compact}{idx_e}"
+                        cur_w.execute("""
+                            INSERT INTO Inventory_Audit_Log (Audit_ID, Date, Ingredient_Name, Theoretical, Physical, Variance, Notes)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """, (
+                            wst_id, date_str, we['display_name'],
+                            round(cur_amt, 4), round(new_amt, 4),
+                            round(-we['base_loss'], 4),
+                            f"Direct Loss: {we['qty_label']} | {meta_notes}"
+                        ))
+                    waste_msg_lines.append(f"- {we['display_name']}: {we['qty_label']}")
+
+                cur_w.execute("COMMIT")
+            except Exception as exc:
+                try:
+                    conn_w.execute("ROLLBACK")
+                except Exception:
+                    pass
+                safe_items = [{k: v for k, v in it.items() if not k.startswith('_')} for it in station_items]
+                categories_list = []
+                for it in safe_items:
+                    if it['category'] not in categories_list:
+                        categories_list.append(it['category'])
+                return render_template(
+                    'station_count.html',
+                    invalid_link=False,
+                    submitted=False,
+                    waste_submitted=False,
+                    active_mode='waste',
+                    username=clean_user,
+                    brand_name=brand_name,
+                    station_key=st_key,
+                    station_label=station_label,
+                    token=clean_token,
+                    today_display=display_date,
+                    today_iso=date_str,
+                    items=safe_items,
+                    categories=categories_list,
+                    staff_names=staff_names,
+                    last_submission=last_submission,
+                    error_msg=f"Could not save waste log: {str(exc)}"
+                )
+            finally:
+                conn_w.close()
+
+            if waste_notes:
+                waste_msg_lines.extend(["", f"Notes: {waste_notes}"])
+            waste_summary = "\n".join(waste_msg_lines).strip()
+
+            return render_template(
+                'station_count.html',
+                invalid_link=False,
+                submitted=False,
+                waste_submitted=True,
+                username=clean_user,
+                brand_name=brand_name,
+                station_key=st_key,
+                station_label=station_label,
+                token=clean_token,
+                today_display=display_date,
+                today_iso=date_str,
+                submitted_at=now_dt.strftime('%I:%M %p'),
+                counter_name=wasted_by,
+                waste_reason=waste_reason,
+                items_wasted=len(waste_entries),
+                messenger_summary=waste_summary
+            )
+
         counter_name = _clean_text(request.form.get('counter_name'), '')
         shift_label = _clean_text(request.form.get('shift_label'), '1:00 AM Closing Count') or '1:00 AM Closing Count'
         shift_notes = _clean_text(request.form.get('shift_notes'), '')
@@ -2288,6 +2954,8 @@ def public_station_count_portal(username, station_key, token):
                 'base_unit': it['base_unit'],
                 'old_stock': old_stock,
                 'new_stock': total_base,
+                'sealed_qty': round(sealed_val, 4),
+                'open_base': round(open_base, 4),
                 'variance': variance,
                 'audit_breakdown': audit_breakdown,
                 'msg_qty_str': msg_qty_str,
@@ -2355,8 +3023,19 @@ def public_station_count_portal(username, station_key, token):
                     if suf.isdigit():
                         next_aud_seq = max(next_aud_seq, int(suf) + 1)
 
+            has_sealed_cols = {'Last_Sealed_Qty', 'Last_Open_Base'}.issubset(ing_cols_w)
             for upd in updates_to_apply:
-                if has_last_upd:
+                if has_last_upd and has_sealed_cols:
+                    cur_w.execute(
+                        "UPDATE Ingredients SET Current_Stock = ?, Last_Sealed_Qty = ?, Last_Open_Base = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                        (upd['new_stock'], upd['sealed_qty'], upd['open_base'], now_ts, upd['id'])
+                    )
+                elif has_sealed_cols:
+                    cur_w.execute(
+                        "UPDATE Ingredients SET Current_Stock = ?, Last_Sealed_Qty = ?, Last_Open_Base = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                        (upd['new_stock'], upd['sealed_qty'], upd['open_base'], upd['id'])
+                    )
+                elif has_last_upd:
                     cur_w.execute(
                         "UPDATE Ingredients SET Current_Stock = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
                         (upd['new_stock'], now_ts, upd['id'])

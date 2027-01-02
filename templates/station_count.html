@@ -169,6 +169,62 @@
             box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
         }
 
+        /* MODE SWITCHER (SHELF COUNT vs LOG WASTE) */
+        .mode-switch {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 6px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 5px;
+            margin-bottom: 10px;
+        }
+        .mode-tab-btn {
+            border: none;
+            background: transparent;
+            color: var(--muted);
+            font-size: 13.5px;
+            font-weight: 800;
+            padding: 10px 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .mode-tab-btn.active-count {
+            background: var(--accent);
+            color: #0b1120;
+        }
+        .mode-tab-btn.active-waste {
+            background: var(--danger);
+            color: #ffffff;
+        }
+        .waste-row-card {
+            background: var(--input-bg);
+            border: 1px solid var(--border-strong);
+            border-radius: 10px;
+            padding: 10px;
+            margin-bottom: 9px;
+        }
+        .waste-row-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+            gap: 6px;
+            margin-top: 8px;
+            align-items: stretch;
+        }
+        .btn-danger-full {
+            width: 100%;
+            background: var(--danger);
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            padding: 13px 16px;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
         /* STICKY SEARCH & CATEGORY FILTER BAR */
         .sticky-tools {
             position: sticky;
@@ -658,6 +714,49 @@
         }
     </script>
 
+    {% elif waste_submitted %}
+    <div class="panel" style="margin-top: 14px; border-color: var(--danger);">
+        <div class="brand-row" style="margin-bottom: 8px;">
+            <div class="brand-name" style="color: #fca5a5;">Wastage Logged Live</div>
+            <span class="station-badge">{{ station_label }}</span>
+        </div>
+        <div class="sub-meta">
+            <b>{{ brand_name }}</b> | {{ today_display }} at {{ submitted_at }}<br>
+            Logged by: <b style="color:#fff;">{{ counter_name }}</b> | Reason: <b style="color:#fcd34d;">{{ waste_reason }}</b> | <b>{{ items_wasted }}</b> item(s) deducted.
+        </div>
+
+        <pre class="summary-box" id="submittedWasteSummaryBox">{{ messenger_summary }}</pre>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn-primary" style="flex: 1 1 190px;" onclick="copyWasteSummary(this)">
+                Copy Waste Report for Messenger
+            </button>
+            <a href="/count/{{ username }}/{{ station_key }}/{{ token }}" class="btn-secondary" style="flex: 1 1 140px;">
+                Back to Shelf Count
+            </a>
+        </div>
+    </div>
+    <script>
+        function copyWasteSummary(btn) {
+            const txt = document.getElementById('submittedWasteSummaryBox')?.textContent || '';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(txt).then(() => {
+                    const orig = btn.textContent;
+                    btn.textContent = 'Copied to Clipboard';
+                    setTimeout(() => { btn.textContent = orig; }, 1800);
+                });
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = txt;
+                document.body.appendChild(ta);
+                ta.select();
+                try { document.execCommand('copy'); } catch (e) {}
+                ta.remove();
+                btn.textContent = 'Copied to Clipboard';
+            }
+        }
+    </script>
+
     {% else %}
     <div class="top-header">
         <div class="brand-row">
@@ -687,7 +786,66 @@
     </div>
     {% else %}
 
+    <!-- MODE SWITCHER: SHELF COUNT vs LOG WASTE -->
+    <div class="mode-switch">
+        <button type="button" id="tabBtnCount" class="mode-tab-btn {{ '' if active_mode == 'waste' else 'active-count' }}" onclick="switchMobileMode('count')">
+            Shelf Count ({{ items|length }})
+        </button>
+        <button type="button" id="tabBtnWaste" class="mode-tab-btn {{ 'active-waste' if active_mode == 'waste' else '' }}" onclick="switchMobileMode('waste')">
+            Log Waste / Spoilage
+        </button>
+    </div>
+
+    <!-- MOBILE WASTAGE FORM -->
+    <div id="mobileWasteSection" style="display: {{ 'block' if active_mode == 'waste' else 'none' }};">
+        <form method="post" id="stationWasteForm" onsubmit="return validateMobileWasteSubmit()">
+            <input type="hidden" name="form_mode" value="waste">
+            <div class="panel" style="border-color: rgba(239, 68, 68, 0.5);">
+                <div style="font-weight: 800; font-size: 15px; color: #fca5a5; margin-bottom: 10px;">
+                    Log Station Spoilage, Spill or Discard
+                </div>
+                <div class="field-grid">
+                    <div>
+                        <label class="lbl" for="wasteCounterNameInp">Your Name *</label>
+                        <input type="text" id="wasteCounterNameInp" name="waste_counter_name" list="staffNameDatalist" class="inp" required placeholder="Type or pick your name..." autocomplete="off" oninput="syncStaffNameFromWaste()">
+                    </div>
+                    <div>
+                        <label class="lbl" for="wasteReasonSel">Waste Reason *</label>
+                        <select id="wasteReasonSel" name="waste_reason" class="inp" required>
+                            <option value="Expired / Past Shelf Life">Expired / Past Shelf Life</option>
+                            <option value="Spill / Dropped">Spill / Dropped</option>
+                            <option value="Spoiled / Soured">Spoiled / Soured</option>
+                            <option value="Wrong Order / Remade">Wrong Order / Remade</option>
+                            <option value="Prep / Dial-in / Test">Prep / Dial-in / Test</option>
+                            <option value="Damaged in Storage">Damaged in Storage</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="margin-top: 10px;">
+                    <label class="lbl" for="wasteNotesInp">Notes (Optional)</label>
+                    <input type="text" id="wasteNotesInp" name="waste_notes" class="inp" placeholder="e.g. Chiller temp drop, accidental bottle break...">
+                </div>
+
+                <div style="margin-top: 14px;">
+                    <label class="lbl" style="color: #fca5a5;">Wasted Item(s) *</label>
+                    <div id="mobileWasteRowsWrap"></div>
+                    <button type="button" class="btn-secondary" style="width: 100%; margin-top: 4px; border-style: dashed;" onclick="addMobileWasteRow()">
+                        + Add Another Wasted Item
+                    </button>
+                </div>
+
+                <div style="margin-top: 14px;">
+                    <button type="submit" id="mobileWasteSubmitBtn" class="btn-danger-full">
+                        Deduct Waste &amp; Log to Inventory
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <div id="mobileCountSection" style="display: {{ 'none' if active_mode == 'waste' else 'block' }};">
     <form method="post" id="stationCountForm">
+        <input type="hidden" name="form_mode" value="count">
         <div class="panel">
             <div class="field-grid">
                 <div>
@@ -843,7 +1001,7 @@
     </form>
 
     <!-- FIXED BOTTOM SUBMIT BAR -->
-    <div class="bottom-bar">
+    <div class="bottom-bar" id="countBottomBar">
         <div class="bottom-inner">
             <div class="progress-txt">
                 Counted: <b id="countedNum">0</b> / <b id="totalNum">{{ items|length }}</b>
@@ -852,6 +1010,8 @@
                 Review &amp; Submit
             </button>
         </div>
+    </div>
+
     </div>
 
     <!-- REVIEW & CONFIRMATION SHEET -->
@@ -1139,9 +1299,135 @@
             document.getElementById('stationCountForm').submit();
         }
 
+        const STATION_ITEMS_META = [
+            {% for it in items %}
+            {
+                id: {{ it.id|tojson }},
+                name: {{ it.display_name|tojson }},
+                category: {{ it.category|tojson }},
+                base_unit: {{ it.base_unit|tojson }},
+                count_unit: {{ it.count_unit|tojson }},
+                count_unit_size: {{ it.count_unit_size|tojson }}
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+        ];
+
+        function switchMobileMode(mode) {
+            const countSec = document.getElementById('mobileCountSection');
+            const wasteSec = document.getElementById('mobileWasteSection');
+            const btnCount = document.getElementById('tabBtnCount');
+            const btnWaste = document.getElementById('tabBtnWaste');
+            const isWaste = (mode === 'waste');
+
+            if (countSec) countSec.style.display = isWaste ? 'none' : 'block';
+            if (wasteSec) wasteSec.style.display = isWaste ? 'block' : 'none';
+            if (btnCount) btnCount.classList.toggle('active-count', !isWaste);
+            if (btnWaste) btnWaste.classList.toggle('active-waste', isWaste);
+
+            if (isWaste) {
+                const countName = document.getElementById('counterNameInp')?.value || '';
+                const wasteNameInp = document.getElementById('wasteCounterNameInp');
+                if (wasteNameInp && !wasteNameInp.value && countName) {
+                    wasteNameInp.value = countName;
+                }
+                const wrap = document.getElementById('mobileWasteRowsWrap');
+                if (wrap && wrap.children.length === 0) {
+                    addMobileWasteRow();
+                }
+            }
+        }
+
+        function syncStaffNameFromWaste() {
+            const wn = document.getElementById('wasteCounterNameInp')?.value || '';
+            const cn = document.getElementById('counterNameInp');
+            if (cn && wn) {
+                cn.value = wn;
+                saveDraft();
+            }
+        }
+
+        function addMobileWasteRow() {
+            const wrap = document.getElementById('mobileWasteRowsWrap');
+            if (!wrap) return;
+            const optsHtml = STATION_ITEMS_META.map(it =>
+                `<option value="${it.id}">${it.name} [${it.category}]</option>`
+            ).join('');
+
+            const row = document.createElement('div');
+            row.className = 'waste-row-card';
+            row.innerHTML = `
+                <select name="waste_ing_id[]" class="inp waste-item-sel" required onchange="onMobileWasteItemChange(this)">
+                    <option value="" disabled selected>Select wasted item...</option>
+                    ${optsHtml}
+                </select>
+                <div class="waste-row-grid">
+                    <input type="number" step="any" min="0.01" inputmode="decimal" name="waste_qty[]" class="inp waste-qty-inp" required placeholder="Qty lost">
+                    <select name="waste_unit_mode[]" class="inp waste-umode-sel">
+                        <option value="base" selected>Base Unit</option>
+                        <option value="count">Full Unit</option>
+                    </select>
+                    <button type="button" class="btn-mini-rm" onclick="removeMobileWasteRow(this)">X</button>
+                </div>
+            `;
+            wrap.appendChild(row);
+        }
+
+        function onMobileWasteItemChange(sel) {
+            const card = sel.closest('.waste-row-card');
+            if (!card) return;
+            const it = STATION_ITEMS_META.find(x => String(x.id) === String(sel.value));
+            const uSel = card.querySelector('.waste-umode-sel');
+            if (it && uSel) {
+                uSel.options[0].textContent = it.base_unit;
+                uSel.options[1].textContent = `${it.count_unit} (${it.count_unit_size} ${it.base_unit})`;
+            }
+        }
+
+        function removeMobileWasteRow(btn) {
+            const wrap = document.getElementById('mobileWasteRowsWrap');
+            const card = btn.closest('.waste-row-card');
+            if (!wrap || !card) return;
+            if (wrap.children.length > 1) {
+                card.remove();
+            } else {
+                const sel = card.querySelector('.waste-item-sel');
+                const qty = card.querySelector('.waste-qty-inp');
+                if (sel) sel.selectedIndex = 0;
+                if (qty) qty.value = '';
+            }
+        }
+
+        function validateMobileWasteSubmit() {
+            const nameInp = document.getElementById('wasteCounterNameInp');
+            if (!nameInp || !nameInp.value.trim()) {
+                alert('Please enter your name before logging waste.');
+                if (nameInp) nameInp.focus();
+                return false;
+            }
+            let validCount = 0;
+            document.querySelectorAll('#mobileWasteRowsWrap .waste-row-card').forEach(card => {
+                const sid = card.querySelector('.waste-item-sel')?.value || '';
+                const q = parseFloat(card.querySelector('.waste-qty-inp')?.value || '0') || 0;
+                if (sid && q > 0) validCount += 1;
+            });
+            if (validCount === 0) {
+                alert('Please select an item and enter a quantity greater than 0.');
+                return false;
+            }
+            const btn = document.getElementById('mobileWasteSubmitBtn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Logging Waste...'; }
+            return true;
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             loadDraft();
             updateCounters();
+            const countName = document.getElementById('counterNameInp')?.value || '';
+            const wasteName = document.getElementById('wasteCounterNameInp');
+            if (wasteName && countName && !wasteName.value) wasteName.value = countName;
+            if (document.getElementById('mobileWasteSection')?.style.display === 'block') {
+                addMobileWasteRow();
+            }
         });
     </script>
     {% endif %}
