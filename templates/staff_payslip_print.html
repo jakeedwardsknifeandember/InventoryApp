@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ 'Payroll Register' if mode == 'register' else 'Employee Payslips' }} | {{ username|capitalize }} ({{ run.Run_ID }})</title>
+    <style>
+        @page {
+            size: {{ 'A4 landscape' if mode == 'register' else 'A4 portrait' }};
+            margin: 10mm;
+        }
+        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            color: #111827;
+            margin: 0;
+            padding: 16px;
+            background: #f3f4f6;
+        }
+        .no-print {
+            max-width: {{ '1050px' if mode == 'register' else '780px' }};
+            margin: 0 auto 14px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #1f2937;
+            color: #ffffff;
+            padding: 10px 14px;
+            border-radius: 6px;
+        }
+        .btn-p {
+            background: #3b82f6; color: #fff; border: none; padding: 7px 14px;
+            border-radius: 5px; font-weight: 700; cursor: pointer; text-decoration: none; font-size: 12px;
+        }
+        .btn-o {
+            background: transparent; color: #e5e7eb; border: 1px solid #6b7280; padding: 6px 12px;
+            border-radius: 5px; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 12px;
+        }
+
+        /* PAYSLIP 2-UP CARD LAYOUT */
+        .slip-wrap { max-width: 780px; margin: 0 auto; }
+        .payslip-card {
+            background: #ffffff;
+            border: 1.5px solid #1f2937;
+            border-radius: 6px;
+            padding: 14px 16px;
+            margin-bottom: 14px;
+            page-break-inside: avoid;
+        }
+        .cut-line {
+            border-top: 1.5px dashed #9ca3af;
+            margin: 10px 0 14px 0;
+            text-align: center;
+            font-size: 9px;
+            color: #6b7280;
+            position: relative;
+        }
+        .page-break { page-break-after: always; }
+        .slip-hdr {
+            display: flex; justify-content: space-between; align-items: flex-start;
+            border-bottom: 2px solid #111827; padding-bottom: 7px; margin-bottom: 9px;
+        }
+        .store-title { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; }
+        .slip-meta { font-size: 10.5px; color: #374151; text-align: right; }
+        .emp-bar {
+            display: grid; grid-template-columns: 1.4fr 1fr 1.2fr; gap: 8px;
+            background: #f9fafb; border: 1px solid #d1d5db; border-radius: 4px;
+            padding: 7px 10px; margin-bottom: 10px; font-size: 10.5px;
+        }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        table.mini { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+        table.mini th {
+            background: #1f2937; color: #fff; text-align: left; padding: 4px 6px;
+            font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        table.mini th.r, table.mini td.r { text-align: right; font-family: Consolas, monospace; }
+        table.mini td { border-bottom: 1px solid #e5e7eb; padding: 3.5px 6px; }
+        table.mini tr.tot td { font-weight: 800; background: #f3f4f6; border-top: 1.5px solid #374151; border-bottom: 1.5px solid #374151; }
+        .net-box {
+            margin-top: 10px;
+            display: flex; justify-content: space-between; align-items: center;
+            background: #ecfdf5; border: 1.5px solid #059669; border-radius: 5px;
+            padding: 8px 12px;
+        }
+        .net-val { font-size: 17px; font-weight: 900; color: #065f46; font-family: Consolas, monospace; }
+        .sign-footer {
+            margin-top: 14px; display: flex; justify-content: space-between; gap: 20px; font-size: 10px; color: #374151;
+        }
+        .sig-line { flex: 1; border-top: 1px solid #111827; padding-top: 3px; text-align: center; margin-top: 18px; }
+
+        /* REGISTER LANDSCAPE TABLE */
+        .reg-wrap { max-width: 1060px; margin: 0 auto; background: #ffffff; padding: 16px; border: 1px solid #d1d5db; }
+        table.reg { width: 100%; border-collapse: collapse; font-size: 10px; }
+        table.reg th, table.reg td { border: 1px solid #9ca3af; padding: 5px 5px; }
+        table.reg th { background: #1f2937; color: #fff; text-transform: uppercase; font-size: 9px; }
+        table.reg td.r, table.reg th.r { text-align: right; font-family: Consolas, monospace; }
+        table.reg tr.grand td { background: #e5e7eb; font-weight: 800; border-top: 2px solid #111827; }
+
+        @media print {
+            body { background: #ffffff; padding: 0; }
+            .no-print { display: none !important; }
+            .reg-wrap { border: none; padding: 0; max-width: none; }
+            .slip-wrap { max-width: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <div style="font-size:12.5px;">
+            <b>{{ username|upper }}</b> &bull; {{ run.Run_ID }} ({{ run.Cutoff_Label }}) &bull; {{ lines|length }} employee(s)
+        </div>
+        <div style="display:flex; gap:8px;">
+            {% if not single_emp %}
+                <a href="/portal/{{ username }}/staff/payroll/{{ run.Run_ID }}/print?mode={{ 'register' if mode == 'payslips' else 'payslips' }}" class="btn-o">
+                    Switch to {{ 'Payroll Register' if mode == 'payslips' else '2-Up Payslips' }}
+                </a>
+            {% endif %}
+            <button class="btn-p" onclick="window.print()">🖨 Print / Save PDF</button>
+        </div>
+    </div>
+
+    {% if mode == 'register' %}
+    <!-- ====================================================================== -->
+    <!-- PAYROLL SUMMARY REGISTER (LANDSCAPE WITH PAYOUT SIGNATURE COLUMN)      -->
+    <!-- ====================================================================== -->
+    <div class="reg-wrap">
+        <div class="slip-hdr">
+            <div>
+                <div class="store-title">{{ username|upper }} — Cutoff Payroll Summary Register</div>
+                <div style="font-size:11px; color:#4b5563;">Period: <b>{{ run.Cutoff_Label }}</b> &bull; Payout Date: <b>{{ run.Payout_Date }}</b> &bull; Status: <b>{{ run.Status }}</b></div>
+            </div>
+            <div class="slip-meta">Run ID: <b>{{ run.Run_ID }}</b><br>Printed: {{ today_str }}</div>
+        </div>
+        <table class="reg">
+            <thead>
+                <tr>
+                    <th>Staff Member</th>
+                    <th class="r">Days</th>
+                    <th class="r">Basic &amp; Leave</th>
+                    <th class="r">Hol/RD/OT/NSD</th>
+                    <th class="r">Allow/SC/Adj</th>
+                    <th class="r">Late/UT/Abs</th>
+                    <th class="r">Gross Pay</th>
+                    <th class="r">SSS/PH/HDMF</th>
+                    <th class="r">Tax</th>
+                    <th class="r">Vale/Other</th>
+                    <th class="r">Net Pay</th>
+                    <th style="width:110px;">Signature</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in lines %}
+                <tr>
+                    <td><b>{{ l.Full_Name }}</b><br><span style="font-size:8.5px; color:#4b5563;">{{ l.Station }}</span></td>
+                    <td class="r">{{ "%g"|format(l.Days_Worked) }}</td>
+                    <td class="r">{{ "{:,.2f}".format(l.Basic_Pay + l.Paid_Leave_Pay) }}</td>
+                    <td class="r">{{ "{:,.2f}".format(l.Holiday_Pay + l.Rest_Day_Premium + l.OT_Pay + l.NSD_Pay) }}</td>
+                    <td class="r">{{ "{:,.2f}".format(l.Allowance_Pay + l.Service_Charge_Pay + l.Bonus_Adj) }}</td>
+                    <td class="r">-{{ "{:,.2f}".format(l.Late_UT_Deduction + l.Absence_Deduction) }}</td>
+                    <td class="r"><b>{{ "{:,.2f}".format(l.Gross_Pay) }}</b></td>
+                    <td class="r">-{{ "{:,.2f}".format(l.SSS_EE + l.PhilHealth_EE + l.PagIBIG_EE) }}</td>
+                    <td class="r">-{{ "{:,.2f}".format(l.Withholding_Tax) }}</td>
+                    <td class="r">-{{ "{:,.2f}".format(l.Vale_Deduction + l.Other_Deduction) }}</td>
+                    <td class="r"><b>₱{{ "{:,.2f}".format(l.Net_Pay) }}</b></td>
+                    <td></td>
+                </tr>
+                {% endfor %}
+                <tr class="grand">
+                    <td colspan="6">GRAND TOTAL ({{ lines|length }} STAFF)</td>
+                    <td class="r">₱{{ "{:,.2f}".format(run.Total_Gross) }}</td>
+                    <td colspan="3" class="r">-₱{{ "{:,.2f}".format(run.Total_Deductions) }}</td>
+                    <td class="r">₱{{ "{:,.2f}".format(run.Total_Net) }}</td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </table>
+        <div class="sign-footer">
+            <div class="sig-line">Prepared By (Store Manager)</div>
+            <div class="sig-line">Approved &amp; Released By (Owner / Admin)</div>
+        </div>
+    </div>
+
+    {% else %}
+    <!-- ====================================================================== -->
+    <!-- INDIVIDUAL / BATCH 2-UP A4 PAYSLIPS                                    -->
+    <!-- ====================================================================== -->
+    <div class="slip-wrap">
+        {% for l in lines %}
+        <div class="payslip-card">
+            <div class="slip-hdr">
+                <div>
+                    <div class="store-title">{{ username|upper }} — Official Employee Payslip</div>
+                    <div style="font-size:10.5px; color:#4b5563;">Pay Period: <b>{{ run.Cutoff_Label }}</b> &bull; Payout Date: <b>{{ run.Payout_Date }}</b></div>
+                </div>
+                <div class="slip-meta">
+                    <b>{{ run.Run_ID }}</b> ({{ run.Status }})<br>
+                    Issued: {{ today_str }}
+                </div>
+            </div>
+
+            <div class="emp-bar">
+                <div>
+                    <b>{{ l.Full_Name }}</b> ({{ l.Emp_ID }})<br>
+                    <span>{{ l.Position or l.Station }} &bull; {{ l.Employment_Type }}</span>
+                </div>
+                <div>
+                    Rate: <b>₱{{ "{:,.2f}".format(l.Base_Rate) }} / {{ l.Pay_Basis }}</b><br>
+                    Worked: <b>{{ "%g"|format(l.Days_Worked) }}d</b> ({{ "%.1f"|format(l.Hours_Worked) }}h){% if l.OT_Hours > 0 %} &bull; OT: {{ "%.1f"|format(l.OT_Hours) }}h{% endif %}
+                </div>
+                <div style="font-size:9.5px; color:#374151; font-family:Consolas, monospace;">
+                    SSS: {{ l.SSS_No or '—' }} | PH: {{ l.PhilHealth_No or '—' }}<br>
+                    HDMF: {{ l.PagIBIG_No or '—' }} | TIN: {{ l.TIN_No or '—' }}
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <!-- EARNINGS -->
+                <table class="mini">
+                    <thead><tr><th>Earnings</th><th class="r">Amount (₱)</th></tr></thead>
+                    <tbody>
+                        <tr><td>Basic Pay ({{ "%g"|format(l.Days_Worked) }} days)</td><td class="r">{{ "{:,.2f}".format(l.Basic_Pay) }}</td></tr>
+                        {% if l.Paid_Leave_Pay > 0 %}<tr><td>Paid Leave ({{ "%g"|format(l.Paid_Leave_Days) }}d)</td><td class="r">{{ "{:,.2f}".format(l.Paid_Leave_Pay) }}</td></tr>{% endif %}
+                        {% if l.Holiday_Pay > 0 %}<tr><td>Holiday Pay / Premium</td><td class="r">{{ "{:,.2f}".format(l.Holiday_Pay) }}</td></tr>{% endif %}
+                        {% if l.Rest_Day_Premium > 0 %}<tr><td>Rest Day Premium</td><td class="r">{{ "{:,.2f}".format(l.Rest_Day_Premium) }}</td></tr>{% endif %}
+                        {% if l.OT_Pay > 0 %}<tr><td>Overtime Pay ({{ "%.2f"|format(l.OT_Hours) }} hrs)</td><td class="r">{{ "{:,.2f}".format(l.OT_Pay) }}</td></tr>{% endif %}
+                        {% if l.NSD_Pay > 0 %}<tr><td>Night Shift Diff ({{ "%.2f"|format(l.NSD_Hours) }} hrs)</td><td class="r">{{ "{:,.2f}".format(l.NSD_Pay) }}</td></tr>{% endif %}
+                        {% if l.Allowance_Pay > 0 %}<tr><td>Cutoff Allowance</td><td class="r">{{ "{:,.2f}".format(l.Allowance_Pay) }}</td></tr>{% endif %}
+                        {% if l.Service_Charge_Pay > 0 %}<tr><td>Service Charge / Tip Share</td><td class="r">{{ "{:,.2f}".format(l.Service_Charge_Pay) }}</td></tr>{% endif %}
+                        {% if l.Bonus_Adj != 0 %}<tr><td>Bonus / Adjustment</td><td class="r">{{ "{:,.2f}".format(l.Bonus_Adj) }}</td></tr>{% endif %}
+                        {% if l.Late_UT_Deduction > 0 %}<tr><td style="color:#b91c1c;">Less: Late / Undertime ({{ l.Late_Mins + l.Undertime_Mins }}m)</td><td class="r" style="color:#b91c1c;">-{{ "{:,.2f}".format(l.Late_UT_Deduction) }}</td></tr>{% endif %}
+                        {% if l.Absence_Deduction > 0 %}<tr><td style="color:#b91c1c;">Less: Absences ({{ "%g"|format(l.Absent_Days) }}d)</td><td class="r" style="color:#b91c1c;">-{{ "{:,.2f}".format(l.Absence_Deduction) }}</td></tr>{% endif %}
+                        <tr class="tot"><td>GROSS EARNINGS</td><td class="r">₱{{ "{:,.2f}".format(l.Gross_Pay) }}</td></tr>
+                    </tbody>
+                </table>
+
+                <!-- DEDUCTIONS -->
+                <table class="mini">
+                    <thead><tr><th>Deductions</th><th class="r">Amount (₱)</th></tr></thead>
+                    <tbody>
+                        <tr><td>SSS Contribution (EE)</td><td class="r">{{ "{:,.2f}".format(l.SSS_EE) }}</td></tr>
+                        <tr><td>PhilHealth Contribution (EE)</td><td class="r">{{ "{:,.2f}".format(l.PhilHealth_EE) }}</td></tr>
+                        <tr><td>Pag-IBIG / HDMF (EE)</td><td class="r">{{ "{:,.2f}".format(l.PagIBIG_EE) }}</td></tr>
+                        {% if l.Withholding_Tax > 0 %}<tr><td>BIR Withholding Tax</td><td class="r">{{ "{:,.2f}".format(l.Withholding_Tax) }}</td></tr>{% endif %}
+                        {% if l.Vale_Deduction > 0 %}<tr><td>Cash Advance (Vale)</td><td class="r">{{ "{:,.2f}".format(l.Vale_Deduction) }}</td></tr>{% endif %}
+                        {% if l.Other_Deduction > 0 %}<tr><td>{{ l.Other_Ded_Note or 'Other Deduction' }}</td><td class="r">{{ "{:,.2f}".format(l.Other_Deduction) }}</td></tr>{% endif %}
+                        <tr class="tot"><td>TOTAL DEDUCTIONS</td><td class="r">-₱{{ "{:,.2f}".format(l.Total_Deductions) }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="net-box">
+                <div>
+                    <div style="font-size:11px; font-weight:800; color:#065f46; text-transform:uppercase;">Net Take-Home Pay</div>
+                    <div style="font-size:9.5px; color:#374151;">PD 851 13th-Month Accrual (Memo): <b>₱{{ "{:,.2f}".format(l.Accrual_13th) }}</b>{% if l.Day_Notes %} &bull; {{ l.Day_Notes[:65] }}{% endif %}</div>
+                </div>
+                <div class="net-val">₱{{ "{:,.2f}".format(l.Net_Pay) }}</div>
+            </div>
+
+            <div class="sign-footer">
+                <div class="sig-line">Received By: <b>{{ l.Full_Name }}</b> (Signature &amp; Date)</div>
+                <div class="sig-line">Approved By: Store Manager / Owner</div>
+            </div>
+        </div>
+        {% if not loop.last %}
+            {% if loop.index is odd %}
+                <div class="cut-line">✂ &mdash;&mdash; CUT HERE &mdash;&mdash; ✂</div>
+            {% else %}
+                <div class="page-break"></div>
+            {% endif %}
+        {% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
+</body>
+</html>

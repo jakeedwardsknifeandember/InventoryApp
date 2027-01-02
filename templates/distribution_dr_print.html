@@ -356,12 +356,15 @@
 </head>
 <body>
 
-{% set ns = namespace(has_ds=false, has_wh=false) %}
+{% set ns = namespace(has_ds=false, has_wh=false, has_pending=false) %}
 {% for it in items %}
     {% if (it.Fulfillment_Type or 'WAREHOUSE')|upper == 'DROPSHIP' %}
         {% set ns.has_ds = true %}
     {% else %}
         {% set ns.has_wh = true %}
+    {% endif %}
+    {% if (it.Remaining_Qty|default(it.Qty)) > 0.0001 %}
+        {% set ns.has_pending = true %}
     {% endif %}
 {% endfor %}
 
@@ -374,13 +377,18 @@
             <option value="dr" {% if view_mode == 'dr' %}selected{% endif %}>Blind Delivery Receipt (No Prices)</option>
         </select>
 
-        {% if ns.has_ds and ns.has_wh %}
+        {% if (ns.has_ds and ns.has_wh) or ns.has_pending %}
         <span id="dispatchScopeWrap" style="display: none; align-items: center; gap: 6px;">
             <label for="dispatchScopeSelect">Dispatch:</label>
             <select id="dispatchScopeSelect" onchange="applyDispatchFilter()">
-                <option value="ALL" selected>All Items</option>
+                <option value="ALL" {% if order.Status != 'Partially Delivered' %}selected{% endif %}>All Items</option>
+                {% if ns.has_pending %}
+                <option value="PENDING_ONLY" {% if order.Status == 'Partially Delivered' %}selected{% endif %}>Pending / Backorder Items Only</option>
+                {% endif %}
+                {% if ns.has_ds and ns.has_wh %}
                 <option value="WAREHOUSE">Warehouse Items Only</option>
                 <option value="DROPSHIP">Direct Dispatch Items Only</option>
+                {% endif %}
             </select>
         </span>
         {% endif %}
@@ -510,6 +518,9 @@
                     <td class="center mono">{{ loop.index }}</td>
                     <td>
                         <strong>{{ it.Item_Name }}</strong>
+                        {% if order.Status == 'Partially Delivered' and (it.Remaining_Qty|default(0)) > 0.0001 %}
+                            <div class="item-subnote">Follow-up Shipment Pending: {{ "{:g}".format(it.Remaining_Qty) }} remaining</div>
+                        {% endif %}
                         {% if it.Notes %}<div class="item-subnote">{{ it.Notes }}</div>{% endif %}
                     </td>
                     <td class="center">{{ it.Sell_Unit }}</td>
@@ -593,7 +604,7 @@
         {% endif %}
     </div>
 
-    <!-- TABLE B: BLIND DELIVERY RECEIPT (NO PRICES — FOR DRIVER / RECEIVING CHECK) -->
+    <!-- TABLE B: BLIND DELIVERY RECEIPT (NO PRICES — FOR DRIVER / RECEIVING CHECK / BACKORDER FOLLOW-UP) -->
     <div id="blindDrTableWrap" style="display: none;">
         <table class="sheet-table">
             <thead>
@@ -601,7 +612,7 @@
                     <th style="width: 5%;">#</th>
                     <th style="width: 34%; text-align: left;">Item Description</th>
                     <th style="width: 14%;">Unit / Pack</th>
-                    <th style="width: 10%;">Ord. Qty</th>
+                    <th style="width: 10%;" id="blindDrQtyColHead">Ord. Qty</th>
                     <th style="width: 11%;">Rcvd Qty</th>
                     <th style="width: 12%;">Expiry / Batch</th>
                     <th style="width: 14%; text-align: left;">Cond. / Remarks</th>
@@ -609,14 +620,19 @@
             </thead>
             <tbody>
                 {% for it in items %}
-                <tr class="blind-dr-item-row" data-fulfillment="{{ (it.Fulfillment_Type or 'WAREHOUSE')|upper }}">
+                {% set rem_q = it.Remaining_Qty|default(it.Qty) %}
+                <tr class="blind-dr-item-row"
+                    data-fulfillment="{{ (it.Fulfillment_Type or 'WAREHOUSE')|upper }}"
+                    data-full-qty="{{ '{:g}'.format(it.Qty) }}"
+                    data-rem-qty="{{ '{:g}'.format(rem_q) }}"
+                    data-has-rem="{{ 'yes' if rem_q > 0.0001 else 'no' }}">
                     <td class="center mono blind-dr-seq">{{ loop.index }}</td>
                     <td>
                         <strong>{{ it.Item_Name }}</strong>
                         {% if it.Notes %}<div class="item-subnote">{{ it.Notes }}</div>{% endif %}
                     </td>
                     <td class="center">{{ it.Sell_Unit }}</td>
-                    <td class="center mono">{{ "{:g}".format(it.Qty) }}</td>
+                    <td class="center mono blind-dr-qty-cell">{{ "{:g}".format(it.Qty) }}</td>
                     <td></td>
                     <td></td>
                     <td></td>
@@ -685,14 +701,35 @@ function applyPaperSize() {
 
 function applyDispatchFilter() {
     const scope = document.getElementById('dispatchScopeSelect')?.value || 'ALL';
+    const qtyHead = document.getElementById('blindDrQtyColHead');
+    const titleEl = document.getElementById('docTitleHeading');
+    const isPendingScope = (scope === 'PENDING_ONLY');
+
+    if (qtyHead) qtyHead.textContent = isPendingScope ? 'Ship Qty' : 'Ord. Qty';
+    if (titleEl && (document.getElementById('viewModeSelect')?.value || 'invoice') === 'dr') {
+        titleEl.textContent = isPendingScope ? 'FOLLOW-UP DELIVERY RECEIPT (DR)' : 'DELIVERY RECEIPT (DR)';
+    }
+
     let seq = 1;
     document.querySelectorAll('.blind-dr-item-row').forEach(tr => {
         const ftype = (tr.getAttribute('data-fulfillment') || 'WAREHOUSE').toUpperCase();
-        const show = (scope === 'ALL') || (ftype === scope);
+        const hasRem = tr.getAttribute('data-has-rem') === 'yes';
+        const fullQty = tr.getAttribute('data-full-qty') || '0';
+        const remQty = tr.getAttribute('data-rem-qty') || '0';
+
+        let show = true;
+        if (isPendingScope) {
+            show = hasRem;
+        } else if (scope === 'WAREHOUSE' || scope === 'DROPSHIP') {
+            show = (ftype === scope);
+        }
+
         tr.style.display = show ? '' : 'none';
         if (show) {
             const seqCell = tr.querySelector('.blind-dr-seq');
+            const qtyCell = tr.querySelector('.blind-dr-qty-cell');
             if (seqCell) seqCell.textContent = String(seq++);
+            if (qtyCell) qtyCell.textContent = isPendingScope ? remQty : fullQty;
         }
     });
 }

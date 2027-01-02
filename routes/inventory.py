@@ -1,4 +1,4 @@
-# routes/inventory.py - Stock Inventory Module with RBAC, Brand Display Support, Dynamic Packaging, Per-Line Supplier Discounts, In-Transit Online Orders (Prepaid vs COD), Auto Shipping & Bank/Transfer Fee Expenses, Dual-Input Yield Prep, Dual-Layout Count Sheets, Station-Filtered Stock Order & Stock Receiving Forms
+# routes/inventory.py - Stock Inventory Module with RBAC, Brand Display Support, Dynamic Packaging, Per-Line Supplier Discounts, True Partial Receiving for In-Transit Online Orders (Prepaid vs COD, Multi-Store Tracking & Per-Line Cancel), Auto Shipping & Bank/Transfer Fee Expenses, Dual-Input Yield Prep, Dual-Layout Count Sheets, Station-Filtered Stock Order & Stock Receiving Forms
 from flask import Blueprint, request, redirect, session, render_template
 from modules.database import InventoryDB, _clean_brand, format_ingredient_display_name
 from routes.settings import get_store_settings
@@ -47,7 +47,7 @@ def _clean_text(val, default=''):
 
 
 def ensure_pending_delivery_tables(db_path):
-    """Creates Pending_Deliveries and Pending_Delivery_Items tables safely without touching existing tables."""
+    """Creates and safely migrates Pending_Deliveries and Pending_Delivery_Items tables (supporting partial parcel arrivals)."""
     conn = sqlite3.connect(db_path, timeout=20.0)
     try:
         cursor = conn.cursor()
@@ -84,9 +84,34 @@ def ensure_pending_delivery_tables(db_path):
                 Ordered_Packs REAL NOT NULL DEFAULT 0.0,
                 Received_Packs REAL DEFAULT 0.0,
                 Discount_Pct REAL DEFAULT 0.0,
-                Net_Line_Cost REAL DEFAULT 0.0
+                Net_Line_Cost REAL DEFAULT 0.0,
+                Line_Status TEXT DEFAULT 'IN_TRANSIT',
+                Line_Seller_Note TEXT DEFAULT ''
             )
         """)
+        cursor.execute("PRAGMA table_info(Pending_Delivery_Items)")
+        existing_cols = {r[1] for r in cursor.fetchall()}
+        added_line_status = ('Line_Status' not in existing_cols)
+        needed_cols = {
+            'Line_Status': "TEXT DEFAULT 'IN_TRANSIT'",
+            'Line_Seller_Note': "TEXT DEFAULT ''",
+        }
+        for col_name, col_spec in needed_cols.items():
+            if col_name not in existing_cols:
+                cursor.execute(f"ALTER TABLE Pending_Delivery_Items ADD COLUMN {col_name} {col_spec}")
+
+        if added_line_status:
+            cursor.execute("""
+                UPDATE Pending_Delivery_Items
+                SET Line_Status = 'RECEIVED'
+                WHERE Pending_ID IN (SELECT Pending_ID FROM Pending_Deliveries WHERE Status = 'RECEIVED')
+            """)
+            cursor.execute("""
+                UPDATE Pending_Delivery_Items
+                SET Line_Status = 'CANCELLED'
+                WHERE Pending_ID IN (SELECT Pending_ID FROM Pending_Deliveries WHERE Status = 'CANCELLED')
+            """)
+
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_pending_deliv_status ON Pending_Deliveries(Status)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_pending_items_pid ON Pending_Delivery_Items(Pending_ID)")
         conn.commit()
@@ -152,7 +177,7 @@ def save_inventory_station_map(db_path, station_map):
 
 
 def _load_in_transit_deliveries(db_path):
-    """Loads all IN_TRANSIT pending deliveries with their line items and per-ingredient incoming base quantities."""
+    """Loads all IN_TRANSIT and PARTIAL pending deliveries with remaining line quantities and incoming base rollups."""
     ensure_pending_delivery_tables(db_path)
     pending_list = []
     incoming_by_ing_id = {}
@@ -163,7 +188,7 @@ def _load_in_transit_deliveries(db_path):
         cursor = conn.cursor()
         cursor.execute("""
             SELECT * FROM Pending_Deliveries
-            WHERE Status = 'IN_TRANSIT'
+            WHERE Status IN ('IN_TRANSIT', 'PARTIAL')
             ORDER BY CASE WHEN Expected_Date != '' THEN Expected_Date ELSE Order_Date END ASC, Created_At DESC
         """)
         headers = [dict(r) for r in cursor.fetchall()]
@@ -172,25 +197,49 @@ def _load_in_transit_deliveries(db_path):
             cursor.execute("""
                 SELECT pdi.* FROM Pending_Delivery_Items pdi
                 INNER JOIN Pending_Deliveries pd ON pd.Pending_ID = pdi.Pending_ID
-                WHERE pd.Status = 'IN_TRANSIT'
+                WHERE pd.Status IN ('IN_TRANSIT', 'PARTIAL')
                 ORDER BY pdi.Item_Row_ID ASC
             """)
             lines_by_pid = {}
             for r in cursor.fetchall():
                 d = dict(r)
                 ordered_packs = _safe_float(d.get('Ordered_Packs'), 0.0)
+                received_packs = max(0.0, _safe_float(d.get('Received_Packs'), 0.0))
                 pack_size = _safe_float(d.get('Pack_Size'), 1.0)
                 if pack_size <= 0:
                     pack_size = 1.0
+
+                raw_l_status = _clean_text(d.get('Line_Status'), 'IN_TRANSIT').upper()
+                if raw_l_status == 'CANCELLED':
+                    line_status = 'CANCELLED'
+                    remaining_packs = 0.0
+                elif received_packs >= ordered_packs - 1e-6 and ordered_packs > 0:
+                    line_status = 'RECEIVED'
+                    remaining_packs = 0.0
+                elif received_packs > 1e-6:
+                    line_status = 'PARTIAL'
+                    remaining_packs = round(max(0.0, ordered_packs - received_packs), 4)
+                else:
+                    line_status = 'IN_TRANSIT'
+                    remaining_packs = round(ordered_packs, 4)
+
+                net_line_cost = round(_safe_float(d.get('Net_Line_Cost'), 0.0), 2)
+                remaining_net_cost = round(net_line_cost * (remaining_packs / ordered_packs), 2) if (ordered_packs > 0 and remaining_packs > 0) else 0.0
+
                 d['Ordered_Packs'] = ordered_packs
+                d['Received_Packs'] = received_packs
+                d['Remaining_Packs'] = remaining_packs
                 d['Pack_Size'] = pack_size
                 d['Default_Pack_Size'] = _safe_float(d.get('Default_Pack_Size'), pack_size)
                 d['Discount_Pct'] = _safe_float(d.get('Discount_Pct'), 0.0)
-                d['Net_Line_Cost'] = round(_safe_float(d.get('Net_Line_Cost'), 0.0), 2)
-                d['Incoming_Base_Qty'] = round(ordered_packs * pack_size, 4)
+                d['Net_Line_Cost'] = net_line_cost
+                d['Remaining_Net_Cost'] = remaining_net_cost
+                d['Line_Status'] = line_status
+                d['Line_Seller_Note'] = _clean_text(d.get('Line_Seller_Note'), '')
+                d['Incoming_Base_Qty'] = round(remaining_packs * pack_size, 4)
 
                 iid = str(d.get('Ingredient_ID', '')).strip()
-                if iid and d['Incoming_Base_Qty'] > 0:
+                if iid and line_status in ('IN_TRANSIT', 'PARTIAL') and d['Incoming_Base_Qty'] > 0:
                     incoming_by_ing_id[iid] = round(incoming_by_ing_id.get(iid, 0.0) + d['Incoming_Base_Qty'], 4)
 
                 lines_by_pid.setdefault(str(d['Pending_ID']), []).append(d)
@@ -198,9 +247,18 @@ def _load_in_transit_deliveries(db_path):
             for h in headers:
                 pid = str(h['Pending_ID'])
                 lines = lines_by_pid.get(pid, [])
+                open_lines = [ln for ln in lines if ln['Line_Status'] in ('IN_TRANSIT', 'PARTIAL')]
+                rec_lines = [ln for ln in lines if ln['Line_Status'] == 'RECEIVED']
+                can_lines = [ln for ln in lines if ln['Line_Status'] == 'CANCELLED']
+
                 h['lines'] = lines
                 h['line_count'] = len(lines)
+                h['open_line_count'] = len(open_lines)
+                h['received_line_count'] = len(rec_lines)
+                h['cancelled_line_count'] = len(can_lines)
                 h['total_packs'] = round(sum(ln['Ordered_Packs'] for ln in lines), 2)
+                h['remaining_packs'] = round(sum(ln['Remaining_Packs'] for ln in open_lines), 2)
+                h['remaining_net_cost'] = round(sum(ln['Remaining_Net_Cost'] for ln in open_lines), 2)
                 h['Total_Net_Cost'] = round(_safe_float(h.get('Total_Net_Cost'), 0.0), 2)
                 h['Shipping_Fee'] = round(_safe_float(h.get('Shipping_Fee'), 0.0), 2)
                 h['Transfer_Fee'] = round(_safe_float(h.get('Transfer_Fee'), 0.0), 2)
@@ -218,7 +276,6 @@ def _apply_stock_intake_lines(ingredients_df, audit_ledger_df, lines_payload, da
     """
     Shared engine for adding delivered lines into Ingredients (WAC + preserved pre-discount Purchase_Cost)
     and appending RCV audit rows to Inventory_Audit_Log.
-    Returns (ingredients_df, audit_ledger_df, logged_count, total_packs_received, total_delivery_expense, item_summaries, cost_price_col).
     """
     logged_count = 0
     total_packs_received = 0.0
@@ -235,6 +292,7 @@ def _apply_stock_intake_lines(ingredients_df, audit_ledger_df, lines_payload, da
 
         total_line_cost = max(0.0, _safe_float(entry.get('net_line_cost'), 0.0))
         disc_pct = max(0.0, min(100.0, _safe_float(entry.get('discount_pct'), 0.0)))
+        line_seller_note = _clean_text(entry.get('line_seller_note'), '')
 
         idx = ingredients_df[ingredients_df['Ingredient_ID'] == i_id].index
         if idx.empty:
@@ -272,11 +330,9 @@ def _apply_stock_intake_lines(ingredients_df, audit_ledger_df, lines_payload, da
             total_old_value = current_stock_bal * old_unit_cost
             new_weighted_cost = (total_old_value + total_line_cost) / (current_stock_bal + base_qty)
 
-        # Costing side: Weighted Average Cost uses true Net Discounted Cost for Recipe BOMs & Food Cost %
         ingredients_df.loc[row_idx, cost_price_col] = round(new_weighted_cost, 4)
         ingredients_df.loc[row_idx, 'Current_Stock'] = current_stock_bal + base_qty
 
-        # Ordering side: Preserve pre-discount list price in Purchase_Cost so future supplier discounts do not double-discount
         if 'Purchase_Cost' in ingredients_df.columns and incoming_unit_price > 0:
             if 0.0 < disc_pct < 100.0:
                 gross_unit_price = incoming_unit_price / (1.0 - (disc_pct / 100.0))
@@ -297,8 +353,9 @@ def _apply_stock_intake_lines(ingredients_df, audit_ledger_df, lines_payload, da
                 disc_note = f" [{disc_pct:g}% Supplier Disc | Gross: PHP {gross_line_val:,.2f} -> Net: PHP {total_line_cost:,.2f}]"
             else:
                 disc_note = " [100% Supplier Disc / Free Stock]"
+        seller_tag = f" [Store: {line_seller_note}]" if line_seller_note else ""
 
-        item_summaries.append(f"{display_qty:,}x {purchase_unit} of {ing_name}{override_note}{disc_note} (Net: PHP {total_line_cost:,.2f})")
+        item_summaries.append(f"{display_qty:,}x {purchase_unit} of {ing_name}{override_note}{disc_note}{seller_tag} (Net: PHP {total_line_cost:,.2f})")
 
         new_row = {
             'Audit_ID': f"RCV{datetime.now().strftime('%M%S')}{logged_count}",
@@ -307,7 +364,7 @@ def _apply_stock_intake_lines(ingredients_df, audit_ledger_df, lines_payload, da
             'Theoretical': current_stock_bal,
             'Physical': current_stock_bal + base_qty,
             'Variance': base_qty,
-            'Notes': f"Intake Net Cost: PHP {incoming_unit_price:,.4f}/{base_unit} ({display_qty} {purchase_unit} = {base_qty:g} {base_unit}){override_note}{disc_note} | {meta_notes}"
+            'Notes': f"Intake Net Cost: PHP {incoming_unit_price:,.4f}/{base_unit} ({display_qty} {purchase_unit} = {base_qty:g} {base_unit}){override_note}{disc_note}{seller_tag} | {meta_notes}"
         }
         audit_ledger_df = pd.concat([audit_ledger_df, pd.DataFrame([new_row])], ignore_index=True)
         logged_count += 1
@@ -373,7 +430,6 @@ def web_inventory_tab(username):
     client_db = InventoryDB(client_db_path)
     store_settings = get_store_settings(client_db_path)
 
-    # 1. RBAC SECURITY ROLE RESOLUTION
     active_role = session.get('staff_role')
     if not active_role and session.get('logged_in_user') == username:
         active_role = 'Platform Owner Admin'
@@ -392,17 +448,16 @@ def web_inventory_tab(username):
     if current_type not in ['RAW', 'PREPPED']:
         current_type = 'RAW'
 
-    # STRICT CREW LOCKDOWN: Crew accounts cannot access Bulk Warehouse Operations
     if is_crew:
         current_type = 'PREPPED'
 
-    # ===== POST METHODS: OPERATIONAL WAREHOUSE & KITCHEN LINE MUTATIONS =====
+    # ===== POST METHODS =====
     if request.method == 'POST':
         action = _clean_text(request.form.get('action_type'), '')
         date_str = datetime.now().strftime("%Y-%m-%d")
         now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        # 0. SAVE STATION LOCATION ASSIGNMENTS (BAR / KITCHEN / OUTSIDE STOCK)
+        # 0. SAVE STATION LOCATION ASSIGNMENTS
         if action == 'save_station_assignments':
             if is_crew:
                 return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Security Block: Station assignments are reserved for Managers and Admins.')}")
@@ -422,7 +477,7 @@ def web_inventory_tab(username):
             save_inventory_station_map(client_db_path, new_station_map)
             return redirect(f"/portal/{username}/inventory?type={current_type}&msg={quote('Success: Saved Bar, Kitchen & Outside Stock station assignments.')}&alert_type=success")
 
-        # 0B. CANCEL AN IN-TRANSIT PENDING DELIVERY (ZERO STOCK IMPACT)
+        # 0B. CANCEL AN ENTIRE IN-TRANSIT / REMAINING PARTIAL ORDER
         if action == 'cancel_pending_delivery':
             pending_id = _clean_text(request.form.get('pending_id'), '')
             if not pending_id:
@@ -437,32 +492,82 @@ def web_inventory_tab(username):
                 if not pd_row:
                     err_txt = f"Pending delivery {pending_id} not found."
                     return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote(err_txt)}")
-                current_pd_status = str(pd_row['Status'])
-                if current_pd_status.upper() != 'IN_TRANSIT':
+                current_pd_status = str(pd_row['Status']).upper()
+                if current_pd_status not in ('IN_TRANSIT', 'PARTIAL'):
                     err_txt = f"Pending delivery {pending_id} is already {current_pd_status}."
                     return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote(err_txt)}")
 
                 cursor.execute(
-                    "UPDATE Pending_Deliveries SET Status = 'CANCELLED', Received_At = ? WHERE Pending_ID = ?",
-                    (now_ts, pending_id)
+                    "UPDATE Pending_Delivery_Items SET Line_Status = 'CANCELLED' WHERE Pending_ID = ? AND Line_Status IN ('IN_TRANSIT', 'PARTIAL')",
+                    (pending_id,)
+                )
+                cursor.execute(
+                    "SELECT COUNT(*) AS rec_cnt FROM Pending_Delivery_Items WHERE Pending_ID = ? AND COALESCE(Received_Packs, 0) > 0.0001",
+                    (pending_id,)
+                )
+                has_received_any = int(cursor.fetchone()['rec_cnt']) > 0
+                final_status = 'RECEIVED' if has_received_any else 'CANCELLED'
+                cursor.execute(
+                    "UPDATE Pending_Deliveries SET Status = ?, Received_At = ? WHERE Pending_ID = ?",
+                    (final_status, now_ts, pending_id)
                 )
                 conn.commit()
                 was_prepaid = (int(_safe_float(pd_row['Expense_Logged'], 0)) == 1)
                 sup_name = _clean_text(pd_row['Supplier'], 'Supplier')
-                total_prepaid = round(
-                    _safe_float(pd_row['Total_Net_Cost'], 0.0) +
-                    _safe_float(pd_row['Shipping_Fee'], 0.0) +
-                    _safe_float(pd_row['Transfer_Fee'], 0.0),
-                    2
-                )
             finally:
                 conn.close()
 
-            refund_reminder = f" Reminder: This order was marked Prepaid (PHP {total_prepaid:,.2f}). Remove or adjust its expense in the Expenses tab once your refund clears." if was_prepaid else " No expense was logged (COD), and zero warehouse stock was touched."
-            msg_txt = f"Cancelled in-transit order {pending_id} ({sup_name}).{refund_reminder}"
+            refund_reminder = " Reminder: This order was marked Prepaid. Adjust its expense in the Expenses tab once your refund clears." if was_prepaid else " Unarrived COD items had no expense logged, and zero extra stock was added."
+            if has_received_any:
+                msg_txt = f"Cancelled remaining unreceived items on {pending_id} ({sup_name}) and closed the order.{refund_reminder}"
+            else:
+                msg_txt = f"Cancelled in-transit order {pending_id} ({sup_name}).{refund_reminder}"
             return redirect(f"/portal/{username}/inventory?type={current_type}&msg={quote(msg_txt)}&alert_type=warning")
 
-        # Crew Security Gate: Crew cannot perform physical raw count reconciliation
+        # 0C. CANCEL A SINGLE LINE ITEM INSIDE AN IN-TRANSIT / PARTIAL ORDER (E.G. OUT-OF-STOCK SHOPEE SELLER)
+        if action == 'cancel_pending_delivery_item':
+            item_row_id = int(_safe_float(request.form.get('item_row_id'), 0))
+            if item_row_id <= 0:
+                return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Valid line item ID is required.')}")
+
+            conn = sqlite3.connect(client_db_path, timeout=20.0)
+            conn.row_factory = sqlite3.Row
+            try:
+                cursor = conn.cursor()
+                cursor.execute("SELECT * FROM Pending_Delivery_Items WHERE Item_Row_ID = ?", (item_row_id,))
+                it_row = cursor.fetchone()
+                if not it_row:
+                    return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Pending delivery item not found.')}")
+
+                pending_id = str(it_row['Pending_ID'])
+                ing_name = _clean_text(it_row['Ingredient_Name'], 'Item')
+                cursor.execute("SELECT * FROM Pending_Deliveries WHERE Pending_ID = ?", (pending_id,))
+                pd_row = cursor.fetchone()
+                was_prepaid = (int(_safe_float(pd_row['Expense_Logged'], 0)) == 1) if pd_row else False
+
+                cursor.execute("UPDATE Pending_Delivery_Items SET Line_Status = 'CANCELLED' WHERE Item_Row_ID = ?", (item_row_id,))
+
+                cursor.execute("SELECT * FROM Pending_Delivery_Items WHERE Pending_ID = ?", (pending_id,))
+                all_lines = [dict(r) for r in cursor.fetchall()]
+                open_rem = [ln for ln in all_lines if str(ln.get('Line_Status', '')).upper() in ('IN_TRANSIT', 'PARTIAL')]
+                any_received = any(_safe_float(ln.get('Received_Packs'), 0.0) > 1e-6 for ln in all_lines)
+
+                if not open_rem:
+                    new_parent_status = 'RECEIVED' if any_received else 'CANCELLED'
+                    cursor.execute(
+                        "UPDATE Pending_Deliveries SET Status = ?, Received_At = ? WHERE Pending_ID = ?",
+                        (new_parent_status, now_ts, pending_id)
+                    )
+                elif any_received:
+                    cursor.execute("UPDATE Pending_Deliveries SET Status = 'PARTIAL' WHERE Pending_ID = ?", (pending_id,))
+                conn.commit()
+            finally:
+                conn.close()
+
+            refund_note = " Reminder: Order was Prepaid — adjust Expenses once Shopee/Lazada refunds this cancelled item." if was_prepaid else ""
+            msg_txt = f"Cancelled unreceived item '{ing_name}' on {pending_id}. Remaining items stay tracked.{refund_note}"
+            return redirect(f"/portal/{username}/inventory?type={current_type}&msg={quote(msg_txt)}&alert_type=warning")
+
         if is_crew and action == 'reconcile_stock':
             return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Security Block: Physical inventory reconciliation is strictly reserved for Store Managers and Platform Owner Admins.')}")
 
@@ -485,6 +590,7 @@ def web_inventory_tab(username):
                 purchase_prices = request.form.getlist('purchase_price[]')
                 pack_sizes = request.form.getlist('pack_size[]')
                 discount_pcts = request.form.getlist('discount_pct[]')
+                seller_notes = request.form.getlist('item_seller_note[]')
 
                 supplier = _clean_text(request.form.get('supplier'), '')
                 received_by = _clean_text(request.form.get('received_by'), '')
@@ -513,6 +619,7 @@ def web_inventory_tab(username):
                     if idx_entry < len(discount_pcts) and str(discount_pcts[idx_entry]).strip():
                         disc_pct = max(0.0, min(100.0, _safe_float(discount_pcts[idx_entry], 0.0)))
                     pack_sz_val = _safe_float(pack_sizes[idx_entry], 0.0) if idx_entry < len(pack_sizes) else 0.0
+                    s_note_val = _clean_text(seller_notes[idx_entry], '') if idx_entry < len(seller_notes) else ''
 
                     parsed_entries.append({
                         'ingredient_id': str(i_id).strip(),
@@ -520,12 +627,13 @@ def web_inventory_tab(username):
                         'net_line_cost': total_line_cost,
                         'discount_pct': disc_pct,
                         'pack_size': pack_sz_val,
+                        'line_seller_note': s_note_val,
                     })
 
                 if not parsed_entries:
                     return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Please select at least one ingredient with a quantity greater than 0.')}")
 
-                # BRANCH A: IN-TRANSIT ONLINE / PRE-ORDERED SHIPMENT (DO NOT ADD TO STOCK YET)
+                # BRANCH A: IN-TRANSIT ONLINE / PRE-ORDERED SHIPMENT
                 if delivery_status == 'IN_TRANSIT':
                     staged_lines = []
                     staged_total_net = 0.0
@@ -551,7 +659,8 @@ def web_inventory_tab(username):
                         staged_total_packs += packs_ord
 
                         disp_qty = int(packs_ord) if packs_ord % 1 == 0 else packs_ord
-                        staged_summaries.append(f"{disp_qty:,}x {purchase_unit} of {ing_name} (Net: PHP {net_cost:,.2f})")
+                        s_tag = f" [{entry['line_seller_note']}]" if entry['line_seller_note'] else ""
+                        staged_summaries.append(f"{disp_qty:,}x {purchase_unit} of {ing_name}{s_tag} (Net: PHP {net_cost:,.2f})")
                         staged_lines.append({
                             'ingredient_id': entry['ingredient_id'],
                             'ingredient_name': ing_name,
@@ -562,6 +671,7 @@ def web_inventory_tab(username):
                             'ordered_packs': packs_ord,
                             'discount_pct': entry['discount_pct'],
                             'net_line_cost': net_cost,
+                            'line_seller_note': entry['line_seller_note'],
                         })
 
                     if not staged_lines:
@@ -590,18 +700,18 @@ def web_inventory_tab(username):
                                 INSERT INTO Pending_Delivery_Items (
                                     Pending_ID, Ingredient_ID, Ingredient_Name, Base_Unit, Purchase_Unit,
                                     Pack_Size, Default_Pack_Size, Ordered_Packs, Received_Packs,
-                                    Discount_Pct, Net_Line_Cost
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.0, ?, ?)
+                                    Discount_Pct, Net_Line_Cost, Line_Status, Line_Seller_Note
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.0, ?, ?, 'IN_TRANSIT', ?)
                             """, (
                                 pending_id, ln['ingredient_id'], ln['ingredient_name'], ln['base_unit'],
                                 ln['purchase_unit'], ln['pack_size'], ln['default_pack_size'],
-                                ln['ordered_packs'], ln['discount_pct'], ln['net_line_cost']
+                                ln['ordered_packs'], ln['discount_pct'], ln['net_line_cost'],
+                                ln['line_seller_note']
                             ))
                         conn.commit()
                     finally:
                         conn.close()
 
-                    # Lock-safe: post prepaid expenses AFTER closing SQLite connection
                     cost_price_col = 'Cost_Per_Unit' if 'Cost_Per_Unit' in ingredients_df.columns else 'Cost_Price'
                     if is_prepaid == 1:
                         _post_delivery_expenses(
@@ -619,16 +729,16 @@ def web_inventory_tab(username):
                             ref_prefix=f"Prepaid In-Transit {pending_id}"
                         )
                         total_outflow = round(staged_total_net + shipping_fee + transfer_fee, 2)
-                        pay_note = f"Prepaid expense of PHP {total_outflow:,.2f} recorded today (will NOT double-count when parcel arrives)."
+                        pay_note = f"Prepaid expense of PHP {total_outflow:,.2f} recorded today (will NOT double-count as parcels arrive)."
                     else:
-                        pay_note = "COD / Pay-on-Arrival selected (PHP 0.00 expense logged today; expense will post automatically when you mark it arrived)."
+                        pay_note = "COD / Pay-on-Arrival selected (PHP 0.00 expense logged today; each parcel's expense posts as it arrives)."
 
                     packs_disp = int(staged_total_packs) if staged_total_packs % 1 == 0 else round(staged_total_packs, 2)
                     feedback_msg = f"Logged In-Transit Order {pending_id} from {supplier} ({len(staged_lines)} item(s), {packs_disp:,} packs). Stock is untouched until arrival. {pay_note}"
                     alert_type = "info"
                     return redirect(f"/portal/{username}/inventory?type={current_type}&msg={quote(feedback_msg)}&alert_type={alert_type}")
 
-                # BRANCH B: ARRIVED NOW (IMMEDIATE STOCK INTAKE + WAC + EXPENSES)
+                # BRANCH B: ARRIVED NOW
                 meta_notes = f"Supplier: {supplier} (Rec'd by: {received_by}) | Pay-Method: {payment_method} | Notes: {delivery_notes}".strip(" | Notes: ")
                 ingredients_df, audit_ledger_df, logged_count, total_packs_received, total_delivery_expense, item_summaries, cost_price_col = _apply_stock_intake_lines(
                     ingredients_df, audit_ledger_df, parsed_entries, date_str, meta_notes
@@ -666,7 +776,7 @@ def web_inventory_tab(username):
                     feedback_msg = f"Success: Processed delivery for {logged_count} line item(s) ({total_packs_disp:,} total packs/units) from supplier: {supplier}. Net invoice total of PHP {total_delivery_expense:,.2f} pushed to accounting.{extra_str}"
                     alert_type = "success"
 
-            # 1B. CONFIRM ARRIVAL OF AN IN-TRANSIT PENDING DELIVERY
+            # 1B. TRUE PARTIAL OR FULL ARRIVAL CONFIRMATION FOR AN IN-TRANSIT / PARTIAL DELIVERY
             elif action == 'confirm_pending_delivery':
                 pending_id = _clean_text(request.form.get('pending_id'), '')
                 received_by = _clean_text(request.form.get('received_by'), session.get('staff_username', username)) or username
@@ -678,6 +788,7 @@ def web_inventory_tab(username):
                 item_row_ids = request.form.getlist('item_row_id[]')
                 actual_qtys = request.form.getlist('actual_qty[]')
                 actual_net_costs = request.form.getlist('actual_net_cost[]')
+                cancel_row_ids = {int(_safe_float(x, 0)) for x in request.form.getlist('cancel_row_id[]') if int(_safe_float(x, 0)) > 0}
 
                 if not pending_id:
                     return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Pending delivery ID is required.')}")
@@ -691,8 +802,8 @@ def web_inventory_tab(username):
                     if not pd_row:
                         err_txt = f"Pending delivery {pending_id} not found."
                         return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote(err_txt)}")
-                    current_pd_status = str(pd_row['Status'])
-                    if current_pd_status.upper() != 'IN_TRANSIT':
+                    current_pd_status = str(pd_row['Status']).upper()
+                    if current_pd_status not in ('IN_TRANSIT', 'PARTIAL'):
                         err_txt = f"Order {pending_id} was already marked {current_pd_status}."
                         return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote(err_txt)}")
 
@@ -705,10 +816,11 @@ def web_inventory_tab(username):
                 supplier = _clean_text(pd_dict.get('Supplier'), 'Supplier')
                 orig_notes = _clean_text(pd_dict.get('Delivery_Notes'), '')
                 payment_method = recv_payment_method or _clean_text(pd_dict.get('Payment_Method'), 'Cash')
-                expense_already_logged = (int(_safe_float(pd_dict.get('Expense_Logged'), 0)) == 1)
+                is_prepaid_order = (int(_safe_float(pd_dict.get('Is_Prepaid'), 0)) == 1) or (int(_safe_float(pd_dict.get('Expense_Logged'), 0)) == 1)
 
-                shipping_fee = round(max(0.0, _safe_float(recv_shipping_fee_raw, _safe_float(pd_dict.get('Shipping_Fee'), 0.0))), 2) if recv_shipping_fee_raw is not None else round(_safe_float(pd_dict.get('Shipping_Fee'), 0.0), 2)
-                transfer_fee = round(max(0.0, _safe_float(recv_transfer_fee_raw, _safe_float(pd_dict.get('Transfer_Fee'), 0.0))), 2) if recv_transfer_fee_raw is not None else round(_safe_float(pd_dict.get('Transfer_Fee'), 0.0), 2)
+                # For COD parcels, shipping/transfer fees apply to THIS arriving parcel
+                parcel_shipping_fee = round(max(0.0, _safe_float(recv_shipping_fee_raw, 0.0)), 2) if (not is_prepaid_order and recv_shipping_fee_raw is not None) else 0.0
+                parcel_transfer_fee = round(max(0.0, _safe_float(recv_transfer_fee_raw, 0.0)), 2) if (not is_prepaid_order and recv_transfer_fee_raw is not None) else 0.0
 
                 override_map = {}
                 for rid_s, aq_s, ac_s in zip(item_row_ids, actual_qtys, actual_net_costs):
@@ -720,62 +832,101 @@ def web_inventory_tab(username):
                         )
 
                 arrival_entries = []
-                received_by_row_id = {}
+                row_updates = {}
+                cancelled_now_count = 0
+
                 for d_item in db_items:
                     rid = int(d_item['Item_Row_ID'])
-                    ord_packs = _safe_float(d_item.get('Ordered_Packs'), 0.0)
-                    ord_cost = _safe_float(d_item.get('Net_Line_Cost'), 0.0)
-                    if rid in override_map:
-                        act_packs, act_cost = override_map[rid]
-                    else:
-                        act_packs, act_cost = ord_packs, ord_cost
+                    cur_l_status = _clean_text(d_item.get('Line_Status'), 'IN_TRANSIT').upper()
+                    if cur_l_status in ('RECEIVED', 'CANCELLED'):
+                        continue
 
-                    received_by_row_id[rid] = (act_packs, act_cost)
-                    if act_packs > 0:
+                    ord_packs = _safe_float(d_item.get('Ordered_Packs'), 0.0)
+                    prev_rec = max(0.0, _safe_float(d_item.get('Received_Packs'), 0.0))
+                    rem_packs = max(0.0, ord_packs - prev_rec)
+
+                    if rid in cancel_row_ids:
+                        row_updates[rid] = (prev_rec, 'CANCELLED')
+                        cancelled_now_count += 1
+                        continue
+
+                    if rid in override_map:
+                        arriving_now, arriving_cost = override_map[rid]
+                    else:
+                        arriving_now, arriving_cost = 0.0, 0.0
+
+                    if arriving_now > 1e-6:
+                        new_rec = round(prev_rec + arriving_now, 4)
+                        new_l_status = 'RECEIVED' if new_rec >= ord_packs - 1e-6 else 'PARTIAL'
+                        row_updates[rid] = (new_rec, new_l_status)
                         arrival_entries.append({
                             'ingredient_id': str(d_item['Ingredient_ID']).strip(),
-                            'packs_received': act_packs,
-                            'net_line_cost': act_cost,
+                            'packs_received': arriving_now,
+                            'net_line_cost': arriving_cost,
                             'discount_pct': _safe_float(d_item.get('Discount_Pct'), 0.0),
                             'pack_size': _safe_float(d_item.get('Pack_Size'), 1.0),
+                            'line_seller_note': _clean_text(d_item.get('Line_Seller_Note'), ''),
                         })
 
-                if not arrival_entries:
-                    return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('All received quantities are 0. Enter arrived quantities or click Cancel Order instead.')}")
+                if not arrival_entries and cancelled_now_count == 0:
+                    return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Check at least one item arriving now (qty > 0) or mark an out-of-stock item to cancel.')}")
 
-                combined_notes = " | ".join([n for n in [orig_notes, recv_notes] if n])
-                pay_tag = "Prepaid Online" if expense_already_logged else f"COD ({payment_method})"
-                meta_notes = f"Arrived {pending_id} | Supplier: {supplier} (Rec'd by: {received_by}) | {pay_tag}" + (f" | Notes: {combined_notes}" if combined_notes else "")
+                logged_count = 0
+                total_packs_received = 0.0
+                total_delivery_expense = 0.0
+                item_summaries = []
+                cost_price_col = 'Cost_Per_Unit'
 
-                ingredients_df, audit_ledger_df, logged_count, total_packs_received, total_delivery_expense, item_summaries, cost_price_col = _apply_stock_intake_lines(
-                    ingredients_df, audit_ledger_df, arrival_entries, date_str, meta_notes
-                )
+                if arrival_entries:
+                    combined_notes = " | ".join([n for n in [orig_notes, recv_notes] if n])
+                    pay_tag = "Prepaid Online" if is_prepaid_order else f"COD ({payment_method})"
+                    meta_notes = f"Arrived {pending_id} | Supplier: {supplier} (Rec'd by: {received_by}) | {pay_tag}" + (f" | Notes: {combined_notes}" if combined_notes else "")
 
+                    ingredients_df, audit_ledger_df, logged_count, total_packs_received, total_delivery_expense, item_summaries, cost_price_col = _apply_stock_intake_lines(
+                        ingredients_df, audit_ledger_df, arrival_entries, date_str, meta_notes
+                    )
+                    if logged_count > 0:
+                        client_db.save_tab('Ingredients', ingredients_df)
+                        client_db.save_tab('Inventory_Audit_Log', audit_ledger_df)
+
+                # Persist line-level Received_Packs & Line_Status, and compute whether parent order stays PARTIAL or closes as RECEIVED
+                conn = sqlite3.connect(client_db_path, timeout=20.0)
+                conn.row_factory = sqlite3.Row
+                try:
+                    cursor = conn.cursor()
+                    for rid, (new_rec, new_l_status) in row_updates.items():
+                        cursor.execute(
+                            "UPDATE Pending_Delivery_Items SET Received_Packs = ?, Line_Status = ? WHERE Item_Row_ID = ?",
+                            (new_rec, new_l_status, rid)
+                        )
+
+                    cursor.execute("SELECT * FROM Pending_Delivery_Items WHERE Pending_ID = ?", (pending_id,))
+                    updated_lines = [dict(r) for r in cursor.fetchall()]
+                    still_open = [ln for ln in updated_lines if str(ln.get('Line_Status', '')).upper() in ('IN_TRANSIT', 'PARTIAL')]
+                    any_received_ever = any(_safe_float(ln.get('Received_Packs'), 0.0) > 1e-6 for ln in updated_lines)
+
+                    if not still_open:
+                        new_parent_status = 'RECEIVED' if any_received_ever else 'CANCELLED'
+                        new_expense_logged = 1 if (is_prepaid_order or new_parent_status == 'RECEIVED') else 0
+                    else:
+                        new_parent_status = 'PARTIAL'
+                        new_expense_logged = 1 if is_prepaid_order else 0
+
+                    cursor.execute("""
+                        UPDATE Pending_Deliveries
+                        SET Status = ?, Received_At = ?, Received_By = ?, Payment_Method = ?, Expense_Logged = ?
+                        WHERE Pending_ID = ?
+                    """, (new_parent_status, now_ts, received_by, payment_method, new_expense_logged, pending_id))
+                    conn.commit()
+                    remaining_open_count = len(still_open)
+                finally:
+                    conn.close()
+
+                # Post COD expense ONLY for this arriving parcel (Prepaid already expensed at checkout — zero double-counting)
+                exp_note = ""
                 if logged_count > 0:
-                    client_db.save_tab('Ingredients', ingredients_df)
-                    client_db.save_tab('Inventory_Audit_Log', audit_ledger_df)
-
-                    # Mark pending delivery RECEIVED and record actual received quantities
-                    conn = sqlite3.connect(client_db_path, timeout=20.0)
-                    try:
-                        cursor = conn.cursor()
-                        for rid, (act_packs, act_cost) in received_by_row_id.items():
-                            cursor.execute(
-                                "UPDATE Pending_Delivery_Items SET Received_Packs = ?, Net_Line_Cost = ? WHERE Item_Row_ID = ?",
-                                (act_packs, round(act_cost, 2), rid)
-                            )
-                        cursor.execute("""
-                            UPDATE Pending_Deliveries
-                            SET Status = 'RECEIVED', Received_At = ?, Received_By = ?,
-                                Payment_Method = ?, Total_Net_Cost = ?, Shipping_Fee = ?, Transfer_Fee = ?,
-                                Expense_Logged = 1
-                            WHERE Pending_ID = ?
-                        """, (now_ts, received_by, payment_method, total_delivery_expense, shipping_fee, transfer_fee, pending_id))
-                        conn.commit()
-                    finally:
-                        conn.close()
-
-                    if not expense_already_logged:
+                    if not is_prepaid_order:
+                        combined_notes = " | ".join([n for n in [orig_notes, recv_notes] if n])
                         _post_delivery_expenses(
                             client_db=client_db,
                             date_str=date_str,
@@ -784,20 +935,29 @@ def web_inventory_tab(username):
                             payment_method=payment_method,
                             delivery_notes=combined_notes,
                             total_delivery_expense=total_delivery_expense,
-                            shipping_fee=shipping_fee,
-                            transfer_fee=transfer_fee,
+                            shipping_fee=parcel_shipping_fee,
+                            transfer_fee=parcel_transfer_fee,
                             item_summaries=item_summaries,
                             cost_price_col=cost_price_col,
-                            ref_prefix=f"Arrived {pending_id}"
+                            ref_prefix=f"Arrived Parcel {pending_id}"
                         )
-                        total_outflow = round(total_delivery_expense + shipping_fee + transfer_fee, 2)
-                        exp_note = f" COD expense of PHP {total_outflow:,.2f} posted to accounting."
+                        total_outflow = round(total_delivery_expense + parcel_shipping_fee + parcel_transfer_fee, 2)
+                        exp_note = f" COD parcel expense of PHP {total_outflow:,.2f} posted to accounting."
                     else:
-                        exp_note = " Prepaid expense was already recorded at checkout (no duplicate expense added)."
+                        exp_note = " Prepaid expense was already logged at checkout (no duplicate expense added)."
 
-                    total_packs_disp = int(total_packs_received) if total_packs_received % 1 == 0 else round(total_packs_received, 2)
-                    feedback_msg = f"Arrival Confirmed ({pending_id}): Added {logged_count} line item(s) ({total_packs_disp:,} packs/units) from {supplier} to base stock and updated WAC.{exp_note}"
+                total_packs_disp = int(total_packs_received) if total_packs_received % 1 == 0 else round(total_packs_received, 2)
+                cancel_part = f" Cancelled {cancelled_now_count} unavailable item(s)." if cancelled_now_count > 0 else ""
+
+                if new_parent_status == 'PARTIAL':
+                    feedback_msg = f"Partial Parcel Received ({pending_id}): Added {logged_count} line(s) ({total_packs_disp:,} packs) from {supplier} to stock & WAC.{cancel_part} {remaining_open_count} item(s) remain in transit.{exp_note}"
+                    alert_type = "info"
+                elif new_parent_status == 'RECEIVED':
+                    feedback_msg = f"Order Complete ({pending_id}): Added {logged_count} line(s) ({total_packs_disp:,} packs) from {supplier} to base stock & WAC.{cancel_part} All items settled.{exp_note}"
                     alert_type = "success"
+                else:
+                    feedback_msg = f"Order {pending_id} closed as Cancelled.{cancel_part}"
+                    alert_type = "warning"
 
             # 2. DUAL-INPUT PROPORTIONAL YIELD KITCHEN PREP ENGINE
             elif action == 'log_production_prep':
@@ -1004,7 +1164,7 @@ def web_inventory_tab(username):
                     feedback_msg = "Waste Log Complete: Deducted stock components successfully."
                     alert_type = "warning"
 
-            # 4. PROCESS PHYSICAL RECONCILIATION AUDITS (MANAGERS / OWNERS ONLY)
+            # 4. PROCESS PHYSICAL RECONCILIATION AUDITS
             elif action == 'reconcile_stock':
                 ing_ids = request.form.getlist('ingredient_id[]')
                 quantities = request.form.getlist('quantity[]')
@@ -1064,7 +1224,7 @@ def web_inventory_tab(username):
             msg_encoded = quote(str(feedback_msg)) if feedback_msg else ''
             return redirect(f"/portal/{username}/inventory?type={current_type}&msg={msg_encoded}&alert_type={quote(str(alert_type))}")
 
-    # ===== GET METHOD: RENDER DATA LAYOUT FILTERS =====
+    # ===== GET METHOD =====
     inventory_df = client_db.get_inventory_status()
     products_df = client_db.get_all_products()
     station_map = get_inventory_station_map(client_db_path)
@@ -1382,7 +1542,6 @@ def print_inventory_forms(username):
                 'has_items': len(grouped_items) > 0
             })
 
-    # Build master item roster for Stock Order Form & Stock Receiving Form (with Station tags & Brand display)
     order_items = []
     order_categories = []
     if form_type in ['stock_order', 'stock_receiving']:

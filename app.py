@@ -861,7 +861,7 @@ def client_portal(username):
             d_cur.execute("""
                 SELECT Order_Date, Created_At, Grand_Total, Total_COGS, Status
                 FROM Dist_Orders
-                WHERE Status IN ('Confirmed', 'Delivered')
+                WHERE Status IN ('Confirmed', 'Partially Delivered', 'Delivered')
             """)
             dist_rows = d_cur.fetchall()
             for o_date, c_at, g_total, t_cogs, _status in dist_rows:

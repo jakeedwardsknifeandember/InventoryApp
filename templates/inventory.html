@@ -235,7 +235,7 @@
     </div>
     {% endif %}
 
-    <!-- INCOMING / IN-TRANSIT ONLINE DELIVERIES TRACKER (SHOPEE / LAZADA / PRE-ORDERED SUPPLIES) -->
+    <!-- INCOMING / IN-TRANSIT ONLINE DELIVERIES TRACKER (SUPPORTS TRUE PARTIAL PARCEL RECEIVING & PER-LINE STORE/CANCEL) -->
     {% if pending_deliveries and pending_deliveries|length > 0 %}
     <div class="transit-panel shadow-sm">
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -244,7 +244,7 @@
                     Incoming / In-Transit Deliveries ({{ pending_deliveries|length }})
                 </h5>
                 <small class="high-contrast-muted">
-                    Ordered supplies not yet added to warehouse stock. Click <strong>Mark Arrived</strong> once the parcel arrives to add items to inventory and update WAC.
+                    Multi-store Shopee / Lazada parcels stay open as <strong>PARTIAL</strong> until every item arrives. Click <strong>Receive Parcel</strong> to check off only the items that arrived today.
                 </small>
             </div>
             <button type="button" class="btn btn-sm btn-outline-info fw-bold" data-bs-toggle="modal" data-bs-target="#receiveStockModal" onclick="openReceiveModalInMode('IN_TRANSIT')">
@@ -257,9 +257,9 @@
                     <tr>
                         <th>Ref / Order Date</th>
                         <th>Supplier / Platform</th>
-                        <th>Items Ordered</th>
+                        <th>Items &amp; Parcel Progress</th>
                         <th class="text-center">Payment Status</th>
-                        <th class="text-end">Total Outlay</th>
+                        <th class="text-end">Remaining / Total</th>
                         <th class="text-end">Actions</th>
                     </tr>
                 </thead>
@@ -267,7 +267,12 @@
                     {% for pd in pending_deliveries %}
                     <tr>
                         <td class="font-monospace small">
-                            <div class="fw-bold text-info">{{ pd.Pending_ID }}</div>
+                            <div class="fw-bold text-info">
+                                {{ pd.Pending_ID }}
+                                {% if pd.Status == 'PARTIAL' %}
+                                <span class="badge bg-warning text-dark ms-1" style="font-size: 9.5px;">PARTIAL ({{ pd.open_line_count }} left)</span>
+                                {% endif %}
+                            </div>
                             <div class="high-contrast-muted">Ordered: {{ pd.Order_Date }}</div>
                             {% if pd.Expected_Date %}
                             <div class="text-warning">ETA: {{ pd.Expected_Date }}</div>
@@ -281,15 +286,39 @@
                         </td>
                         <td class="small">
                             {% for ln in pd.lines %}
-                            <div>
-                                <span class="font-monospace text-info fw-bold">{{ "{:g}".format(ln.Ordered_Packs) }}x</span>
-                                <span class="text-white">{{ ln.Ingredient_Name }}</span>
-                                <span class="high-contrast-muted font-monospace">(+{{ "{:g}".format(ln.Incoming_Base_Qty) }} {{ ln.Base_Unit }})</span>
+                            <div class="d-flex align-items-center justify-content-between gap-2 py-1" style="border-bottom: 1px solid #252538;">
+                                <div>
+                                    {% if ln.Line_Status == 'RECEIVED' %}
+                                        <span class="badge bg-success me-1" style="font-size: 9px;">Rec'd</span>
+                                        <span class="high-contrast-muted text-decoration-line-through">{{ "{:g}".format(ln.Ordered_Packs) }}x {{ ln.Ingredient_Name }}</span>
+                                    {% elif ln.Line_Status == 'CANCELLED' %}
+                                        <span class="badge bg-secondary me-1" style="font-size: 9px;">Cancelled</span>
+                                        <span class="high-contrast-muted text-decoration-line-through">{{ "{:g}".format(ln.Ordered_Packs) }}x {{ ln.Ingredient_Name }}</span>
+                                    {% elif ln.Line_Status == 'PARTIAL' %}
+                                        <span class="badge bg-warning text-dark me-1" style="font-size: 9px;">{{ "{:g}".format(ln.Received_Packs) }}/{{ "{:g}".format(ln.Ordered_Packs) }}</span>
+                                        <span class="text-white fw-bold">{{ ln.Ingredient_Name }}</span>
+                                        <span class="text-info font-monospace">({{ "{:g}".format(ln.Remaining_Packs) }} left / +{{ "{:g}".format(ln.Incoming_Base_Qty) }} {{ ln.Base_Unit }})</span>
+                                    {% else %}
+                                        <span class="font-monospace text-info fw-bold">{{ "{:g}".format(ln.Ordered_Packs) }}x</span>
+                                        <span class="text-white">{{ ln.Ingredient_Name }}</span>
+                                        <span class="high-contrast-muted font-monospace">(+{{ "{:g}".format(ln.Incoming_Base_Qty) }} {{ ln.Base_Unit }})</span>
+                                    {% endif %}
+                                    {% if ln.Line_Seller_Note %}
+                                        <span class="badge bg-dark border border-secondary ms-1" style="font-size: 9.5px; color: #7dd3fc;">{{ ln.Line_Seller_Note }}</span>
+                                    {% endif %}
+                                </div>
+                                {% if ln.Line_Status in ('IN_TRANSIT', 'PARTIAL') %}
+                                <form method="post" action="/portal/{{ username }}/inventory?type={{ current_type }}" class="d-inline m-0" onsubmit="return confirm('Cancel only {{ ln.Ingredient_Name }} on {{ pd.Pending_ID }}? Other items stay in transit.');">
+                                    <input type="hidden" name="action_type" value="cancel_pending_delivery_item">
+                                    <input type="hidden" name="item_row_id" value="{{ ln.Item_Row_ID }}">
+                                    <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-1" style="font-size: 10px; line-height: 1.2;" title="Cancel this item only">&times;</button>
+                                </form>
+                                {% endif %}
                             </div>
                             {% endfor %}
                         </td>
                         <td class="text-center">
-                            {% if pd.Expense_Logged == 1 %}
+                            {% if pd.Is_Prepaid == 1 or pd.Expense_Logged == 1 %}
                                 <span class="badge bg-success">Prepaid</span>
                                 <div class="small high-contrast-muted" style="font-size: 10px;">{{ pd.Payment_Method }} (Exp. Logged)</div>
                             {% else %}
@@ -298,7 +327,12 @@
                             {% endif %}
                         </td>
                         <td class="text-end font-monospace">
-                            <div class="fw-bold text-white">PHP {{ "{:,.2f}".format(pd.Total_Net_Cost) }}</div>
+                            {% if pd.Status == 'PARTIAL' %}
+                                <div class="fw-bold text-warning">PHP {{ "{:,.2f}".format(pd.remaining_net_cost) }}</div>
+                                <div class="small high-contrast-muted" style="font-size: 10px;">of PHP {{ "{:,.2f}".format(pd.Total_Net_Cost) }}</div>
+                            {% else %}
+                                <div class="fw-bold text-white">PHP {{ "{:,.2f}".format(pd.Total_Net_Cost) }}</div>
+                            {% endif %}
                             {% if pd.Shipping_Fee > 0 or pd.Transfer_Fee > 0 %}
                             <div class="small text-warning" style="font-size: 10.5px;">
                                 {% if pd.Shipping_Fee > 0 %}+Ship {{ "{:,.2f}".format(pd.Shipping_Fee) }}{% endif %}
@@ -312,9 +346,9 @@
                                     class="btn btn-sm btn-success fw-bold py-1 px-2"
                                     data-pending-id="{{ pd.Pending_ID }}"
                                     onclick="openConfirmArrivalModal(this.dataset.pendingId)">
-                                Mark Arrived
+                                Receive Parcel
                             </button>
-                            <form method="post" action="/portal/{{ username }}/inventory?type={{ current_type }}" class="d-inline" onsubmit="return confirm('Cancel in-transit order {{ pd.Pending_ID }} ({{ pd.Supplier }})? Zero warehouse stock will be modified.');">
+                            <form method="post" action="/portal/{{ username }}/inventory?type={{ current_type }}" class="d-inline" onsubmit="return confirm('Cancel remaining unreceived items on {{ pd.Pending_ID }} ({{ pd.Supplier }})?');">
                                 <input type="hidden" name="action_type" value="cancel_pending_delivery">
                                 <input type="hidden" name="pending_id" value="{{ pd.Pending_ID }}">
                                 <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2 fw-bold">Cancel</button>
@@ -661,7 +695,10 @@
                                 <div class="col-md-1 text-end align-self-end">
                                     <button type="button" class="btn btn-outline-danger border-secondary w-100" onclick="removeDeliveryRowItem(this)">X</button>
                                 </div>
-                                <div class="col-12 mt-1">
+                                <div class="col-md-5 mt-1 delivery-seller-note-wrap d-none">
+                                    <input type="text" name="item_seller_note[]" placeholder="Optional Store / Tracking # (e.g. Top Creamery - SPX #1234)" class="form-control form-control-sm bg-dark text-info border-secondary delivery-seller-note" style="font-size: 11.5px;">
+                                </div>
+                                <div class="col mt-1">
                                     <div class="delivery-calc-summary text-info small" style="font-size: 11.5px; font-weight: 600;"></div>
                                 </div>
                             </div>
@@ -708,7 +745,7 @@
     </div>
 </div>
 
-<!-- CONFIRM ARRIVAL OF IN-TRANSIT DELIVERY MODAL -->
+<!-- CONFIRM ARRIVAL OF IN-TRANSIT / PARTIAL DELIVERY MODAL -->
 <div class="modal fade" id="confirmArrivalModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content modal-custom-content shadow-lg" style="border-color: #10b981;">
@@ -718,7 +755,7 @@
 
                 <div class="modal-custom-header d-flex justify-content-between align-items-center" style="background: #14221d;">
                     <div>
-                        <h5 class="fw-bold m-0 text-success" id="arrivalModalTitle">Confirm Delivery Arrival &amp; Add to Stock</h5>
+                        <h5 class="fw-bold m-0 text-success" id="arrivalModalTitle">Receive Arrived Parcel &amp; Add to Stock</h5>
                         <small class="high-contrast-muted" id="arrivalModalSubtitle"></small>
                     </div>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
@@ -733,15 +770,15 @@
                             <input type="text" name="received_by" id="arrivalReceivedByInput" required value="{{ session.get('staff_username', '') }}" placeholder="Staff name" class="form-control form-control-sm bg-dark text-white border-secondary">
                         </div>
                         <div class="col-md-7">
-                            <label class="form-label-custom">Arrival QC / Condition Notes:</label>
-                            <input type="text" name="arrival_notes" id="arrivalNotesInput" placeholder="e.g. Complete & sealed, 1 bottle leaked (adjusted qty)" class="form-control form-control-sm bg-dark text-white border-secondary">
+                            <label class="form-label-custom">Parcel QC / Condition Notes:</label>
+                            <input type="text" name="arrival_notes" id="arrivalNotesInput" placeholder="e.g. Store A parcel arrived sealed; Store B still in transit" class="form-control form-control-sm bg-dark text-white border-secondary">
                         </div>
                     </div>
 
-                    <!-- COD-ONLY PAYMENT & FEE FINALIZATION ROW -->
+                    <!-- COD-ONLY PAYMENT & FEE FINALIZATION ROW FOR THIS ARRIVING PARCEL -->
                     <div id="arrivalCodFieldsRow" class="row g-3 mb-3 p-2 rounded d-none" style="background: #161622; border: 1px solid #f59e0b55;">
                         <div class="col-md-4">
-                            <label class="form-label-custom text-warning">COD Payment Method:</label>
+                            <label class="form-label-custom text-warning">COD Payment Method (This Parcel):</label>
                             <select name="payment_method" id="arrivalPayMethodSelect" class="form-select form-select-sm bg-dark text-white border-warning fw-bold">
                                 <option value="Cash">Cash on Delivery (COD)</option>
                                 <option value="GCash">GCash</option>
@@ -752,7 +789,7 @@
                             </select>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label-custom text-info">Shipping / Courier Fee (PHP):</label>
+                            <label class="form-label-custom text-info">Parcel Shipping / Courier Fee (PHP):</label>
                             <input type="number" step="0.01" min="0" name="shipping_fee" id="arrivalShippingFeeInput" value="0.00" class="form-control form-control-sm bg-dark text-info border-secondary font-monospace fw-bold" oninput="recalcArrivalTotals()">
                         </div>
                         <div class="col-md-4">
@@ -761,15 +798,27 @@
                         </div>
                     </div>
 
+                    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                        <small class="text-info fw-bold">
+                            Check only the items inside today's parcel. Unchecked items stay <strong>In-Transit</strong> so you can receive them when their courier arrives!
+                        </small>
+                        <div class="d-flex gap-1">
+                            <button type="button" class="btn btn-xs btn-outline-success py-0 px-2 fw-bold" style="font-size: 11px;" onclick="setAllArrivalChecks(true)">Check All Remaining</button>
+                            <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-bold" style="font-size: 11px;" onclick="setAllArrivalChecks(false)">Uncheck All</button>
+                        </div>
+                    </div>
+
                     <div class="table-responsive mb-3">
                         <table class="table table-dark table-sm transit-table m-0">
                             <thead>
                                 <tr>
-                                    <th>Item &amp; Pack Content</th>
-                                    <th class="text-center">Ordered Qty</th>
-                                    <th class="text-center" style="width: 150px;">Actual Arrived Qty</th>
+                                    <th style="width: 44px;" class="text-center">Arrived</th>
+                                    <th>Item, Pack Content &amp; Store</th>
+                                    <th class="text-center">Ord / Rec'd</th>
+                                    <th class="text-center" style="width: 140px;">Arriving Now Qty</th>
                                     <th class="text-end">Base Stock to Add</th>
-                                    <th class="text-end" style="width: 170px;">Actual Net Line Cost</th>
+                                    <th class="text-end" style="width: 165px;">Arriving Net Cost</th>
+                                    <th class="text-center" style="width: 75px;">Cancel</th>
                                 </tr>
                             </thead>
                             <tbody id="arrivalItemsTbody"></tbody>
@@ -778,17 +827,21 @@
 
                     <div class="delivery-totals-strip">
                         <div class="row g-2 align-items-center font-monospace">
-                            <div class="col-6 col-md-4">
-                                <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Total Arrived Packs</div>
+                            <div class="col-6 col-md-3">
+                                <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Arriving Packs Now</div>
                                 <div class="text-info fw-bold fs-6" id="arrivalTotalPacksDisplay">0</div>
                             </div>
-                            <div class="col-6 col-md-4">
-                                <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Arrived Items Net Cost</div>
+                            <div class="col-6 col-md-3">
+                                <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Arriving Net Cost</div>
                                 <div class="text-white fw-bold fs-6" id="arrivalTotalNetDisplay">PHP 0.00</div>
                             </div>
-                            <div class="col-12 col-md-4 text-md-end">
-                                <div class="text-success fw-bold" style="font-size: 10.5px; text-transform: uppercase;" id="arrivalFooterLabel">Expense Impact on Confirm</div>
+                            <div class="col-6 col-md-3">
+                                <div class="text-success fw-bold" style="font-size: 10.5px; text-transform: uppercase;" id="arrivalFooterLabel">Expense Impact Today</div>
                                 <div class="text-success fw-bold fs-6" id="arrivalExpenseImpactDisplay">PHP 0.00</div>
+                            </div>
+                            <div class="col-6 col-md-3 text-md-end">
+                                <div class="high-contrast-muted" style="font-size: 10.5px; text-transform: uppercase;">Order Status After Save</div>
+                                <div class="fw-bold small" id="arrivalStatusPreviewDisplay">—</div>
                             </div>
                         </div>
                     </div>
@@ -796,7 +849,7 @@
 
                 <div class="modal-custom-footer text-end">
                     <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-success fw-bold px-4">Confirm Arrival &amp; Add to Base Stock</button>
+                    <button type="submit" id="confirmArrivalSubmitBtn" class="btn btn-sm btn-success fw-bold px-4">Confirm Parcel Arrival &amp; Add to Base Stock</button>
                 </div>
             </form>
         </div>
@@ -1638,7 +1691,7 @@ function togglePrintModalOptions() {
 }
 
 // ==========================================
-// 0. IN-TRANSIT ONLINE ORDERS & ARRIVAL CONFIRMATION
+// 0. IN-TRANSIT ONLINE ORDERS & TRUE PARTIAL PARCEL RECEIVING
 // ==========================================
 function openReceiveModalInMode(mode) {
     const statusSel = document.getElementById('delivStatusSelect');
@@ -1667,6 +1720,10 @@ function toggleReceiveTransitMode() {
     if (etaCol) etaCol.classList.toggle('d-none', !isTransit);
     if (hint) hint.classList.toggle('d-none', !isTransit);
 
+    document.querySelectorAll('#modalReceiveRowsContainer .delivery-seller-note-wrap').forEach(el => {
+        el.classList.toggle('d-none', !isTransit);
+    });
+
     if (heading) {
         heading.textContent = isTransit
             ? 'Log Online / In-Transit Supply Order (Not Arrived Yet)'
@@ -1674,7 +1731,7 @@ function toggleReceiveTransitMode() {
     }
     if (subheading) {
         subheading.textContent = isTransit
-            ? 'Record Shopee, Lazada, or pre-ordered items now without adding them to warehouse stock until the parcel arrives.'
+            ? 'Record multi-store Shopee / Lazada orders now without adding to stock. Receive each store parcel separately as it arrives.'
             : 'Log arrived stock immediately or switch to In-Transit for online orders still on the way.';
     }
     if (submitBtn) {
@@ -1697,14 +1754,14 @@ function openConfirmArrivalModal(pendingId) {
     activeArrivalOrder = order;
 
     document.getElementById('arrivalPendingIdInput').value = order.Pending_ID;
-    document.getElementById('arrivalModalTitle').textContent = `Confirm Arrival — ${order.Pending_ID} (${order.Supplier})`;
+    document.getElementById('arrivalModalTitle').textContent = `Receive Parcel — ${order.Pending_ID} (${order.Supplier})`;
     document.getElementById('arrivalModalSubtitle').textContent =
         `Ordered: ${order.Order_Date}` +
         (order.Expected_Date ? ` | ETA: ${order.Expected_Date}` : '') +
         (order.Delivery_Notes ? ` | Ref: ${order.Delivery_Notes}` : '');
     document.getElementById('arrivalNotesInput').value = '';
 
-    const isPrepaidLogged = Number(order.Expense_Logged || 0) === 1;
+    const isPrepaidOrder = (Number(order.Is_Prepaid || 0) === 1) || (Number(order.Expense_Logged || 0) === 1);
     const banner = document.getElementById('arrivalPaymentBanner');
     const codRow = document.getElementById('arrivalCodFieldsRow');
     const payMethodSel = document.getElementById('arrivalPayMethodSelect');
@@ -1719,19 +1776,19 @@ function openConfirmArrivalModal(pendingId) {
         });
         payMethodSel.value = matched ? storedMethod : 'Cash';
     }
-    if (shipInp) shipInp.value = Number(order.Shipping_Fee || 0).toFixed(2);
-    if (feeInp) feeInp.value = Number(order.Transfer_Fee || 0).toFixed(2);
+    if (shipInp) shipInp.value = (order.Status === 'PARTIAL') ? '0.00' : Number(order.Shipping_Fee || 0).toFixed(2);
+    if (feeInp) feeInp.value = (order.Status === 'PARTIAL') ? '0.00' : Number(order.Transfer_Fee || 0).toFixed(2);
 
-    if (isPrepaidLogged) {
+    if (isPrepaidOrder) {
         if (banner) {
             banner.className = 'alert alert-success py-2 px-3 small fw-bold mb-3';
-            banner.innerHTML = `Prepaid Online (${escapeHtml(order.Payment_Method || 'Prepaid')}): Expense of PHP ${Number(order.Total_Cash_Outlay || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} was already logged at checkout. Confirming arrival will add stock and update WAC <u>without</u> creating a duplicate expense.`;
+            banner.innerHTML = `Prepaid Online (${escapeHtml(order.Payment_Method || 'Prepaid')}): Expense was already logged at checkout. Each partial parcel arrival adds stock &amp; updates WAC <u>without</u> creating any duplicate expense.`;
         }
         if (codRow) codRow.classList.add('d-none');
     } else {
         if (banner) {
             banner.className = 'alert alert-warning py-2 px-3 small fw-bold mb-3';
-            banner.innerHTML = `Cash on Delivery (COD): No expense was logged when ordered. Confirming arrival will add stock, update WAC, and post the Supplier Deliveries expense (plus any Shipping/Transfer fees below) today.`;
+            banner.innerHTML = `Cash on Delivery (COD): Only the items checked as arriving in <u>this</u> parcel (plus this parcel's courier/transfer fee below) will post to Expenses today.`;
         }
         if (codRow) codRow.classList.remove('d-none');
     }
@@ -1741,32 +1798,63 @@ function openConfirmArrivalModal(pendingId) {
 
     (order.lines || []).forEach(ln => {
         const ordPacks = parseFloat(ln.Ordered_Packs || 0) || 0;
+        const recPacks = parseFloat(ln.Received_Packs || 0) || 0;
+        const remPacks = parseFloat(ln.Remaining_Packs !== undefined ? ln.Remaining_Packs : Math.max(0, ordPacks - recPacks)) || 0;
         const packSize = parseFloat(ln.Pack_Size || 1) || 1;
         const ordNet = parseFloat(ln.Net_Line_Cost || 0) || 0;
         const unitNetPerPack = ordPacks > 0 ? (ordNet / ordPacks) : 0;
+        const remNetCost = parseFloat(ln.Remaining_Net_Cost !== undefined ? ln.Remaining_Net_Cost : (remPacks * unitNetPerPack)) || 0;
+        const lStatus = String(ln.Line_Status || 'IN_TRANSIT').toUpperCase();
+        const isClosed = (lStatus === 'RECEIVED' || lStatus === 'CANCELLED' || remPacks <= 1e-6);
+        const sellerBadge = ln.Line_Seller_Note
+            ? ` <span class="badge bg-dark border border-secondary ms-1" style="font-size: 9.5px; color: #7dd3fc;">${escapeHtml(ln.Line_Seller_Note)}</span>`
+            : '';
 
         const tr = document.createElement('tr');
         tr.className = 'arrival-item-row';
         tr.setAttribute('data-pack-size', String(packSize));
         tr.setAttribute('data-base-unit', ln.Base_Unit || 'pcs');
         tr.setAttribute('data-unit-net', String(unitNetPerPack));
+        tr.setAttribute('data-rem-packs', String(remPacks));
+        tr.setAttribute('data-closed', isClosed ? 'yes' : 'no');
+        if (isClosed) tr.style.opacity = '0.55';
 
         tr.innerHTML = `
-            <td>
+            <td class="text-center">
                 <input type="hidden" name="item_row_id[]" value="${escapeHtml(ln.Item_Row_ID)}">
-                <div class="fw-bold text-white">${escapeHtml(ln.Ingredient_Name)}</div>
+                ${isClosed
+                    ? (lStatus === 'RECEIVED' ? '<span class="badge bg-success">&#10003;</span>' : '<span class="badge bg-secondary">&times;</span>')
+                    : `<input type="checkbox" class="form-check-input arrival-line-chk" checked onchange="onArrivalLineCheckChange(this)">`
+                }
+            </td>
+            <td>
+                <div class="fw-bold text-white">${escapeHtml(ln.Ingredient_Name)}${sellerBadge}</div>
                 <small class="high-contrast-muted font-monospace">1 ${escapeHtml(ln.Purchase_Unit || 'pack')} = ${packSize} ${escapeHtml(ln.Base_Unit || 'pcs')}</small>
             </td>
-            <td class="text-center font-monospace high-contrast-muted">${ordPacks} ${escapeHtml(ln.Purchase_Unit || 'pack')}</td>
-            <td>
-                <input type="number" step="any" min="0" name="actual_qty[]" value="${ordPacks}" required class="form-control form-control-sm bg-dark text-white border-info font-monospace text-center fw-bold arrival-qty-input" oninput="onArrivalQtyInput(this)">
+            <td class="text-center font-monospace small">
+                <div>${ordPacks} ${escapeHtml(ln.Purchase_Unit || 'pack')}</div>
+                <div class="${recPacks > 0 ? 'text-success' : 'high-contrast-muted'}" style="font-size: 10.5px;">Rec'd: ${recPacks}</div>
             </td>
-            <td class="text-end font-monospace text-success fw-bold arrival-base-cell">+${(ordPacks * packSize).toLocaleString()} ${escapeHtml(ln.Base_Unit || 'pcs')}</td>
             <td>
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-secondary border-secondary text-white fw-bold">&#8369;</span>
-                    <input type="number" step="0.01" min="0" name="actual_net_cost[]" value="${ordNet.toFixed(2)}" required class="form-control bg-dark text-white border-secondary font-monospace text-end fw-bold arrival-cost-input" oninput="onArrivalCostManualEdit(this)">
-                </div>
+                ${isClosed
+                    ? `<input type="hidden" name="actual_qty[]" value="0"><div class="text-center small ${lStatus === 'RECEIVED' ? 'text-success' : 'text-secondary'} fw-bold">${lStatus === 'RECEIVED' ? 'Completed' : 'Cancelled'}</div>`
+                    : `<input type="number" step="any" min="0" name="actual_qty[]" value="${remPacks}" required class="form-control form-control-sm bg-dark text-white border-info font-monospace text-center fw-bold arrival-qty-input" oninput="onArrivalQtyInput(this)">`
+                }
+            </td>
+            <td class="text-end font-monospace ${isClosed ? 'high-contrast-muted' : 'text-success fw-bold'} arrival-base-cell">
+                ${isClosed ? '—' : `+${(remPacks * packSize).toLocaleString()} ${escapeHtml(ln.Base_Unit || 'pcs')}`}
+            </td>
+            <td>
+                ${isClosed
+                    ? `<input type="hidden" name="actual_net_cost[]" value="0"><div class="text-end small high-contrast-muted">—</div>`
+                    : `<div class="input-group input-group-sm"><span class="input-group-text bg-secondary border-secondary text-white fw-bold">&#8369;</span><input type="number" step="0.01" min="0" name="actual_net_cost[]" value="${remNetCost.toFixed(2)}" required class="form-control bg-dark text-white border-secondary font-monospace text-end fw-bold arrival-cost-input" oninput="onArrivalCostManualEdit(this)"></div>`
+                }
+            </td>
+            <td class="text-center">
+                ${isClosed
+                    ? '<span class="high-contrast-muted small">—</span>'
+                    : `<input type="checkbox" class="form-check-input arrival-cancel-chk" name="cancel_row_id[]" value="${escapeHtml(ln.Item_Row_ID)}" onchange="onArrivalCancelCheckChange(this)" title="Cancel this item (seller out of stock)">`
+                }
             </td>
         `;
         tbody.appendChild(tr);
@@ -1776,12 +1864,69 @@ function openConfirmArrivalModal(pendingId) {
     bootstrap.Modal.getOrCreateInstance(document.getElementById('confirmArrivalModal')).show();
 }
 
+function onArrivalLineCheckChange(chk) {
+    const tr = chk.closest('tr');
+    if (!tr) return;
+    const rem = parseFloat(tr.getAttribute('data-rem-packs') || '0') || 0;
+    const unitNet = parseFloat(tr.getAttribute('data-unit-net') || '0') || 0;
+    const qtyInp = tr.querySelector('.arrival-qty-input');
+    const costInp = tr.querySelector('.arrival-cost-input');
+    const cancelChk = tr.querySelector('.arrival-cancel-chk');
+
+    if (chk.checked) {
+        if (cancelChk) cancelChk.checked = false;
+        if (qtyInp) qtyInp.value = rem;
+        if (costInp) {
+            delete costInp.dataset.manualCost;
+            costInp.value = (rem * unitNet).toFixed(2);
+        }
+    } else {
+        if (qtyInp) qtyInp.value = 0;
+        if (costInp) {
+            delete costInp.dataset.manualCost;
+            costInp.value = '0.00';
+        }
+    }
+    recalcArrivalTotals();
+}
+
+function onArrivalCancelCheckChange(cancelChk) {
+    const tr = cancelChk.closest('tr');
+    if (!tr) return;
+    const lineChk = tr.querySelector('.arrival-line-chk');
+    const qtyInp = tr.querySelector('.arrival-qty-input');
+    const costInp = tr.querySelector('.arrival-cost-input');
+    if (cancelChk.checked) {
+        if (lineChk) lineChk.checked = false;
+        if (qtyInp) qtyInp.value = 0;
+        if (costInp) costInp.value = '0.00';
+    }
+    recalcArrivalTotals();
+}
+
+function setAllArrivalChecks(checked) {
+    document.querySelectorAll('#arrivalItemsTbody tr.arrival-item-row').forEach(tr => {
+        if (tr.getAttribute('data-closed') === 'yes') return;
+        const chk = tr.querySelector('.arrival-line-chk');
+        if (chk) {
+            chk.checked = Boolean(checked);
+            onArrivalLineCheckChange(chk);
+        }
+    });
+}
+
 function onArrivalQtyInput(inp) {
     const tr = inp.closest('tr');
     if (!tr) return;
     const qty = Math.max(0, parseFloat(inp.value || '0') || 0);
     const unitNet = parseFloat(tr.getAttribute('data-unit-net') || '0') || 0;
     const costInp = tr.querySelector('.arrival-cost-input');
+    const lineChk = tr.querySelector('.arrival-line-chk');
+    const cancelChk = tr.querySelector('.arrival-cancel-chk');
+
+    if (lineChk) lineChk.checked = (qty > 0);
+    if (qty > 0 && cancelChk) cancelChk.checked = false;
+
     if (costInp && costInp.dataset.manualCost !== 'true' && unitNet > 0) {
         costInp.value = (qty * unitNet).toFixed(2);
     }
@@ -1796,23 +1941,44 @@ function onArrivalCostManualEdit(inp) {
 function recalcArrivalTotals() {
     let totalPacks = 0.0;
     let totalNet = 0.0;
+    let openLeftAfter = 0;
+    let actionCount = 0;
 
     document.querySelectorAll('#arrivalItemsTbody tr.arrival-item-row').forEach(tr => {
+        if (tr.getAttribute('data-closed') === 'yes') return;
+        const rem = parseFloat(tr.getAttribute('data-rem-packs') || '0') || 0;
         const qty = Math.max(0, parseFloat(tr.querySelector('.arrival-qty-input')?.value || '0') || 0);
         const cost = Math.max(0, parseFloat(tr.querySelector('.arrival-cost-input')?.value || '0') || 0);
+        const isCancelling = Boolean(tr.querySelector('.arrival-cancel-chk')?.checked);
         const packSize = parseFloat(tr.getAttribute('data-pack-size') || '1') || 1;
         const baseUnit = tr.getAttribute('data-base-unit') || 'pcs';
 
-        totalPacks += qty;
-        totalNet += cost;
+        if (isCancelling) {
+            actionCount += 1;
+        } else {
+            if (qty > 0) {
+                actionCount += 1;
+                totalPacks += qty;
+                totalNet += cost;
+            }
+            if (qty < rem - 1e-6) {
+                openLeftAfter += 1;
+            }
+        }
 
         const baseCell = tr.querySelector('.arrival-base-cell');
         if (baseCell) {
-            baseCell.textContent = `+${(qty * packSize).toLocaleString()} ${baseUnit}`;
+            if (isCancelling) {
+                baseCell.innerHTML = '<span class="text-danger">Cancelling Line</span>';
+            } else if (qty <= 0) {
+                baseCell.innerHTML = '<span class="high-contrast-muted">Stays In-Transit</span>';
+            } else {
+                baseCell.textContent = `+${(qty * packSize).toLocaleString()} ${baseUnit}`;
+            }
         }
     });
 
-    const isPrepaidLogged = activeArrivalOrder && Number(activeArrivalOrder.Expense_Logged || 0) === 1;
+    const isPrepaidOrder = activeArrivalOrder && (Number(activeArrivalOrder.Is_Prepaid || 0) === 1 || Number(activeArrivalOrder.Expense_Logged || 0) === 1);
     const shipFee = Math.max(0, parseFloat(document.getElementById('arrivalShippingFeeInput')?.value || '0') || 0);
     const xferFee = Math.max(0, parseFloat(document.getElementById('arrivalTransferFeeInput')?.value || '0') || 0);
     const fmt = v => 'PHP ' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1821,20 +1987,32 @@ function recalcArrivalTotals() {
     const elNet = document.getElementById('arrivalTotalNetDisplay');
     const elImpact = document.getElementById('arrivalExpenseImpactDisplay');
     const elLabel = document.getElementById('arrivalFooterLabel');
+    const elStatus = document.getElementById('arrivalStatusPreviewDisplay');
+    const submitBtn = document.getElementById('confirmArrivalSubmitBtn');
 
     if (elPacks) elPacks.textContent = Number.isInteger(totalPacks) ? totalPacks.toLocaleString() : totalPacks.toFixed(2);
     if (elNet) elNet.textContent = fmt(totalNet);
     if (elImpact && elLabel) {
-        if (isPrepaidLogged) {
-            elLabel.textContent = 'Expense Impact on Confirm';
+        if (isPrepaidOrder) {
+            elLabel.textContent = 'Expense Impact Today';
             elImpact.textContent = 'PHP 0.00 (Already Prepaid)';
             elImpact.className = 'text-info fw-bold fs-6';
         } else {
             const totalCod = totalNet + shipFee + xferFee;
-            elLabel.textContent = 'COD Expense Posted Today';
+            elLabel.textContent = 'COD Parcel Expense Today';
             elImpact.textContent = fmt(totalCod);
             elImpact.className = 'text-warning fw-bold fs-6';
         }
+    }
+    if (elStatus) {
+        if (openLeftAfter > 0) {
+            elStatus.innerHTML = `<span class="text-warning">Stays Open: PARTIAL (${openLeftAfter} item(s) still in transit)</span>`;
+        } else {
+            elStatus.innerHTML = `<span class="text-success">Closes as RECEIVED (All items settled)</span>`;
+        }
+    }
+    if (submitBtn) {
+        submitBtn.disabled = (actionCount === 0);
     }
 }
 
