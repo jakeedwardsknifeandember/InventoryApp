@@ -362,6 +362,26 @@ def ensure_distribution_tables(db_path):
                 Changed_At TEXT DEFAULT ''
             )
         """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Dist_Suppliers (
+                Supplier_ID TEXT PRIMARY KEY,
+                Supplier_Name TEXT NOT NULL,
+                Contact_Person TEXT DEFAULT '',
+                Phone TEXT DEFAULT '',
+                Email TEXT DEFAULT '',
+                Address TEXT DEFAULT '',
+                Payment_Details TEXT DEFAULT '',
+                Payment_Terms TEXT DEFAULT 'COD',
+                Notes TEXT DEFAULT '',
+                Active TEXT DEFAULT 'Yes',
+                Created_At TEXT DEFAULT '',
+                Updated_At TEXT DEFAULT ''
+            )
+        """)
+        ing_cols_existing = _table_columns(cursor, 'Ingredients')
+        if ing_cols_existing and 'Supplier' not in ing_cols_existing:
+            cursor.execute("ALTER TABLE Ingredients ADD COLUMN Supplier TEXT DEFAULT ''")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_dist_suppliers_name ON Dist_Suppliers(Supplier_Name)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_dist_orders_client ON Dist_Orders(Client_ID)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_dist_orders_date ON Dist_Orders(Order_Date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_dist_items_order ON Dist_Order_Items(Order_ID)")
@@ -557,6 +577,99 @@ def _load_catalog_items(cursor):
         })
 
     return catalog, sorted(categories)
+
+
+OPEN_DR_STATUSES = ('Draft', 'Confirmed', 'Partially Delivered')
+
+
+def _sync_open_unpaid_dr_suppliers(cursor, assign_map=None, clear_map=None, sync_all_non_empty=False):
+    """
+    Syncs catalog Default Suppliers to open, unpaid Dropship DR line items ONLY:
+      - Order Status IN ('Draft', 'Confirmed', 'Partially Delivered')  [never touches Delivered or Cancelled]
+      - Fulfillment_Type = 'DROPSHIP'                                  [never touches Warehouse lines]
+      - Supplier_Paid = 0                                              [never touches already-paid supplier lines]
+    Returns (updated_lines_count, affected_order_ids_list).
+    """
+    updated_lines = 0
+    affected_orders = set()
+
+    if sync_all_non_empty:
+        ing_cols = _table_columns(cursor, 'Ingredients')
+        if not ing_cols or 'Supplier' not in ing_cols:
+            return 0, []
+        cursor.execute("""
+            SELECT i.Item_Row_ID, i.Order_ID, COALESCE(i.Supplier_Name, '') AS Cur_Sup,
+                   COALESCE(ing.Supplier, '') AS Cat_Sup
+            FROM Dist_Order_Items i
+            INNER JOIN Dist_Orders o ON o.Order_ID = i.Order_ID
+            INNER JOIN Ingredients ing ON TRIM(CAST(ing.Ingredient_ID AS TEXT)) = TRIM(CAST(i.Ingredient_ID AS TEXT))
+            WHERE o.Status IN ('Draft', 'Confirmed', 'Partially Delivered')
+              AND UPPER(COALESCE(i.Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+              AND COALESCE(i.Supplier_Paid, 0) = 0
+              AND TRIM(COALESCE(i.Ingredient_ID, '')) != ''
+              AND TRIM(COALESCE(ing.Supplier, '')) != ''
+        """)
+        for row in cursor.fetchall():
+            cur_sup = _clean_text(row['Cur_Sup'], '')
+            cat_sup = _clean_text(row['Cat_Sup'], '')
+            if cat_sup and cur_sup != cat_sup:
+                cursor.execute(
+                    "UPDATE Dist_Order_Items SET Supplier_Name = ? WHERE Item_Row_ID = ?",
+                    (cat_sup, row['Item_Row_ID'])
+                )
+                updated_lines += 1
+                affected_orders.add(str(row['Order_ID']))
+        return updated_lines, sorted(affected_orders)
+
+    if assign_map:
+        for iid, new_sup in assign_map.items():
+            clean_iid = _clean_text(iid, '')
+            clean_sup = _clean_text(new_sup, '')
+            if not clean_iid:
+                continue
+            cursor.execute("""
+                SELECT i.Item_Row_ID, i.Order_ID, COALESCE(i.Supplier_Name, '') AS Cur_Sup
+                FROM Dist_Order_Items i
+                INNER JOIN Dist_Orders o ON o.Order_ID = i.Order_ID
+                WHERE o.Status IN ('Draft', 'Confirmed', 'Partially Delivered')
+                  AND UPPER(COALESCE(i.Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                  AND COALESCE(i.Supplier_Paid, 0) = 0
+                  AND TRIM(CAST(i.Ingredient_ID AS TEXT)) = ?
+            """, (clean_iid,))
+            for row in cursor.fetchall():
+                if _clean_text(row['Cur_Sup'], '') != clean_sup:
+                    cursor.execute(
+                        "UPDATE Dist_Order_Items SET Supplier_Name = ? WHERE Item_Row_ID = ?",
+                        (clean_sup, row['Item_Row_ID'])
+                    )
+                    updated_lines += 1
+                    affected_orders.add(str(row['Order_ID']))
+
+    if clear_map:
+        for iid, old_sup in clear_map.items():
+            clean_iid = _clean_text(iid, '')
+            clean_old = _clean_text(old_sup, '')
+            if not clean_iid or not clean_old:
+                continue
+            cursor.execute("""
+                SELECT i.Item_Row_ID, i.Order_ID
+                FROM Dist_Order_Items i
+                INNER JOIN Dist_Orders o ON o.Order_ID = i.Order_ID
+                WHERE o.Status IN ('Draft', 'Confirmed', 'Partially Delivered')
+                  AND UPPER(COALESCE(i.Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                  AND COALESCE(i.Supplier_Paid, 0) = 0
+                  AND TRIM(CAST(i.Ingredient_ID AS TEXT)) = ?
+                  AND LOWER(TRIM(COALESCE(i.Supplier_Name, ''))) = LOWER(TRIM(?))
+            """, (clean_iid, clean_old))
+            for row in cursor.fetchall():
+                cursor.execute(
+                    "UPDATE Dist_Order_Items SET Supplier_Name = '' WHERE Item_Row_ID = ?",
+                    (row['Item_Row_ID'],)
+                )
+                updated_lines += 1
+                affected_orders.add(str(row['Order_ID']))
+
+    return updated_lines, sorted(affected_orders)
 
 
 def _recalc_order_payment_status(cursor, order_id):
@@ -957,7 +1070,7 @@ def web_distribution_tab(username):
     db = InventoryDB(client_db_path)
     store_settings = _fetch_store_settings_safe(client_db_path, username)
     active_tab = _clean_text(request.values.get('tab', 'orders'), 'orders').lower()
-    if active_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
+    if active_tab not in ('orders', 'clients', 'suppliers', 'receivables', 'prices', 'dropship'):
         active_tab = 'orders'
 
     if request.method == 'POST':
@@ -1045,6 +1158,186 @@ def web_distribution_tab(username):
                 _log_audit_sql(cursor, actor, 'EDIT_DIST_CLIENT', 'Distribution', f"Updated client {c_name} ({client_id})")
                 conn.execute("COMMIT")
                 return _redir(username, 'clients', msg=f"Updated client '{c_name}'.")
+
+            elif action == 'add_supplier':
+                s_name = _clean_text(request.form.get('supplier_name'), '')
+                if not s_name:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'suppliers', error='Supplier / distributor name is required.')
+
+                cursor.execute(
+                    "SELECT Supplier_ID, Supplier_Name FROM Dist_Suppliers WHERE LOWER(TRIM(Supplier_Name)) = LOWER(TRIM(?))",
+                    (s_name,)
+                )
+                dup_sup = cursor.fetchone()
+                if dup_sup:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'suppliers', error=f"Supplier '{dup_sup['Supplier_Name']}' already exists ({dup_sup['Supplier_ID']}).")
+
+                supplier_id = _next_seq_id(cursor, 'Dist_Suppliers', 'Supplier_ID', 'SUP-', pad=4)
+                payment_terms = _clean_text(request.form.get('payment_terms'), 'COD') or 'COD'
+                cursor.execute("""
+                    INSERT INTO Dist_Suppliers (
+                        Supplier_ID, Supplier_Name, Contact_Person, Phone, Email, Address,
+                        Payment_Details, Payment_Terms, Notes, Active, Created_At, Updated_At
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    supplier_id,
+                    s_name,
+                    _clean_text(request.form.get('contact_person'), ''),
+                    _clean_text(request.form.get('phone'), ''),
+                    _clean_text(request.form.get('email'), ''),
+                    _clean_text(request.form.get('address'), ''),
+                    _clean_text(request.form.get('payment_details'), ''),
+                    payment_terms,
+                    _clean_text(request.form.get('notes'), ''),
+                    'Yes',
+                    now_str,
+                    now_str
+                ))
+                _log_audit_sql(cursor, actor, 'ADD_DIST_SUPPLIER', 'Distribution', f"Added supplier {s_name} ({supplier_id}) [{payment_terms}]")
+                conn.execute("COMMIT")
+                return _redir(username, 'suppliers', msg=f"Supplier '{s_name}' added ({supplier_id}).")
+
+            elif action == 'edit_supplier':
+                supplier_id = _clean_text(request.form.get('supplier_id'), '')
+                s_name = _clean_text(request.form.get('supplier_name'), '')
+                if not supplier_id or not s_name:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'suppliers', error='Supplier ID and Name are required.')
+
+                cursor.execute("SELECT Supplier_Name FROM Dist_Suppliers WHERE Supplier_ID = ?", (supplier_id,))
+                prev_sup = cursor.fetchone()
+                if not prev_sup:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'suppliers', error=f"Supplier {supplier_id} not found.")
+                old_s_name = _clean_text(prev_sup['Supplier_Name'], '')
+
+                cursor.execute(
+                    "SELECT Supplier_ID FROM Dist_Suppliers WHERE LOWER(TRIM(Supplier_Name)) = LOWER(TRIM(?)) AND Supplier_ID != ?",
+                    (s_name, supplier_id)
+                )
+                if cursor.fetchone():
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'suppliers', error=f"Another supplier is already named '{s_name}'.")
+
+                payment_terms = _clean_text(request.form.get('payment_terms'), 'COD') or 'COD'
+                cursor.execute("""
+                    UPDATE Dist_Suppliers
+                    SET Supplier_Name = ?, Contact_Person = ?, Phone = ?, Email = ?, Address = ?,
+                        Payment_Details = ?, Payment_Terms = ?, Notes = ?, Active = ?, Updated_At = ?
+                    WHERE Supplier_ID = ?
+                """, (
+                    s_name,
+                    _clean_text(request.form.get('contact_person'), ''),
+                    _clean_text(request.form.get('phone'), ''),
+                    _clean_text(request.form.get('email'), ''),
+                    _clean_text(request.form.get('address'), ''),
+                    _clean_text(request.form.get('payment_details'), ''),
+                    payment_terms,
+                    _clean_text(request.form.get('notes'), ''),
+                    'No' if _clean_text(request.form.get('active'), 'Yes').upper() == 'NO' else 'Yes',
+                    now_str,
+                    supplier_id
+                ))
+
+                # Cascade rename across Stock Catalog & Dropship order lines so nothing breaks
+                if old_s_name and old_s_name != s_name:
+                    if 'Supplier' in ing_cols:
+                        cursor.execute(
+                            "UPDATE Ingredients SET Supplier = ? WHERE LOWER(TRIM(COALESCE(Supplier, ''))) = LOWER(TRIM(?))",
+                            (s_name, old_s_name)
+                        )
+                    cursor.execute(
+                        "UPDATE Dist_Order_Items SET Supplier_Name = ? WHERE LOWER(TRIM(COALESCE(Supplier_Name, ''))) = LOWER(TRIM(?))",
+                        (s_name, old_s_name)
+                    )
+
+                _log_audit_sql(cursor, actor, 'EDIT_DIST_SUPPLIER', 'Distribution', f"Updated supplier {s_name} ({supplier_id})")
+                conn.execute("COMMIT")
+                return _redir(username, 'suppliers', msg=f"Updated supplier '{s_name}'.")
+
+            elif action == 'assign_supplier_items':
+                supplier_id = _clean_text(request.form.get('supplier_id'), '')
+                if not supplier_id:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'suppliers', error='Supplier ID is required.')
+
+                cursor.execute("SELECT Supplier_Name FROM Dist_Suppliers WHERE Supplier_ID = ?", (supplier_id,))
+                sup_row = cursor.fetchone()
+                if not sup_row:
+                    conn.execute("ROLLBACK")
+                    return _redir(username, 'suppliers', error=f"Supplier {supplier_id} not found.")
+                s_name = _clean_text(sup_row['Supplier_Name'], '')
+
+                if 'Supplier' not in ing_cols:
+                    cursor.execute("ALTER TABLE Ingredients ADD COLUMN Supplier TEXT DEFAULT ''")
+
+                selected_ids = [_clean_text(x, '') for x in request.form.getlist('ingredient_ids[]') if _clean_text(x, '')]
+                selected_set = set(selected_ids)
+                sync_vals = request.form.getlist('sync_open_drs')
+                sync_open_drs = ('yes' in sync_vals) if sync_vals else True
+
+                # Clear items previously linked to this supplier that were unchecked
+                cursor.execute(
+                    "SELECT Ingredient_ID FROM Ingredients WHERE LOWER(TRIM(COALESCE(Supplier, ''))) = LOWER(TRIM(?))",
+                    (s_name,)
+                )
+                prev_ids = [str(r['Ingredient_ID']).strip() for r in cursor.fetchall()]
+                removed_ids = []
+                for pid in prev_ids:
+                    if pid not in selected_set:
+                        cursor.execute(
+                            "UPDATE Ingredients SET Supplier = '' WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                            (pid,)
+                        )
+                        removed_ids.append(pid)
+
+                # Assign all checked items to this supplier
+                for iid in selected_ids:
+                    cursor.execute(
+                        "UPDATE Ingredients SET Supplier = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                        (s_name, iid)
+                    )
+
+                synced_lines = 0
+                synced_orders = []
+                if sync_open_drs:
+                    assign_map = {iid: s_name for iid in selected_ids}
+                    clear_map = {pid: s_name for pid in removed_ids}
+                    synced_lines, synced_orders = _sync_open_unpaid_dr_suppliers(
+                        cursor, assign_map=assign_map, clear_map=clear_map
+                    )
+
+                sync_note = (
+                    f" Auto-synced {synced_lines} open unpaid DR line(s) across {len(synced_orders)} DR(s)."
+                    if synced_lines > 0 else ""
+                )
+                _log_audit_sql(
+                    cursor, actor, 'ASSIGN_SUPPLIER_ITEMS', 'Distribution',
+                    f"Assigned {len(selected_ids)} catalog item(s) to supplier {s_name} ({supplier_id}).{sync_note}"
+                )
+                conn.execute("COMMIT")
+                return _redir(username, 'suppliers', msg=f"Saved {len(selected_ids)} supplied item(s) under '{s_name}'.{sync_note}")
+
+            elif action == 'sync_open_dr_suppliers':
+                synced_lines, synced_orders = _sync_open_unpaid_dr_suppliers(cursor, sync_all_non_empty=True)
+                _log_audit_sql(
+                    cursor, actor, 'SYNC_OPEN_DR_SUPPLIERS', 'Distribution',
+                    f"Synced default catalog suppliers to {synced_lines} open unpaid DR line(s) across {len(synced_orders)} DR(s)"
+                )
+                conn.execute("COMMIT")
+                if synced_lines > 0:
+                    order_preview = ', '.join(synced_orders[:5]) + (f" (+{len(synced_orders) - 5} more)" if len(synced_orders) > 5 else "")
+                    return _redir(
+                        username, 'suppliers',
+                        msg=f"Synced {synced_lines} open unpaid dropship line(s) across {len(synced_orders)} DR(s): {order_preview}."
+                    )
+                return _redir(
+                    username, 'suppliers',
+                    msg="All open unpaid dropship DR lines already match your Suppliers Directory assignments.",
+                    alert_type='info'
+                )
 
             elif action == 'create_order':
                 client_id = _clean_text(request.form.get('client_id'), '')
@@ -1215,7 +1508,7 @@ def web_distribution_tab(username):
             elif action == 'edit_order':
                 order_id = _clean_text(request.form.get('order_id'), '')
                 return_tab = _clean_text(request.form.get('return_tab'), 'orders')
-                if return_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
+                if return_tab not in ('orders', 'clients', 'suppliers', 'receivables', 'prices', 'dropship'):
                     return_tab = 'orders'
 
                 if not order_id:
@@ -1404,7 +1697,7 @@ def web_distribution_tab(username):
                 allow_negative = (request.form.get('allow_negative') == 'yes')
                 shipment_note = _clean_text(request.form.get('shipment_note'), '')
 
-                if return_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
+                if return_tab not in ('orders', 'clients', 'suppliers', 'receivables', 'prices', 'dropship'):
                     return_tab = 'orders'
 
                 cursor.execute("SELECT * FROM Dist_Orders WHERE Order_ID = ?", (order_id,))
@@ -1626,7 +1919,7 @@ def web_distribution_tab(username):
             elif action == 'edit_payment':
                 payment_id = _clean_text(request.form.get('payment_id'), '')
                 return_tab = _clean_text(request.form.get('return_tab'), 'receivables')
-                if return_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
+                if return_tab not in ('orders', 'clients', 'suppliers', 'receivables', 'prices', 'dropship'):
                     return_tab = 'receivables'
 
                 pay_amount = round(_safe_float(request.form.get('amount'), 0.0), 2)
@@ -1754,7 +2047,7 @@ def web_distribution_tab(username):
                 batch_row_ids = [_safe_int(x, 0) for x in request.form.getlist('item_row_ids[]') if _safe_int(x, 0) > 0]
                 supplier_filter = _clean_text(request.form.get('supplier_name'), '')
                 return_tab = _clean_text(request.form.get('return_tab'), 'orders')
-                if return_tab not in ('orders', 'clients', 'receivables', 'prices', 'dropship'):
+                if return_tab not in ('orders', 'clients', 'suppliers', 'receivables', 'prices', 'dropship'):
                     return_tab = 'orders'
 
                 raw_paid = _clean_text(request.form.get('supplier_paid'), '1').lower()
@@ -2044,13 +2337,29 @@ def web_distribution_tab(username):
                 supplier_names_set.add(d['Supplier_Name'])
             items_by_order.setdefault(str(d['Order_ID']), []).append(d)
 
+        cursor.execute("SELECT * FROM Dist_Suppliers ORDER BY Active DESC, Supplier_Name ASC")
+        suppliers = [dict(r) for r in cursor.fetchall()]
+        active_suppliers = [s for s in suppliers if _clean_text(s.get('Active', 'Yes'), 'Yes').upper() != 'NO']
+
+        # Keep canonical casing from Dist_Suppliers first
+        sup_canonical_map = {}
+        for s in suppliers:
+            sn = _clean_text(s.get('Supplier_Name'), '')
+            if sn:
+                sup_canonical_map[sn.lower()] = sn
+
         ing_cols = _table_columns(cursor, 'Ingredients')
         if 'Supplier' in ing_cols:
             cursor.execute("SELECT DISTINCT Supplier FROM Ingredients WHERE Supplier IS NOT NULL AND TRIM(Supplier) != ''")
             for (s_val,) in cursor.fetchall():
                 cleaned_s = _clean_text(s_val, '')
-                if cleaned_s:
-                    supplier_names_set.add(cleaned_s)
+                if cleaned_s and cleaned_s.lower() not in sup_canonical_map:
+                    sup_canonical_map[cleaned_s.lower()] = cleaned_s
+
+        for existing_sn in list(supplier_names_set):
+            if existing_sn and existing_sn.lower() not in sup_canonical_map:
+                sup_canonical_map[existing_sn.lower()] = existing_sn
+        supplier_names_set = set(sup_canonical_map.values())
 
         cursor.execute("SELECT * FROM Dist_Payments ORDER BY Payment_Date DESC, Payment_ID DESC")
         payments_all = [dict(r) for r in cursor.fetchall()]
@@ -2216,6 +2525,45 @@ def web_distribution_tab(username):
         catalog, catalog_categories = _load_catalog_items(cursor)
         catalog_by_id = {c['id']: c for c in catalog}
 
+        items_by_supplier_key = {}
+        for c_it in catalog:
+            sup_key = _clean_text(c_it.get('supplier'), '').lower()
+            if sup_key:
+                items_by_supplier_key.setdefault(sup_key, []).append(c_it)
+
+        suppliers_lookup = {}
+        for s in suppliers:
+            sn = _clean_text(s.get('Supplier_Name'), '')
+            sk = sn.lower()
+            linked_items = items_by_supplier_key.get(sk, [])
+            s['supplied_items'] = [
+                {
+                    'id': it['id'],
+                    'name': it['name'],
+                    'brand': it['brand'],
+                    'category': it['category'],
+                    'latest_pack_cost': it['latest_pack_cost'],
+                    'purchase_unit': it['purchase_unit'],
+                }
+                for it in linked_items
+            ]
+            s['supplied_item_ids'] = [it['id'] for it in linked_items]
+            s['item_count'] = len(linked_items)
+            s['brands_carried'] = sorted({it['brand'] for it in linked_items if it.get('brand')})
+            g_pay = global_sup_groups_map.get(sk)
+            s['unpaid_dropship_total'] = round(g_pay['total_cogs'], 2) if g_pay else 0.0
+            s['unpaid_dropship_count'] = int(g_pay['item_count']) if g_pay else 0
+            if sk:
+                suppliers_lookup[sk] = {
+                    'id': s.get('Supplier_ID', ''),
+                    'name': sn,
+                    'contact': _clean_text(s.get('Contact_Person'), ''),
+                    'phone': _clean_text(s.get('Phone'), ''),
+                    'payment_details': _clean_text(s.get('Payment_Details'), ''),
+                    'payment_terms': _clean_text(s.get('Payment_Terms'), 'COD'),
+                    'notes': _clean_text(s.get('Notes'), ''),
+                }
+
         cursor.execute("""
             SELECT cp.*, cl.Client_Name
             FROM Dist_Client_Prices cp
@@ -2266,6 +2614,7 @@ def web_distribution_tab(username):
         'month_sales': round(month_sales, 2),
         'month_profit': round(month_profit, 2),
         'active_clients': len(active_clients),
+        'active_suppliers': len(active_suppliers),
         'total_orders': len(orders),
         'dropship_unpaid_total': round(dropship_unpaid_total, 2),
         'dropship_unpaid_count': dropship_unpaid_count,
@@ -2287,6 +2636,10 @@ def web_distribution_tab(username):
         clients=clients,
         active_clients=active_clients,
         active_clients_json=json.dumps(active_clients).replace('</', '<\\/'),
+        suppliers=suppliers,
+        active_suppliers=active_suppliers,
+        suppliers_json=json.dumps(suppliers, default=str).replace('</', '<\\/'),
+        suppliers_lookup_json=json.dumps(suppliers_lookup, default=str).replace('</', '<\\/'),
         orders=orders,
         orders_json=orders_json,
         receivables_orders=receivables_orders,

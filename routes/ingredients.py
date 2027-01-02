@@ -6,7 +6,205 @@ import pandas as pd
 import sqlite3
 from collections import defaultdict
 
+from datetime import datetime
+
 ingredients_bp = Blueprint('ingredients', __name__)
+
+
+def ensure_supplier_schema(client_db_path):
+    """Ensures Ingredients has a Supplier column and Dist_Suppliers table exists for shared Supplier Directory sync."""
+    conn = sqlite3.connect(client_db_path, timeout=20.0)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("PRAGMA table_info(Ingredients)")
+        ing_cols = [row[1] for row in cursor.fetchall()]
+        if ing_cols:
+            needed_cols = {
+                'Supplier': "TEXT DEFAULT ''",
+                'Par_Target': "REAL DEFAULT 0.0",
+                'Count_Unit': "TEXT DEFAULT ''",
+                'Count_Unit_Size': "REAL DEFAULT 0.0",
+                'Open_Count_Mode': "TEXT DEFAULT 'none'",
+                'Tare_Weight_G': "REAL DEFAULT 0.0",
+                'Full_Weight_G': "REAL DEFAULT 0.0",
+            }
+            for col_name, col_spec in needed_cols.items():
+                if col_name not in ing_cols:
+                    cursor.execute(f"ALTER TABLE Ingredients ADD COLUMN {col_name} {col_spec}")
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Dist_Suppliers (
+                Supplier_ID TEXT PRIMARY KEY,
+                Supplier_Name TEXT NOT NULL,
+                Contact_Person TEXT DEFAULT '',
+                Phone TEXT DEFAULT '',
+                Email TEXT DEFAULT '',
+                Address TEXT DEFAULT '',
+                Payment_Details TEXT DEFAULT '',
+                Payment_Terms TEXT DEFAULT 'COD',
+                Notes TEXT DEFAULT '',
+                Active TEXT DEFAULT 'Yes',
+                Created_At TEXT DEFAULT '',
+                Updated_At TEXT DEFAULT ''
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_dist_suppliers_name ON Dist_Suppliers(Supplier_Name)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _set_ingredient_supplier_sql(client_db_path, ingredient_id, supplier_name):
+    """Persists Ingredients.Supplier directly via SQLite so it is saved regardless of InventoryDB helper columns."""
+    ensure_supplier_schema(client_db_path)
+    clean_sup = _clean_brand(supplier_name)
+    conn = sqlite3.connect(client_db_path, timeout=20.0)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE Ingredients SET Supplier = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+            (clean_sup, str(ingredient_id).strip())
+        )
+        # Auto-register new supplier into Dist_Suppliers if not already present (case-insensitive)
+        if clean_sup:
+            cursor.execute(
+                "SELECT Supplier_ID FROM Dist_Suppliers WHERE LOWER(TRIM(Supplier_Name)) = LOWER(TRIM(?))",
+                (clean_sup,)
+            )
+            if not cursor.fetchone():
+                cursor.execute("SELECT Supplier_ID FROM Dist_Suppliers WHERE Supplier_ID LIKE 'SUP-%'")
+                max_num = 0
+                for (eid,) in cursor.fetchall():
+                    suffix = str(eid or '')[4:]
+                    if suffix.isdigit():
+                        max_num = max(max_num, int(suffix))
+                new_sup_id = f"SUP-{max_num + 1:04d}"
+                now_ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                cursor.execute("""
+                    INSERT INTO Dist_Suppliers (
+                        Supplier_ID, Supplier_Name, Payment_Terms, Active, Created_At, Updated_At
+                    ) VALUES (?, ?, 'COD', 'Yes', ?, ?)
+                """, (new_sup_id, clean_sup, now_ts, now_ts))
+        # Auto-sync updated Default Supplier to open unpaid Dropship DR lines (Draft, Confirmed, Partially Delivered)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Order_Items'")
+        has_doi = bool(cursor.fetchone())
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Orders'")
+        has_do = bool(cursor.fetchone())
+        if has_doi and has_do:
+            cursor.execute("PRAGMA table_info(Dist_Order_Items)")
+            doi_cols = {r[1] for r in cursor.fetchall()}
+            if {'Ingredient_ID', 'Order_ID', 'Fulfillment_Type', 'Supplier_Name', 'Supplier_Paid'}.issubset(doi_cols):
+                cursor.execute("""
+                    UPDATE Dist_Order_Items
+                    SET Supplier_Name = ?
+                    WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?
+                      AND UPPER(COALESCE(Fulfillment_Type, 'WAREHOUSE')) = 'DROPSHIP'
+                      AND COALESCE(Supplier_Paid, 0) = 0
+                      AND Order_ID IN (
+                          SELECT Order_ID FROM Dist_Orders
+                          WHERE Status IN ('Draft', 'Confirmed', 'Partially Delivered')
+                      )
+                """, (clean_sup, str(ingredient_id).strip()))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+ALLOWED_OPEN_COUNT_MODES = {'none', 'weigh', 'level', 'loose'}
+
+
+def _set_ingredient_counting_meta_sql(client_db_path, ingredient_id, form):
+    """Persists Par_Target, Count_Unit, Count_Unit_Size, Open_Count_Mode, Tare_Weight_G, Full_Weight_G directly via SQLite."""
+    ensure_supplier_schema(client_db_path)
+    par_target = max(0.0, _safe_float_val(form.get('par_target', 0.0), 0.0))
+    count_unit = _clean_brand(form.get('count_unit', ''))
+    count_unit_size = max(0.0, _safe_float_val(form.get('count_unit_size', 0.0), 0.0))
+    open_mode = str(form.get('open_count_mode', 'none') or 'none').strip().lower()
+    if open_mode not in ALLOWED_OPEN_COUNT_MODES:
+        open_mode = 'none'
+    tare_g = max(0.0, _safe_float_val(form.get('tare_weight_g', 0.0), 0.0))
+    full_g = max(0.0, _safe_float_val(form.get('full_weight_g', 0.0), 0.0))
+
+    conn = sqlite3.connect(client_db_path, timeout=20.0)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE Ingredients
+            SET Par_Target = ?, Count_Unit = ?, Count_Unit_Size = ?,
+                Open_Count_Mode = ?, Tare_Weight_G = ?, Full_Weight_G = ?
+            WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?
+        """, (
+            round(par_target, 4), count_unit, round(count_unit_size, 4),
+            open_mode, round(tare_g, 2), round(full_g, 2),
+            str(ingredient_id).strip()
+        ))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _load_ingredient_counting_meta(client_db_path):
+    """Loads floor-counting & Par_Target metadata for every ingredient."""
+    ensure_supplier_schema(client_db_path)
+    meta_map = {}
+    conn = sqlite3.connect(client_db_path, timeout=20.0)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT Ingredient_ID,
+                   COALESCE(Par_Target, 0.0),
+                   COALESCE(Count_Unit, ''),
+                   COALESCE(Count_Unit_Size, 0.0),
+                   COALESCE(Open_Count_Mode, 'none'),
+                   COALESCE(Tare_Weight_G, 0.0),
+                   COALESCE(Full_Weight_G, 0.0)
+            FROM Ingredients
+        """)
+        for iid, pt, cu, cus, ocm, tare, full in cursor.fetchall():
+            mode = str(ocm or 'none').strip().lower()
+            if mode not in ALLOWED_OPEN_COUNT_MODES:
+                mode = 'none'
+            meta_map[str(iid).strip()] = {
+                'Par_Target': _safe_float_val(pt, 0.0),
+                'Count_Unit': _clean_brand(cu),
+                'Count_Unit_Size': _safe_float_val(cus, 0.0),
+                'Open_Count_Mode': mode,
+                'Tare_Weight_G': _safe_float_val(tare, 0.0),
+                'Full_Weight_G': _safe_float_val(full, 0.0),
+            }
+    finally:
+        conn.close()
+    return meta_map
+
+
+def _load_ingredient_supplier_data(client_db_path):
+    """Returns (ing_supplier_map, suppliers_dropdown_list) from Ingredients and Dist_Suppliers."""
+    ensure_supplier_schema(client_db_path)
+    ing_sup_map = {}
+    sup_canonical = {}
+
+    conn = sqlite3.connect(client_db_path, timeout=20.0)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT Supplier_Name, Active FROM Dist_Suppliers ORDER BY Supplier_Name ASC"
+        )
+        for s_name, s_act in cursor.fetchall():
+            cs = _clean_brand(s_name)
+            if cs and str(s_act or 'Yes').strip().upper() != 'NO':
+                sup_canonical[cs.lower()] = cs
+
+        cursor.execute("SELECT Ingredient_ID, COALESCE(Supplier, '') FROM Ingredients")
+        for iid, s_val in cursor.fetchall():
+            cs = _clean_brand(s_val)
+            ing_sup_map[str(iid).strip()] = cs
+            if cs and cs.lower() not in sup_canonical:
+                sup_canonical[cs.lower()] = cs
+    finally:
+        conn.close()
+
+    suppliers_list = sorted(sup_canonical.values(), key=lambda x: x.lower())
+    return ing_sup_map, suppliers_list
 
 
 def heal_duplicate_ingredients(client_db_path):
@@ -288,6 +486,7 @@ def web_ingredients_tab(username):
 
     client_db_path = f"data/client_{username}.db"
     db = InventoryDB(client_db_path)
+    ensure_supplier_schema(client_db_path)
     heal_duplicate_ingredients(client_db_path)
     actor = session.get('staff_username', username)
 
@@ -335,6 +534,9 @@ def web_ingredients_tab(username):
 
             if not success:
                 return redirect(f"/portal/{username}/ingredients?type={redirect_type}&error={quote(str(msg))}")
+
+            _set_ingredient_supplier_sql(client_db_path, new_ing_id, request.form.get('supplier', ''))
+            _set_ingredient_counting_meta_sql(client_db_path, new_ing_id, request.form)
 
             if request.form.get('sell_on_pos') == 'yes':
                 eff_pack = pack_size if ing_type != 'PREPPED' else 1.0
@@ -405,6 +607,9 @@ def web_ingredients_tab(username):
 
                 if not success:
                     return redirect(f"/portal/{username}/ingredients?type={redirect_type}&error={quote(str(msg))}")
+
+                _set_ingredient_supplier_sql(client_db_path, ingredient_id, request.form.get('supplier', ''))
+                _set_ingredient_counting_meta_sql(client_db_path, ingredient_id, request.form)
 
                 sell_on_pos = (request.form.get('sell_on_pos') == 'yes')
                 eff_pack = pack_size if ing_type != 'PREPPED' else 1.0
@@ -487,6 +692,9 @@ def web_ingredients_tab(username):
             elif pid.startswith('DIST_'):
                 pos_link_map[pid[5:]] = payload
 
+    ing_supplier_map, suppliers = _load_ingredient_supplier_data(client_db_path)
+    ing_counting_meta = _load_ingredient_counting_meta(client_db_path)
+
     categories = []
     brands = []
     ingredients_list = []
@@ -530,6 +738,14 @@ def web_ingredients_tab(username):
         ingredients_list = df.to_dict('records')
         for item in ingredients_list:
             iid = str(item['Ingredient_ID'])
+            item['Supplier'] = ing_supplier_map.get(iid.strip(), _clean_brand(item.get('Supplier', '')))
+            cmeta = ing_counting_meta.get(iid.strip(), {})
+            item['Par_Target'] = cmeta.get('Par_Target', 0.0)
+            item['Count_Unit'] = cmeta.get('Count_Unit', '')
+            item['Count_Unit_Size'] = cmeta.get('Count_Unit_Size', 0.0)
+            item['Open_Count_Mode'] = cmeta.get('Open_Count_Mode', 'none')
+            item['Tare_Weight_G'] = cmeta.get('Tare_Weight_G', 0.0)
+            item['Full_Weight_G'] = cmeta.get('Full_Weight_G', 0.0)
             base_u = str(item.get('Unit', 'pcs') or 'pcs').strip()
             p_unit = str(item.get('Purchase_Unit') or base_u).strip()
             p_size = float(item.get('Pack_Size', 1.0) or 1.0)
@@ -582,6 +798,7 @@ def web_ingredients_tab(username):
         ingredients=ingredients_list,
         categories=categories,
         brands=brands,
+        suppliers=suppliers,
         pos_categories=pos_categories,
         current_type=current_type,
         error_msg=request.args.get('error', '')

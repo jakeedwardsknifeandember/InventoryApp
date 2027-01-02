@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>{{ station_label|default('Station Count') }} - {{ brand_name|default('Inventory Count') }}</title>
+    <style>
+        :root {
+            --bg: #0f1117;
+            --card: #1a1d27;
+            --card-alt: #141720;
+            --border: #2e3345;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --purple: #8b5cf6;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0;
+            padding: 0 0 96px 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 15px;
+            line-height: 1.4;
+        }
+        .wrap { max-width: 760px; margin: 0 auto; padding: 14px; }
+        .top-header {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 12px;
+        }
+        .brand-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .brand-name { font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
+        .station-badge {
+            background: var(--purple);
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 4px 10px;
+            border-radius: 6px;
+            letter-spacing: 0.5px;
+        }
+        .sub-meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+        .last-pill {
+            margin-top: 8px;
+            padding: 7px 10px;
+            background: #13222e;
+            border: 1px solid #38bdf855;
+            border-radius: 6px;
+            font-size: 12px;
+            color: #bae6fd;
+        }
+        .alert-err {
+            background: #3b1219;
+            border: 1px solid var(--danger);
+            color: #fecaca;
+            padding: 12px 14px;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            font-weight: 700;
+            font-size: 13.5px;
+        }
+        .panel {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+            margin-bottom: 12px;
+        }
+        .field-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        @media (max-width: 560px) {
+            .field-grid { grid-template-columns: 1fr; }
+        }
+        label.lbl {
+            display: block;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: var(--muted);
+            margin-bottom: 5px;
+        }
+        input.inp, select.inp, textarea.inp {
+            width: 100%;
+            background: #0d1017;
+            color: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 16px;
+            outline: none;
+        }
+        input.inp:focus, select.inp:focus, textarea.inp:focus {
+            border-color: var(--accent);
+        }
+        .sticky-tools {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: rgba(15, 17, 23, 0.96);
+            padding: 8px 0 10px 0;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 12px;
+        }
+        .search-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .btn-toggle {
+            background: var(--card);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 12.5px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .btn-toggle.active {
+            background: var(--warning);
+            color: #111827;
+            border-color: var(--warning);
+        }
+        .cat-strip {
+            display: flex;
+            gap: 6px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+            scrollbar-width: none;
+        }
+        .cat-strip::-webkit-scrollbar { display: none; }
+        .cat-chip {
+            background: var(--card);
+            color: var(--muted);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .cat-chip.active {
+            background: var(--accent);
+            color: #0b1120;
+            border-color: var(--accent);
+        }
+        .cat-section { margin-bottom: 16px; }
+        .cat-heading {
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: var(--accent);
+            padding: 6px 2px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .item-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 8px;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .item-card.counted {
+            border-color: #10b98188;
+            background: #14221d;
+        }
+        .item-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .item-name { font-weight: 800; font-size: 15px; color: #ffffff; }
+        .brand-pill {
+            display: inline-block;
+            background: #1e293b;
+            border: 1px solid #38bdf8;
+            color: #7dd3fc;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 4px;
+            margin-left: 5px;
+            vertical-align: middle;
+        }
+        .item-preview {
+            font-family: Consolas, monospace;
+            font-size: 11.5px;
+            color: #34d399;
+            font-weight: 700;
+            text-align: right;
+            white-space: nowrap;
+        }
+        .cols-2 {
+            display: grid;
+            grid-template-columns: 1fr 1.25fr;
+            gap: 10px;
+            align-items: start;
+        }
+        .col-lbl {
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .unit-inp-wrap {
+            display: flex;
+            align-items: stretch;
+        }
+        .unit-inp-wrap input {
+            flex: 1;
+            min-width: 0;
+            background: #0d1017;
+            color: #ffffff;
+            border: 1px solid var(--border);
+            border-right: none;
+            border-radius: 8px 0 0 8px;
+            padding: 9px 10px;
+            font-size: 16px;
+            font-family: Consolas, monospace;
+            font-weight: 700;
+            text-align: center;
+            outline: none;
+        }
+        .unit-inp-wrap input:focus { border-color: var(--accent); }
+        .unit-tag {
+            background: #262b3d;
+            color: #cbd5e1;
+            border: 1px solid var(--border);
+            border-radius: 0 8px 8px 0;
+            padding: 0 10px;
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            white-space: nowrap;
+        }
+        .whole-only-box {
+            background: #131620;
+            border: 1px dashed #2e3345;
+            border-radius: 8px;
+            padding: 10px;
+            text-align: center;
+            color: #64748b;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .level-pills {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+        }
+        .lvl-btn {
+            background: #0d1017;
+            color: #cbd5e1;
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            padding: 9px 4px;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .lvl-btn.active {
+            background: var(--accent);
+            color: #0b1120;
+            border-color: var(--accent);
+        }
+        .tare-hint {
+            font-size: 11px;
+            color: #cbd5e1;
+            margin-top: 4px;
+            font-family: Consolas, monospace;
+        }
+        .tare-warn {
+            font-size: 11px;
+            color: #fbbf24;
+            margin-top: 3px;
+            font-weight: 700;
+        }
+        .extra-open-row {
+            display: flex;
+            gap: 6px;
+            margin-top: 6px;
+            align-items: center;
+        }
+        .btn-mini {
+            background: #24193d;
+            color: #d8b4fe;
+            border: 1px solid #7c3aed;
+            border-radius: 5px;
+            padding: 2px 7px;
+            font-size: 10.5px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-mini-rm {
+            background: #3b1219;
+            color: #fca5a5;
+            border: 1px solid #ef4444;
+            border-radius: 6px;
+            padding: 8px 10px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .bottom-bar {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 30;
+            background: rgba(15, 17, 23, 0.98);
+            border-top: 1px solid var(--border);
+            padding: 10px 14px;
+        }
+        .bottom-inner {
+            max-width: 760px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .progress-txt { font-size: 13px; font-weight: 700; color: var(--muted); font-family: Consolas, monospace; }
+        .progress-txt b { color: #ffffff; }
+        .btn-primary {
+            background: var(--success);
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            padding: 12px 18px;
+            font-size: 14.5px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .btn-secondary {
+            background: #272b3b;
+            color: #e2e8f0;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+        /* Review Modal */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.78);
+            z-index: 50;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+        }
+        .modal-backdrop.open { display: flex; }
+        .modal-box {
+            width: 100%;
+            max-width: 560px;
+            max-height: 85vh;
+            background: var(--card);
+            border: 1px solid var(--accent);
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .modal-head {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .modal-body {
+            padding: 14px 16px;
+            overflow-y: auto;
+            flex: 1;
+        }
+        .modal-foot {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+        .review-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 7px 0;
+            border-bottom: 1px solid #262b3d;
+            font-size: 13px;
+        }
+        .review-row:last-child { border-bottom: none; }
+        pre.summary-box {
+            background: #0d1017;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            color: #e2e8f0;
+            font-family: Consolas, monospace;
+            font-size: 12.5px;
+            white-space: pre-wrap;
+            max-height: 45vh;
+            overflow-y: auto;
+            margin: 12px 0;
+        }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    {% if invalid_link %}
+    <div class="panel" style="margin-top: 40px; text-align: center; padding: 32px 20px;">
+        <h2 style="margin: 0 0 8px 0; color: #f87171;">Station Link Unavailable</h2>
+        <p style="color: #cbd5e1; margin: 0;">{{ error_msg }}</p>
+    </div>
+
+    {% elif submitted %}
+    <div class="panel" style="margin-top: 20px; border-color: #10b981;">
+        <div class="brand-row" style="margin-bottom: 8px;">
+            <div class="brand-name" style="color: #34d399;">Live Count Submitted</div>
+            <span class="station-badge">{{ station_label }}</span>
+        </div>
+        <div class="sub-meta">
+            <b>{{ brand_name }}</b> | {{ today_display }} at {{ submitted_at }} | Ref: {{ count_log_id }}<br>
+            Counted by: <b style="color:#fff;">{{ counter_name }}</b> ({{ shift_label }}) | <b>{{ items_counted }}</b> item(s) updated live.
+        </div>
+
+        <pre class="summary-box" id="submittedSummaryBox">{{ messenger_summary }}</pre>
+
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" class="btn-primary" style="flex: 1;" onclick="copySubmittedSummary(this)">
+                Copy Summary for Messenger
+            </button>
+            <a href="/count/{{ username }}/{{ station_key }}/{{ token }}" class="btn-secondary" style="text-align: center;">
+                Count / Adjust Again
+            </a>
+        </div>
+    </div>
+    <script>
+        try { localStorage.removeItem({{ ('ke_station_count_' ~ username ~ '_' ~ station_key ~ '_' ~ today_iso)|tojson }}); } catch (e) {}
+        function copySubmittedSummary(btn) {
+            const txt = document.getElementById('submittedSummaryBox')?.textContent || '';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(txt).then(() => {
+                    const orig = btn.textContent;
+                    btn.textContent = 'Copied to Clipboard';
+                    setTimeout(() => { btn.textContent = orig; }, 1800);
+                });
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = txt;
+                document.body.appendChild(ta);
+                ta.select();
+                try { document.execCommand('copy'); } catch (e) {}
+                ta.remove();
+                btn.textContent = 'Copied to Clipboard';
+            }
+        }
+    </script>
+
+    {% else %}
+    <div class="top-header">
+        <div class="brand-row">
+            <div class="brand-name">{{ brand_name }}</div>
+            <span class="station-badge">{{ station_label }}</span>
+        </div>
+        <div class="sub-meta">
+            {{ today_display }} &middot; Blind Physical Shelf Count (updates live stock immediately on submit)
+        </div>
+        {% if last_submission %}
+        <div class="last-pill">
+            Last submitted: <b>{{ last_submission.Counter_Name }}</b> on {{ last_submission.Submitted_At }} ({{ last_submission.Items_Counted }} items)
+        </div>
+        {% endif %}
+    </div>
+
+    {% if error_msg %}
+    <div class="alert-err">{{ error_msg }}</div>
+    {% endif %}
+
+    {% if not items %}
+    <div class="panel" style="text-align: center; padding: 32px 16px;">
+        <h3 style="margin: 0 0 8px 0;">No Items Assigned to {{ station_label }} Yet</h3>
+        <p style="color: var(--muted); margin: 0;">
+            Ask your manager to open <b>Inventory &rarr; Station Locations &amp; Mobile Links</b> and tick the items counted by {{ station_label }}.
+        </p>
+    </div>
+    {% else %}
+
+    <form method="post" id="stationCountForm">
+        <div class="panel">
+            <div class="field-grid">
+                <div>
+                    <label class="lbl" for="counterNameInp">Your Name *</label>
+                    <input type="text" id="counterNameInp" name="counter_name" list="staffNameDatalist" class="inp" required placeholder="Type or select your name..." autocomplete="off" oninput="saveDraft()">
+                    <datalist id="staffNameDatalist">
+                        {% for sn in staff_names %}
+                        <option value="{{ sn }}"></option>
+                        {% endfor %}
+                    </datalist>
+                </div>
+                <div>
+                    <label class="lbl" for="shiftLabelSel">Count Shift</label>
+                    <select id="shiftLabelSel" name="shift_label" class="inp" onchange="saveDraft()">
+                        <option value="1:00 AM Closing Count" selected>1:00 AM Closing Count</option>
+                        <option value="Opening Count">Opening Count</option>
+                        <option value="Mid-Shift Check">Mid-Shift Check</option>
+                        <option value="Weekly Full Audit">Weekly Full Audit</option>
+                    </select>
+                </div>
+            </div>
+            <div style="margin-top: 10px;">
+                <label class="lbl" for="shiftNotesInp">Shift Notes (Optional)</label>
+                <input type="text" id="shiftNotesInp" name="shift_notes" class="inp" placeholder="e.g. Out of strawberry syrup, delivery needed tomorrow..." oninput="saveDraft()">
+            </div>
+        </div>
+
+        <div class="sticky-tools">
+            <div class="search-row">
+                <input type="text" id="itemSearchInp" class="inp" placeholder="Search item or brand..." autocomplete="off" oninput="applyFilters()">
+                <button type="button" id="uncountedOnlyBtn" class="btn-toggle" onclick="toggleUncountedOnly()">Uncounted</button>
+                <button type="button" class="btn-toggle" onclick="clearLocalDraft()" title="Clear saved phone draft">Reset</button>
+            </div>
+            <div class="cat-strip" id="catChipStrip">
+                <button type="button" class="cat-chip active" data-cat="ALL" onclick="selectCategory('ALL', this)">All ({{ items|length }})</button>
+                {% for cat in categories %}
+                <button type="button" class="cat-chip" data-cat="{{ cat|lower }}" onclick="selectCategory(this.dataset.cat, this)">{{ cat }}</button>
+                {% endfor %}
+            </div>
+        </div>
+
+        {% for cat in categories %}
+        <div class="cat-section" data-cat-section="{{ cat|lower }}">
+            <div class="cat-heading">
+                <span>{{ cat }}</span>
+                <span class="cat-sec-count" style="color: var(--muted);"></span>
+            </div>
+
+            {% for it in items if it.category == cat %}
+            <div class="item-card"
+                 id="card_{{ it.id }}"
+                 data-id="{{ it.id }}"
+                 data-name="{{ it.display_name }}"
+                 data-search="{{ (it.display_name ~ ' ' ~ it.category ~ ' ' ~ it.brand)|lower }}"
+                 data-cat="{{ it.category|lower }}"
+                 data-base-unit="{{ it.base_unit }}"
+                 data-count-unit="{{ it.count_unit }}"
+                 data-unit-size="{{ it.count_unit_size }}"
+                 data-open-mode="{{ it.open_mode }}"
+                 data-tare="{{ it.tare_g }}"
+                 data-full="{{ it.full_g }}">
+                <div class="item-top">
+                    <div>
+                        <span class="item-name">{{ it.name }}</span>
+                        {% if it.brand %}
+                        <span class="brand-pill">{{ it.brand }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="item-preview" id="prev_{{ it.id }}"></div>
+                </div>
+
+                <div class="cols-2">
+                    <!-- COLUMN 1: SEALED / FULL UNITS -->
+                    <div>
+                        <div class="col-lbl">
+                            <span>Sealed (Full)</span>
+                        </div>
+                        <div class="unit-inp-wrap">
+                            <input type="number" step="any" min="0" inputmode="decimal"
+                                   name="sealed_{{ it.id }}"
+                                   id="sealed_{{ it.id }}"
+                                   class="sealed-inp"
+                                   placeholder="0"
+                                   oninput="onItemChanged('{{ it.id }}')">
+                            <span class="unit-tag">{{ it.count_unit }}</span>
+                        </div>
+                    </div>
+
+                    <!-- COLUMN 2: OPEN / IN-USE -->
+                    <div>
+                        <div class="col-lbl">
+                            <span>
+                                {% if it.open_mode == 'weigh' %}Open (Scale g)
+                                {% elif it.open_mode == 'level' %}Open (Level)
+                                {% elif it.open_mode == 'loose' %}Open (Loose)
+                                {% else %}Open{% endif %}
+                            </span>
+                            {% if it.open_mode == 'weigh' %}
+                            <button type="button" class="btn-mini" onclick="addExtraOpenBottle('{{ it.id }}')">+2nd Btl</button>
+                            {% endif %}
+                        </div>
+
+                        {% if it.open_mode == 'weigh' %}
+                        <div class="unit-inp-wrap">
+                            <input type="number" step="any" min="0" inputmode="decimal"
+                                   name="open_{{ it.id }}"
+                                   id="open_{{ it.id }}"
+                                   class="open-inp"
+                                   placeholder="Scale g"
+                                   oninput="onItemChanged('{{ it.id }}')">
+                            <span class="unit-tag">g</span>
+                        </div>
+                        <div id="extra_wrap_{{ it.id }}"></div>
+                        <div class="tare-hint" id="tare_hint_{{ it.id }}">
+                            {% if it.tare_g > 0 %}Tare: {{ "{:g}".format(it.tare_g) }}g auto-deducted{% else %}Net weight in g{% endif %}
+                            {% if it.base_unit|lower == 'ml' and it.full_g > it.tare_g %} | Full: {{ "{:g}".format(it.full_g) }}g{% endif %}
+                        </div>
+                        <div class="tare-warn" id="tare_warn_{{ it.id }}" style="display: none;"></div>
+
+                        {% elif it.open_mode == 'level' %}
+                        <input type="hidden" name="open_{{ it.id }}" id="open_{{ it.id }}" class="open-inp" value="">
+                        <div class="level-pills" id="lvl_pills_{{ it.id }}">
+                            <button type="button" class="lvl-btn" data-val="" onclick="pickLevel('{{ it.id }}', '', this)">0</button>
+                            <button type="button" class="lvl-btn" data-val="0.25" onclick="pickLevel('{{ it.id }}', '0.25', this)">1/4</button>
+                            <button type="button" class="lvl-btn" data-val="0.5" onclick="pickLevel('{{ it.id }}', '0.5', this)">1/2</button>
+                            <button type="button" class="lvl-btn" data-val="0.75" onclick="pickLevel('{{ it.id }}', '0.75', this)">3/4</button>
+                        </div>
+
+                        {% elif it.open_mode == 'loose' %}
+                        <div class="unit-inp-wrap">
+                            <input type="number" step="any" min="0" inputmode="decimal"
+                                   name="open_{{ it.id }}"
+                                   id="open_{{ it.id }}"
+                                   class="open-inp"
+                                   placeholder="0"
+                                   oninput="onItemChanged('{{ it.id }}')">
+                            <span class="unit-tag">{{ it.base_unit }}</span>
+                        </div>
+
+                        {% else %}
+                        <input type="hidden" name="open_{{ it.id }}" id="open_{{ it.id }}" value="">
+                        <div class="whole-only-box">Whole / Sealed Only</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </form>
+
+    <!-- STICKY BOTTOM SUBMIT BAR -->
+    <div class="bottom-bar">
+        <div class="bottom-inner">
+            <div class="progress-txt">
+                Counted: <b id="countedNum">0</b> / <b id="totalNum">{{ items|length }}</b>
+            </div>
+            <button type="button" class="btn-primary" onclick="openReviewModal()">
+                Review &amp; Submit Live
+            </button>
+        </div>
+    </div>
+
+    <!-- REVIEW & CONFIRMATION MODAL -->
+    <div class="modal-backdrop" id="reviewModal">
+        <div class="modal-box">
+            <div class="modal-head">
+                <div style="font-weight: 800; font-size: 16px; color: var(--accent);">Review Count Before Submitting</div>
+                <button type="button" class="btn-secondary" style="padding: 4px 10px;" onclick="closeReviewModal()">X</button>
+            </div>
+            <div class="modal-body" id="reviewModalBody"></div>
+            <div class="modal-foot">
+                <button type="button" class="btn-secondary" onclick="closeReviewModal()">Back to Edit</button>
+                <button type="button" class="btn-primary" id="confirmSubmitBtn" onclick="submitConfirmedCount()">Confirm &amp; Update Live Stock</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const DRAFT_KEY = {{ ('ke_station_count_' ~ username ~ '_' ~ station_key ~ '_' ~ today_iso)|tojson }};
+        let activeCategory = 'ALL';
+        let uncountedOnly = false;
+
+        function computeCardMath(card) {
+            const id = card.dataset.id;
+            const baseUnit = card.dataset.baseUnit || 'pcs';
+            const countUnit = card.dataset.countUnit || baseUnit;
+            const unitSize = parseFloat(card.dataset.unitSize || '1') || 1;
+            const openMode = card.dataset.openMode || 'none';
+            const tareG = parseFloat(card.dataset.tare || '0') || 0;
+            const fullG = parseFloat(card.dataset.full || '0') || 0;
+
+            const sealedEl = document.getElementById('sealed_' + id);
+            const openEl = document.getElementById('open_' + id);
+            const extraInputs = Array.from(document.querySelectorAll(`#extra_wrap_${id} input`));
+
+            const rawSealed = sealedEl ? sealedEl.value.trim() : '';
+            const rawOpen = openEl ? openEl.value.trim() : '';
+            const rawExtras = extraInputs.map(el => el.value.trim()).filter(v => v !== '');
+
+            const hasAny = (rawSealed !== '' || rawOpen !== '' || rawExtras.length > 0);
+            const sealedQty = rawSealed !== '' ? Math.max(0, parseFloat(rawSealed) || 0) : 0;
+            const sealedBase = sealedQty * unitSize;
+
+            let openBase = 0;
+            let warnMsg = '';
+            let openDetails = [];
+            const allOpenVals = [];
+            if (rawOpen !== '') allOpenVals.push(parseFloat(rawOpen) || 0);
+            rawExtras.forEach(v => allOpenVals.push(parseFloat(v) || 0));
+
+            if (openMode === 'weigh' && allOpenVals.length > 0) {
+                allOpenVals.forEach(gross => {
+                    const gVal = Math.max(0, gross);
+                    const netG = Math.max(0, gVal - tareG);
+                    if (baseUnit.toLowerCase() === 'ml' && fullG > tareG) {
+                        if (gVal >= fullG) {
+                            warnMsg = `Scale (${gVal}g) looks like a full bottle (>= ${fullG}g) - move to Sealed?`;
+                        }
+                        const ratio = Math.max(0, Math.min(1, netG / (fullG - tareG)));
+                        const estMl = Math.round(ratio * unitSize);
+                        openBase += estMl;
+                        openDetails.push(`${estMl}${baseUnit}`);
+                    } else {
+                        openBase += netG;
+                        openDetails.push(`${Number(netG.toFixed(1))}${baseUnit}`);
+                    }
+                });
+            } else if (openMode === 'level' && allOpenVals.length > 0) {
+                const lvlMap = { 0.25: '1/4', 0.5: '1/2', 0.75: '3/4' };
+                allOpenVals.forEach(frac => {
+                    const f = Math.max(0, Math.min(1, frac));
+                    if (f > 0) {
+                        openBase += f * unitSize;
+                        openDetails.push((lvlMap[f] || f) + ' open');
+                    }
+                });
+            } else if (openMode === 'loose' && allOpenVals.length > 0) {
+                allOpenVals.forEach(q => {
+                    const qv = Math.max(0, q);
+                    if (qv > 0) {
+                        openBase += qv;
+                        openDetails.push(`${qv} ${baseUnit}`);
+                    }
+                });
+            }
+
+            const totalBase = Math.round((sealedBase + openBase) * 100) / 100;
+            const summaryLabel = openDetails.length > 0
+                ? `${sealedQty} ${countUnit} + ${openDetails.join(' + ')}`
+                : `${sealedQty} ${countUnit}`;
+
+            return { hasAny, sealedQty, openBase, totalBase, baseUnit, summaryLabel, warnMsg };
+        }
+
+        function onItemChanged(id) {
+            const card = document.getElementById('card_' + id);
+            if (!card) return;
+            const res = computeCardMath(card);
+            card.classList.toggle('counted', res.hasAny);
+
+            const prevEl = document.getElementById('prev_' + id);
+            if (prevEl) {
+                prevEl.textContent = res.hasAny ? `= ${res.totalBase.toLocaleString()} ${res.baseUnit}` : '';
+            }
+            const warnEl = document.getElementById('tare_warn_' + id);
+            if (warnEl) {
+                warnEl.textContent = res.warnMsg;
+                warnEl.style.display = res.warnMsg ? 'block' : 'none';
+            }
+            updateCounters();
+            saveDraft();
+        }
+
+        function pickLevel(id, val, btn) {
+            const hidden = document.getElementById('open_' + id);
+            if (hidden) hidden.value = val;
+            const wrap = document.getElementById('lvl_pills_' + id);
+            if (wrap) {
+                wrap.querySelectorAll('.lvl-btn').forEach(b => b.classList.toggle('active', b === btn));
+            }
+            onItemChanged(id);
+        }
+
+        function addExtraOpenBottle(id, initialVal) {
+            const wrap = document.getElementById('extra_wrap_' + id);
+            if (!wrap) return;
+            const row = document.createElement('div');
+            row.className = 'extra-open-row';
+            row.innerHTML = `
+                <div class="unit-inp-wrap" style="flex:1;">
+                    <input type="number" step="any" min="0" inputmode="decimal"
+                           name="open_extra_${id}[]"
+                           placeholder="2nd open g"
+                           value="${initialVal !== undefined ? initialVal : ''}"
+                           oninput="onItemChanged('${id}')">
+                    <span class="unit-tag">g</span>
+                </div>
+                <button type="button" class="btn-mini-rm" onclick="this.parentElement.remove(); onItemChanged('${id}');">X</button>
+            `;
+            wrap.appendChild(row);
+        }
+
+        function updateCounters() {
+            const cards = Array.from(document.querySelectorAll('.item-card'));
+            const counted = cards.filter(c => c.classList.contains('counted')).length;
+            const cEl = document.getElementById('countedNum');
+            if (cEl) cEl.textContent = String(counted);
+
+            document.querySelectorAll('.cat-section').forEach(sec => {
+                const secCards = Array.from(sec.querySelectorAll('.item-card'));
+                const secCounted = secCards.filter(c => c.classList.contains('counted')).length;
+                const lbl = sec.querySelector('.cat-sec-count');
+                if (lbl) lbl.textContent = `${secCounted}/${secCards.length}`;
+            });
+        }
+
+        function selectCategory(cat, btn) {
+            activeCategory = cat;
+            document.querySelectorAll('.cat-chip').forEach(b => b.classList.toggle('active', b === btn));
+            applyFilters();
+        }
+
+        function toggleUncountedOnly() {
+            uncountedOnly = !uncountedOnly;
+            const btn = document.getElementById('uncountedOnlyBtn');
+            if (btn) btn.classList.toggle('active', uncountedOnly);
+            applyFilters();
+        }
+
+        function applyFilters() {
+            const q = (document.getElementById('itemSearchInp')?.value || '').toLowerCase().trim();
+            document.querySelectorAll('.cat-section').forEach(sec => {
+                let visibleInSec = 0;
+                sec.querySelectorAll('.item-card').forEach(card => {
+                    const hay = card.dataset.search || '';
+                    const cat = card.dataset.cat || '';
+                    const isCounted = card.classList.contains('counted');
+                    const show = (!q || hay.includes(q))
+                        && (activeCategory === 'ALL' || cat === activeCategory)
+                        && (!uncountedOnly || !isCounted);
+                    card.style.display = show ? '' : 'none';
+                    if (show) visibleInSec += 1;
+                });
+                sec.style.display = visibleInSec > 0 ? '' : 'none';
+            });
+        }
+
+        function saveDraft() {
+            const data = {
+                counter_name: document.getElementById('counterNameInp')?.value || '',
+                shift_label: document.getElementById('shiftLabelSel')?.value || '',
+                shift_notes: document.getElementById('shiftNotesInp')?.value || '',
+                items: {}
+            };
+            document.querySelectorAll('.item-card').forEach(card => {
+                const id = card.dataset.id;
+                const s = document.getElementById('sealed_' + id)?.value || '';
+                const o = document.getElementById('open_' + id)?.value || '';
+                const extras = Array.from(document.querySelectorAll(`#extra_wrap_${id} input`)).map(el => el.value).filter(v => v !== '');
+                if (s !== '' || o !== '' || extras.length > 0) {
+                    data.items[id] = { s, o, extras };
+                }
+            });
+            try { localStorage.setItem(DRAFT_KEY, JSON.stringify(data)); } catch (e) {}
+        }
+
+        function loadDraft() {
+            try {
+                const raw = localStorage.getItem(DRAFT_KEY);
+                if (!raw) return;
+                const data = JSON.parse(raw);
+                if (data.counter_name) document.getElementById('counterNameInp').value = data.counter_name;
+                if (data.shift_label) document.getElementById('shiftLabelSel').value = data.shift_label;
+                if (data.shift_notes) document.getElementById('shiftNotesInp').value = data.shift_notes;
+                if (data.items) {
+                    Object.keys(data.items).forEach(id => {
+                        const rec = data.items[id];
+                        const sEl = document.getElementById('sealed_' + id);
+                        const oEl = document.getElementById('open_' + id);
+                        if (sEl && rec.s !== undefined) sEl.value = rec.s;
+                        if (oEl && rec.o !== undefined) {
+                            oEl.value = rec.o;
+                            const pills = document.getElementById('lvl_pills_' + id);
+                            if (pills) {
+                                pills.querySelectorAll('.lvl-btn').forEach(b => b.classList.toggle('active', b.dataset.val === String(rec.o)));
+                            }
+                        }
+                        if (Array.isArray(rec.extras)) {
+                            rec.extras.forEach(ev => addExtraOpenBottle(id, ev));
+                        }
+                        onItemChanged(id);
+                    });
+                }
+            } catch (e) {}
+        }
+
+        function clearLocalDraft() {
+            if (!confirm('Clear all typed numbers on this screen?')) return;
+            try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+            window.location.reload();
+        }
+
+        function openReviewModal() {
+            const nameInp = document.getElementById('counterNameInp');
+            if (!nameInp || !nameInp.value.trim()) {
+                alert('Please enter your name at the top before submitting.');
+                if (nameInp) nameInp.focus();
+                return;
+            }
+            const body = document.getElementById('reviewModalBody');
+            const rows = [];
+            document.querySelectorAll('.item-card').forEach(card => {
+                const res = computeCardMath(card);
+                if (!res.hasAny) return;
+                rows.push(`
+                    <div class="review-row">
+                        <div style="font-weight:700; color:#fff;">${card.dataset.name}</div>
+                        <div style="text-align:right; font-family:Consolas, monospace;">
+                            <div style="color:#38bdf8;">${res.summaryLabel}</div>
+                            <div style="font-size:11px; color:#34d399;">Total: ${res.totalBase.toLocaleString()} ${res.baseUnit}</div>
+                        </div>
+                    </div>
+                `);
+            });
+            if (rows.length === 0) {
+                alert('Enter at least one item count before submitting.');
+                return;
+            }
+            body.innerHTML = `
+                <div style="font-size:12.5px; color:#94a3b8; margin-bottom:10px;">
+                    Submitting <b style="color:#fff;">${rows.length}</b> counted item(s) under <b style="color:#fff;">${nameInp.value.trim()}</b>. Blank items will NOT be changed.
+                </div>
+                ${rows.join('')}
+            `;
+            document.getElementById('reviewModal').classList.add('open');
+        }
+
+        function closeReviewModal() {
+            document.getElementById('reviewModal').classList.remove('open');
+        }
+
+        function submitConfirmedCount() {
+            const btn = document.getElementById('confirmSubmitBtn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Updating Live Stock...'; }
+            document.getElementById('stationCountForm').submit();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadDraft();
+            updateCounters();
+        });
+    </script>
+    {% endif %}
+    {% endif %}
+</div>
+</body>
+</html>

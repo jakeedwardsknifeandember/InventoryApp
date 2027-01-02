@@ -48,6 +48,14 @@
         padding: 12px;
         margin-bottom: 15px;
     }
+    .counting-card {
+        background: #1a1826;
+        border: 1px solid #8b5cf666;
+        border-radius: 6px;
+        padding: 12px;
+        margin-top: 10px;
+        margin-bottom: 12px;
+    }
     .nav-tabs .nav-link { color: #94a3b8; border: none; font-weight: 600; padding: 12px 20px; transition: all 0.2s ease; }
     .nav-tabs .nav-link:hover { color: #cbd5e1; background: #222226; border-radius: 6px 6px 0 0; }
     .nav-tabs .nav-link.active { color: #3b82f6 !important; background: #2b2b2b !important; border-bottom: 3px solid #3b82f6 !important; border-radius: 6px 6px 0 0; }
@@ -90,6 +98,17 @@
         margin-left: 6px;
         vertical-align: middle;
     }
+    .supplier-pill {
+        background-color: #24193d;
+        border: 1px solid #8b5cf6;
+        color: #d8b4fe;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 4px;
+        margin-left: 5px;
+        vertical-align: middle;
+    }
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -112,12 +131,12 @@
     </li>
 </ul>
 
-<!-- REAL-TIME FILTER TOOLBAR (SEARCH, STATUS, CATEGORY, BRAND) -->
+<!-- REAL-TIME FILTER TOOLBAR (SEARCH, STATUS, CATEGORY, BRAND, SUPPLIER) -->
 <div class="content-card mb-3 p-3" style="background-color: #2b2b2b; border-radius: 6px;">
     <div class="row gx-2 gy-2 align-items-center">
-        <div class="col-md-4">
+        <div class="col-md-3">
             <label class="text-light me-2 mb-1 small fw-bold">Live Instant Search:</label>
-            <input type="text" id="liveSearchInput" class="form-control bg-dark text-white border-secondary" placeholder="Type name, brand, ID, or package..." autocomplete="off">
+            <input type="text" id="liveSearchInput" class="form-control bg-dark text-white border-secondary" placeholder="Name, brand, supplier, ID..." autocomplete="off">
         </div>
         
         <div class="col-md-2">
@@ -130,7 +149,7 @@
             </select>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-md-2">
             <label class="text-light me-2 mb-1 small fw-bold">Category:</label>
             <select id="liveCategorySelect" class="form-select bg-primary text-white border-primary">
                 <option value="All" selected>All Categories</option>
@@ -147,6 +166,17 @@
                 <option value="__unbranded__">Unbranded Only</option>
                 {% for b in brands %}
                 <option value="{{ b }}">{{ b }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="text-light me-2 mb-1 small fw-bold">Supplier:</label>
+            <select id="liveSupplierSelect" class="form-select text-white border-0" style="background-color: #6d28d9;">
+                <option value="All" selected>All Suppliers</option>
+                <option value="__unassigned__">No Supplier Set</option>
+                {% for s in suppliers|default([]) %}
+                <option value="{{ s }}">{{ s }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -171,7 +201,7 @@
                         ID <span class="sort-indicator">-</span>
                     </th>
                     <th class="text-white sortable-col" data-col="1" data-type="text">
-                        Name &amp; Brand <span class="sort-indicator">-</span>
+                        Name, Brand &amp; Supplier <span class="sort-indicator">-</span>
                     </th>
                     <th class="text-white sortable-col" data-col="2" data-type="text">
                         Category <span class="sort-indicator">-</span>
@@ -201,6 +231,7 @@
                     data-id="{{ i.Ingredient_ID|lower }}"
                     data-name="{{ i.Ingredient_Name|lower }}"
                     data-brand="{{ (i.Brand or '')|lower }}"
+                    data-supplier="{{ (i.Supplier or '')|lower }}"
                     data-category="{{ i.Category|lower }}"
                     data-status="{{ i.Status }}"
                     data-packaging="{{ (i.Purchase_Unit ~ ' ' ~ i.Pack_Size)|lower }}">
@@ -210,6 +241,9 @@
                             <span>{{ i.Ingredient_Name }}</span>
                             {% if i.Brand %}
                             <span class="brand-pill">{{ i.Brand }}</span>
+                            {% endif %}
+                            {% if i.Supplier %}
+                            <span class="supplier-pill">Sup: {{ i.Supplier }}</span>
                             {% endif %}
                         </div>
                         {% if i.pos_enabled %}
@@ -234,11 +268,22 @@
                         {% else %}
                             <span class="high-contrast-muted small font-monospace">Standard (1:1)</span>
                         {% endif %}
+                        {% if i.Count_Unit or (i.Open_Count_Mode and i.Open_Count_Mode != 'none') %}
+                        <div class="mt-1" style="font-size: 10.5px; color: #c4b5fd;">
+                            {% if i.Count_Unit %}Count: <b>{{ i.Count_Unit }}</b>{% if i.Count_Unit_Size and i.Count_Unit_Size > 0 %} ({{ "{:g}".format(i.Count_Unit_Size) }} {{ i.Unit }}){% endif %}{% endif %}
+                            {% if i.Open_Count_Mode == 'weigh' %} &middot; Weigh{% if i.Tare_Weight_G and i.Tare_Weight_G > 0 %} ({{ "{:g}".format(i.Tare_Weight_G) }}g tare){% endif %}{% elif i.Open_Count_Mode == 'level' %} &middot; 1/4-3/4 Level{% elif i.Open_Count_Mode == 'loose' %} &middot; Loose {{ i.Unit }}{% endif %}
+                        </div>
+                        {% endif %}
                     </td>
                     <td class="text-end text-success fw-bold font-monospace">
                         {{ "%.2f"|format(i.Current_Stock) }} <span class="high-contrast-unit small">{{ i.Unit }}</span>
                     </td>
-                    <td class="text-end text-light font-monospace">{{ "%.2f"|format(i.Min_Stock) }} {{ i.Unit }}</td>
+                    <td class="text-end text-light font-monospace">
+                        <div>{{ "%.2f"|format(i.Min_Stock) }} {{ i.Unit }}</div>
+                        {% if i.Par_Target and i.Par_Target > 0 %}
+                        <div class="small text-info" style="font-size: 10.5px;">Target: {{ "%.2f"|format(i.Par_Target) }} {{ i.Unit }}</div>
+                        {% endif %}
+                    </td>
                     <td class="text-end text-light font-monospace">
                         <span class="fw-bold text-info">PHP {{ "%.4f"|format(i.Cost_Per_Unit) }}</span> / {{ i.Unit }}
                         {% if i.Purchase_Cost and i.Purchase_Cost > 0 and i.Pack_Size > 1 and i.Ingredient_Type != 'PREPPED' %}
@@ -331,7 +376,7 @@
                     </div>
 
                     <div class="row g-3 mb-3">
-                        <div class="col-md-12">
+                        <div class="col-md-6">
                             <label class="form-label">Category:</label>
                             <div class="input-group">
                                 <select name="category" id="addIngCategorySelect" class="form-select bg-secondary text-white border-0 ingredient-category-dropdown" required>
@@ -346,6 +391,23 @@
                                 <input type="text" id="addIngCategoryInput" class="form-control bg-dark text-white border-secondary" placeholder="Enter new category name..." autocomplete="off">
                                 <button class="btn btn-success fw-bold px-3" type="button" onclick="confirmInlineItem('addIngCategorySelect', 'addIngCategoryInput', 'addIngCategoryDiv', 'ingredient-category-dropdown')">Save</button>
                                 <button class="btn btn-secondary fw-bold px-2" type="button" onclick="hideInlineInput('addIngCategoryDiv', 'addIngCategoryInput')">Cancel</button>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" style="color: #d8b4fe !important;">Default Supplier / Distributor (Optional):</label>
+                            <div class="input-group">
+                                <select name="supplier" id="addIngSupplierSelect" class="form-select bg-secondary text-white border-0 ingredient-supplier-dropdown">
+                                    <option value="" selected>-- No Default Supplier --</option>
+                                    {% for s in suppliers|default([]) %}
+                                    <option value="{{ s }}">{{ s }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button class="btn text-white fw-bold px-3" style="background-color: #7c3aed;" type="button" onclick="showInlineInput('addIngSupplierDiv')" title="Add New Supplier">+</button>
+                            </div>
+                            <div id="addIngSupplierDiv" class="input-group mt-2 px-2 py-2 rounded shadow-sm" style="display: none; background-color: #1e1e1e; border: 1px solid #3d3d3d;">
+                                <input type="text" id="addIngSupplierInput" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Global Pacific, All About Baking..." autocomplete="off">
+                                <button class="btn btn-success fw-bold px-3" type="button" onclick="confirmInlineItem('addIngSupplierSelect', 'addIngSupplierInput', 'addIngSupplierDiv', 'ingredient-supplier-dropdown')">Save</button>
+                                <button class="btn btn-secondary fw-bold px-2" type="button" onclick="hideInlineInput('addIngSupplierDiv', 'addIngSupplierInput')">Cancel</button>
                             </div>
                         </div>
                     </div>
@@ -400,13 +462,56 @@
                     </div>
 
                     <div class="row g-2 mb-2">
-                        <div class="col-md-6">
-                            <label>Initial Opening Stock (in Base Units):</label>
+                        <div class="col-md-4">
+                            <label>Initial Stock (Base Units):</label>
                             <input type="number" step="any" name="stock" class="form-control bg-secondary text-white border-0 font-monospace" required value="0">
                         </div>
-                        <div class="col-md-6">
-                            <label>Minimum Reorder Par Level (in Base Units):</label>
+                        <div class="col-md-4">
+                            <label class="text-warning">Par Min / Alert (Base Units):</label>
                             <input type="number" step="any" name="min_stock" class="form-control bg-secondary text-white border-0 font-monospace" required value="0">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="text-info">Par Target / Order-Up-To (Base):</label>
+                            <input type="number" step="any" min="0" name="par_target" class="form-control bg-secondary text-white border-0 font-monospace" value="0" placeholder="e.g. 60">
+                        </div>
+                    </div>
+
+                    <!-- 1:00 AM FLOOR COUNT & BOTTLE TARE SETUP -->
+                    <div class="counting-card">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold" style="font-size: 12.5px; color: #c4b5fd;">Floor Count &amp; Bottle Tare Setup (Direct Station Link)</span>
+                            <span class="badge bg-dark border border-secondary text-light" style="font-size: 10px;">Optional</span>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-4">
+                                <label>Floor Count Unit (Sealed):</label>
+                                <input type="text" name="count_unit" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g. Piece, Bottle, Sleeve">
+                                <div class="high-contrast-muted" style="font-size: 10px;">Blank = uses Purchase Unit. Set Piece if bought by Case.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label>Base Units per Count Unit:</label>
+                                <input type="number" step="any" min="0" name="count_unit_size" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" value="0" placeholder="0 = Pack Size">
+                                <div class="high-contrast-muted" style="font-size: 10px;">e.g. 1 (for pcs) or 1000 (for 1L carton).</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label>Open / In-Use Count Mode:</label>
+                                <select name="open_count_mode" id="addOpenCountMode" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="toggleWeighFields('add')">
+                                    <option value="none" selected>Sealed / Whole Only</option>
+                                    <option value="weigh">Scale Weight (g) + Auto-Tare</option>
+                                    <option value="level">Quick Level (1/4, 1/2, 3/4)</option>
+                                    <option value="loose">Loose Base Units (g / mL / pcs)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="addWeighFieldsBox" class="row g-2 pt-2 border-top border-secondary" style="display: none;">
+                            <div class="col-md-6">
+                                <label class="text-warning">Empty Bottle / Tin Tare Weight (g):</label>
+                                <input type="number" step="0.1" min="0" name="tare_weight_g" class="form-control form-control-sm bg-dark text-warning border-secondary font-monospace" value="0" placeholder="e.g. 50 (include pump if kept on)">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="text-info">Full Unopened Bottle Weight (g) [for mL]:</label>
+                                <input type="number" step="0.1" min="0" name="full_weight_g" class="form-control form-control-sm bg-dark text-info border-secondary font-monospace" value="0" placeholder="e.g. 1350 (handles heavy syrup density)">
+                            </div>
                         </div>
                     </div>
 
@@ -590,7 +695,7 @@
                     </div>
 
                     <div class="row g-3 mb-3">
-                        <div class="col-md-12">
+                        <div class="col-md-6">
                             <label class="form-label">Category:</label>
                             <div class="input-group">
                                 <select name="category" id="editIngCategorySelect{{ i.Ingredient_ID }}" class="form-select bg-secondary text-white border-0 ingredient-category-dropdown" required>
@@ -607,6 +712,26 @@
                                 <input type="text" id="editIngCategoryInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary" placeholder="Enter new category..." autocomplete="off">
                                 <button class="btn btn-success fw-bold px-3" type="button" onclick="confirmInlineItem('editIngCategorySelect{{ i.Ingredient_ID }}', 'editIngCategoryInput{{ i.Ingredient_ID }}', 'editIngCategoryDiv{{ i.Ingredient_ID }}', 'ingredient-category-dropdown')">Save</button>
                                 <button class="btn btn-secondary fw-bold px-2" type="button" onclick="hideInlineInput('editIngCategoryDiv{{ i.Ingredient_ID }}', 'editIngCategoryInput{{ i.Ingredient_ID }}')">Cancel</button>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" style="color: #d8b4fe !important;">Default Supplier / Distributor (Optional):</label>
+                            <div class="input-group">
+                                <select name="supplier" id="editIngSupplierSelect{{ i.Ingredient_ID }}" class="form-select bg-secondary text-white border-0 ingredient-supplier-dropdown">
+                                    <option value="" {% if not i.Supplier %}selected{% endif %}>-- No Default Supplier --</option>
+                                    {% for s in suppliers|default([]) %}
+                                    <option value="{{ s }}" {% if i.Supplier and i.Supplier|lower == s|lower %}selected{% endif %}>{{ s }}</option>
+                                    {% endfor %}
+                                    {% if i.Supplier and (i.Supplier not in suppliers) %}
+                                    <option value="{{ i.Supplier }}" selected>{{ i.Supplier }}</option>
+                                    {% endif %}
+                                </select>
+                                <button class="btn text-white fw-bold px-3" style="background-color: #7c3aed;" type="button" onclick="showInlineInput('editIngSupplierDiv{{ i.Ingredient_ID }}')" title="Add New Supplier">+</button>
+                            </div>
+                            <div id="editIngSupplierDiv{{ i.Ingredient_ID }}" class="input-group mt-2 px-2 py-2 rounded shadow-sm" style="display: none; background-color: #1e1e1e; border: 1px solid #3d3d3d;">
+                                <input type="text" id="editIngSupplierInput{{ i.Ingredient_ID }}" class="form-control bg-dark text-white border-secondary" placeholder="e.g. Global Pacific, All About Baking..." autocomplete="off">
+                                <button class="btn btn-success fw-bold px-3" type="button" onclick="confirmInlineItem('editIngSupplierSelect{{ i.Ingredient_ID }}', 'editIngSupplierInput{{ i.Ingredient_ID }}', 'editIngSupplierDiv{{ i.Ingredient_ID }}', 'ingredient-supplier-dropdown')">Save</button>
+                                <button class="btn btn-secondary fw-bold px-2" type="button" onclick="hideInlineInput('editIngSupplierDiv{{ i.Ingredient_ID }}', 'editIngSupplierInput{{ i.Ingredient_ID }}')">Cancel</button>
                             </div>
                         </div>
                     </div>
@@ -663,9 +788,52 @@
                     </div>
 
                     <div class="row g-2 mb-2">
-                        <div class="col-md-12">
-                            <label>Minimum Reorder Par Level (in Base Units):</label>
+                        <div class="col-md-6">
+                            <label class="text-warning">Par Min / Low Alert (Base Units):</label>
                             <input type="number" step="any" name="min_stock" class="form-control bg-secondary text-white border-0 font-monospace" value="{{ i.Min_Stock }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="text-info">Par Target / Order-Up-To (Base Units):</label>
+                            <input type="number" step="any" min="0" name="par_target" class="form-control bg-secondary text-white border-0 font-monospace" value="{{ i.Par_Target or 0 }}" placeholder="e.g. 60">
+                        </div>
+                    </div>
+
+                    <!-- 1:00 AM FLOOR COUNT & BOTTLE TARE SETUP -->
+                    <div class="counting-card">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold" style="font-size: 12.5px; color: #c4b5fd;">Floor Count &amp; Bottle Tare Setup (Direct Station Link)</span>
+                            <span class="badge bg-dark border border-secondary text-light" style="font-size: 10px;">Used on Mobile Count Page</span>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-4">
+                                <label>Floor Count Unit (Sealed):</label>
+                                <input type="text" name="count_unit" class="form-control form-control-sm bg-dark text-white border-secondary" value="{{ i.Count_Unit or '' }}" placeholder="e.g. Piece, Bottle, Sleeve">
+                                <div class="high-contrast-muted" style="font-size: 10px;">Blank = uses {{ i.Purchase_Unit or i.Unit }}. Set Piece if bought by Case.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label>Base Units per Count Unit:</label>
+                                <input type="number" step="any" min="0" name="count_unit_size" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace" value="{{ i.Count_Unit_Size or 0 }}" placeholder="0 = Pack Size">
+                                <div class="high-contrast-muted" style="font-size: 10px;">0 = Pack Size ({{ i.Pack_Size or 1 }} {{ i.Unit }}).</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label>Open / In-Use Count Mode:</label>
+                                <select name="open_count_mode" id="editOpenCountMode{{ i.Ingredient_ID }}" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="toggleWeighFields('{{ i.Ingredient_ID }}')">
+                                    <option value="none" {% if (i.Open_Count_Mode or 'none') == 'none' %}selected{% endif %}>Sealed / Whole Only</option>
+                                    <option value="weigh" {% if i.Open_Count_Mode == 'weigh' %}selected{% endif %}>Scale Weight (g) + Auto-Tare</option>
+                                    <option value="level" {% if i.Open_Count_Mode == 'level' %}selected{% endif %}>Quick Level (1/4, 1/2, 3/4)</option>
+                                    <option value="loose" {% if i.Open_Count_Mode == 'loose' %}selected{% endif %}>Loose Base Units ({{ i.Unit }})</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="editWeighFieldsBox{{ i.Ingredient_ID }}" class="row g-2 pt-2 border-top border-secondary" style="display: {% if i.Open_Count_Mode == 'weigh' %}flex{% else %}none{% endif %};">
+                            <div class="col-md-6">
+                                <label class="text-warning">Empty Bottle / Tin Tare Weight (g):</label>
+                                <input type="number" step="0.1" min="0" name="tare_weight_g" class="form-control form-control-sm bg-dark text-warning border-secondary font-monospace" value="{{ i.Tare_Weight_G or 0 }}" placeholder="e.g. 50 (include pump if kept on)">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="text-info">Full Unopened Bottle Weight (g) [for mL]:</label>
+                                <input type="number" step="0.1" min="0" name="full_weight_g" class="form-control form-control-sm bg-dark text-info border-secondary font-monospace" value="{{ i.Full_Weight_G or 0 }}" placeholder="e.g. 1350 (handles heavy syrup density)">
+                            </div>
                         </div>
                     </div>
 
@@ -780,16 +948,19 @@ document.addEventListener("DOMContentLoaded", () => {
     const statusSelect = document.getElementById('liveStatusSelect');
     const categorySelect = document.getElementById('liveCategorySelect');
     const brandSelect = document.getElementById('liveBrandSelect');
+    const supplierSelect = document.getElementById('liveSupplierSelect');
 
     const savedSearch = sessionStorage.getItem('ingredient_search');
     const savedStatus = sessionStorage.getItem('ingredient_status');
     const savedCategory = sessionStorage.getItem('ingredient_category');
     const savedBrand = sessionStorage.getItem('ingredient_brand');
+    const savedSupplier = sessionStorage.getItem('ingredient_supplier');
 
     if (savedSearch !== null && savedSearch !== '') searchInput.value = savedSearch;
     if (savedStatus !== null && savedStatus !== '') statusSelect.value = savedStatus;
     if (savedCategory !== null && savedCategory !== '') categorySelect.value = savedCategory;
     if (savedBrand !== null && savedBrand !== '' && brandSelect) brandSelect.value = savedBrand;
+    if (savedSupplier !== null && savedSupplier !== '' && supplierSelect) supplierSelect.value = savedSupplier;
 
     searchInput.addEventListener('input', () => {
         sessionStorage.setItem('ingredient_search', searchInput.value);
@@ -806,6 +977,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (brandSelect) {
         brandSelect.addEventListener('change', () => {
             sessionStorage.setItem('ingredient_brand', brandSelect.value);
+            applyInstantFilters();
+        });
+    }
+    if (supplierSelect) {
+        supplierSelect.addEventListener('change', () => {
+            sessionStorage.setItem('ingredient_supplier', supplierSelect.value);
             applyInstantFilters();
         });
     }
@@ -838,6 +1015,7 @@ function applyInstantFilters() {
     const statusVal = document.getElementById('liveStatusSelect').value;
     const catVal = document.getElementById('liveCategorySelect').value.toLowerCase();
     const brandVal = (document.getElementById('liveBrandSelect')?.value || 'All').toLowerCase();
+    const supplierVal = (document.getElementById('liveSupplierSelect')?.value || 'All').toLowerCase();
 
     const rows = document.querySelectorAll('.ingredient-data-row');
     let visibleCount = 0;
@@ -846,6 +1024,7 @@ function applyInstantFilters() {
         const idText = row.getAttribute('data-id') || '';
         const nameText = row.getAttribute('data-name') || '';
         const brandText = row.getAttribute('data-brand') || '';
+        const supplierText = row.getAttribute('data-supplier') || '';
         const packText = row.getAttribute('data-packaging') || '';
         const catText = row.getAttribute('data-category') || '';
         const statusText = row.getAttribute('data-status') || '';
@@ -854,6 +1033,7 @@ function applyInstantFilters() {
                               idText.includes(searchVal) || 
                               nameText.includes(searchVal) || 
                               brandText.includes(searchVal) || 
+                              supplierText.includes(searchVal) ||
                               packText.includes(searchVal);
 
         const matchesStatus = (statusVal === "All") || (statusText === statusVal);
@@ -861,8 +1041,11 @@ function applyInstantFilters() {
         const matchesBrand = (brandVal === "all") ||
                              (brandVal === "__unbranded__" && brandText === "") ||
                              (brandVal !== "__unbranded__" && brandText === brandVal);
+        const matchesSupplier = (supplierVal === "all") ||
+                                (supplierVal === "__unassigned__" && supplierText === "") ||
+                                (supplierVal !== "__unassigned__" && supplierText === supplierVal);
 
-        if (matchesSearch && matchesStatus && matchesCat && matchesBrand) {
+        if (matchesSearch && matchesStatus && matchesCat && matchesBrand && matchesSupplier) {
             row.style.display = "";
             visibleCount++;
         } else {
@@ -884,11 +1067,14 @@ function resetLiveFilters() {
     sessionStorage.removeItem('ingredient_status');
     sessionStorage.removeItem('ingredient_category');
     sessionStorage.removeItem('ingredient_brand');
+    sessionStorage.removeItem('ingredient_supplier');
     document.getElementById('liveSearchInput').value = '';
     document.getElementById('liveStatusSelect').value = 'All';
     document.getElementById('liveCategorySelect').value = 'All';
     const brandSelect = document.getElementById('liveBrandSelect');
     if (brandSelect) brandSelect.value = 'All';
+    const supplierSelect = document.getElementById('liveSupplierSelect');
+    if (supplierSelect) supplierSelect.value = 'All';
     applyInstantFilters();
 }
 
@@ -1098,6 +1284,14 @@ function attachAsyncFormHandlers() {
                         currentBrandSelect.value = prevVal;
                     }
 
+                    const newSupplierSelect = doc.getElementById('liveSupplierSelect');
+                    const currentSupplierSelect = document.getElementById('liveSupplierSelect');
+                    if (newSupplierSelect && currentSupplierSelect) {
+                        const prevSupVal = currentSupplierSelect.value;
+                        currentSupplierSelect.innerHTML = newSupplierSelect.innerHTML;
+                        currentSupplierSelect.value = prevSupVal;
+                    }
+
                     const modalEl = document.getElementById(modalId);
                     if (modalEl) {
                         const modalInstance = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
@@ -1198,6 +1392,14 @@ function handleHeaderSort(colIndex, colType, clickedHeader) {
 // ==========================================
 // 5. PACKAGING FORMULA CALCULATORS
 // ==========================================
+function toggleWeighFields(key) {
+    const isAdd = (key === 'add');
+    const sel = document.getElementById(isAdd ? 'addOpenCountMode' : 'editOpenCountMode' + key);
+    const box = document.getElementById(isAdd ? 'addWeighFieldsBox' : 'editWeighFieldsBox' + key);
+    if (!sel || !box) return;
+    box.style.display = (sel.value === 'weigh') ? 'flex' : 'none';
+}
+
 function toggleAddIngredientTypeUI() {
     const isPrepped = document.getElementById('addIngredientTypeSelect').value === 'PREPPED';
     document.getElementById('addRawConversionCard').style.display = isPrepped ? 'none' : 'block';

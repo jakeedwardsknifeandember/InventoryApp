@@ -7,6 +7,9 @@ import pandas as pd
 import sqlite3
 import json
 import math
+import os
+import re
+import secrets
 from datetime import datetime
 
 inventory_bp = Blueprint('inventory', __name__)
@@ -174,6 +177,407 @@ def save_inventory_station_map(db_path, station_map):
     )
     conn.commit()
     conn.close()
+
+
+STATION_LABELS = {
+    'bar': 'Bar Team',
+    'kitchen': 'Kitchen Team',
+    'outside': 'Outside / Dry Storage',
+}
+ALLOWED_OPEN_COUNT_MODES = {'none', 'weigh', 'level', 'loose'}
+
+
+def ensure_counting_and_par_schema(db_path):
+    """Safely migrates Ingredients floor-counting / Par_Target columns and creates Station_Count_Logs."""
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Store_Settings (
+                Setting_Key TEXT PRIMARY KEY,
+                Setting_Value TEXT
+            )
+        """)
+        cursor.execute("PRAGMA table_info(Ingredients)")
+        ing_cols = [r[1] for r in cursor.fetchall()]
+        if ing_cols:
+            needed = {
+                'Supplier': "TEXT DEFAULT ''",
+                'Par_Target': "REAL DEFAULT 0.0",
+                'Count_Unit': "TEXT DEFAULT ''",
+                'Count_Unit_Size': "REAL DEFAULT 0.0",
+                'Open_Count_Mode': "TEXT DEFAULT 'none'",
+                'Tare_Weight_G': "REAL DEFAULT 0.0",
+                'Full_Weight_G': "REAL DEFAULT 0.0",
+            }
+            for col_name, col_spec in needed.items():
+                if col_name not in ing_cols:
+                    cursor.execute(f"ALTER TABLE Ingredients ADD COLUMN {col_name} {col_spec}")
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Station_Count_Logs (
+                Count_Log_ID TEXT PRIMARY KEY,
+                Count_Date TEXT NOT NULL,
+                Station_Key TEXT NOT NULL,
+                Counter_Name TEXT DEFAULT '',
+                Shift_Label TEXT DEFAULT '',
+                Items_Counted INTEGER DEFAULT 0,
+                Low_Stock_Triggered INTEGER DEFAULT 0,
+                Summary_Text TEXT DEFAULT '',
+                Notes TEXT DEFAULT '',
+                Submitted_At TEXT DEFAULT ''
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_station_count_logs_date ON Station_Count_Logs(Count_Date, Station_Key)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_station_count_tokens(db_path):
+    """Returns unguessable secret tokens for bar, kitchen, and outside direct mobile count links."""
+    ensure_counting_and_par_schema(db_path)
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT Setting_Value FROM Store_Settings WHERE Setting_Key = 'station_count_tokens_json'")
+        row = cursor.fetchone()
+        tokens = {}
+        if row and row[0]:
+            try:
+                parsed = json.loads(row[0])
+                if isinstance(parsed, dict):
+                    tokens = {str(k): str(v) for k, v in parsed.items() if v}
+            except Exception:
+                tokens = {}
+        changed = False
+        for st_key in ('bar', 'kitchen', 'outside'):
+            if not tokens.get(st_key):
+                tokens[st_key] = secrets.token_urlsafe(14)
+                changed = True
+        if changed:
+            cursor.execute(
+                "INSERT OR REPLACE INTO Store_Settings (Setting_Key, Setting_Value) VALUES ('station_count_tokens_json', ?)",
+                (json.dumps(tokens),)
+            )
+            conn.commit()
+        return tokens
+    finally:
+        conn.close()
+
+
+def rotate_station_count_token(db_path, station_key):
+    """Rotates the secret token for a station, immediately revoking any previously shared bookmark."""
+    station_key = str(station_key or '').strip().lower()
+    if station_key not in STATION_LABELS:
+        return None
+    tokens = get_station_count_tokens(db_path)
+    tokens[station_key] = secrets.token_urlsafe(14)
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT OR REPLACE INTO Store_Settings (Setting_Key, Setting_Value) VALUES ('station_count_tokens_json', ?)",
+            (json.dumps(tokens),)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return tokens[station_key]
+
+
+def _resolve_effective_count_unit(item_dict):
+    """Returns (count_unit_label, count_unit_size_in_base, pack_size_in_base, purchase_unit_label, base_unit)."""
+    base_unit = _clean_text(item_dict.get('Unit'), 'pcs') or 'pcs'
+    purchase_unit = _clean_text(item_dict.get('Purchase_Unit'), '') or base_unit
+    pack_size = _safe_float(item_dict.get('Pack_Size'), 1.0)
+    if pack_size <= 0:
+        pack_size = 1.0
+    count_unit = _clean_text(item_dict.get('Count_Unit'), '') or purchase_unit
+    count_unit_size = _safe_float(item_dict.get('Count_Unit_Size'), 0.0)
+    if count_unit_size <= 0:
+        # If user explicitly set Count_Unit='Piece' on a pcs-based Case item without specifying size, default to 1.0
+        if count_unit.lower() in ('pc', 'pcs', 'piece', 'pieces') and base_unit.lower() in ('pcs', 'pc', 'portion', 'serving'):
+            count_unit_size = 1.0
+        else:
+            count_unit_size = pack_size
+    return count_unit, count_unit_size, pack_size, purchase_unit, base_unit
+
+
+def _compute_station_item_base_qty(item_dict, sealed_qty, open_readings):
+    """
+    Converts barista shelf inputs (Sealed Count Units + Open Scale/Level/Loose readings) into exact Base Units.
+    Handles bottle/container Tare weight and Full-bottle density ratio for mL syrups/liquors.
+    Returns (total_base, sealed_base, open_base, audit_breakdown_str, messenger_qty_str).
+    """
+    count_unit, count_size, _pack_size, _p_unit, base_unit = _resolve_effective_count_unit(item_dict)
+    open_mode = _clean_text(item_dict.get('Open_Count_Mode'), 'none').lower()
+    if open_mode not in ALLOWED_OPEN_COUNT_MODES:
+        open_mode = 'none'
+    tare_g = max(0.0, _safe_float(item_dict.get('Tare_Weight_G'), 0.0))
+    full_g = max(0.0, _safe_float(item_dict.get('Full_Weight_G'), 0.0))
+
+    sealed_clean = max(0.0, _safe_float(sealed_qty, 0.0))
+    sealed_base = sealed_clean * count_size
+
+    open_base = 0.0
+    open_audit_parts = []
+    open_msg_parts = []
+
+    valid_readings = [r for r in (open_readings or []) if r is not None]
+
+    if open_mode == 'weigh' and valid_readings:
+        for gross_g in valid_readings:
+            gross_val = max(0.0, _safe_float(gross_g, 0.0))
+            net_g = max(0.0, gross_val - tare_g)
+            if base_unit.lower() == 'ml' and full_g > tare_g:
+                ratio = max(0.0, min(1.0, net_g / (full_g - tare_g)))
+                est_base = ratio * count_size
+                open_base += est_base
+                open_audit_parts.append(f"{gross_val:g}g scale (-{tare_g:g}g tare -> {est_base:.0f} {base_unit})")
+                open_msg_parts.append(f"{est_base:.0f}{base_unit} open")
+            else:
+                est_base = net_g
+                open_base += est_base
+                if tare_g > 0:
+                    open_audit_parts.append(f"{gross_val:g}g scale (-{tare_g:g}g tare = {est_base:g} {base_unit})")
+                else:
+                    open_audit_parts.append(f"{gross_val:g}g scale ({est_base:g} {base_unit})")
+                open_msg_parts.append(f"{est_base:g}{base_unit} open")
+    elif open_mode == 'level' and valid_readings:
+        frac_labels = {0.25: '1/4', 0.5: '1/2', 0.75: '3/4', 1.0: 'Full'}
+        for frac in valid_readings:
+            f_val = max(0.0, min(1.0, _safe_float(frac, 0.0)))
+            if f_val <= 0:
+                continue
+            est_base = f_val * count_size
+            open_base += est_base
+            lbl = frac_labels.get(round(f_val, 2), f"{f_val:g}")
+            open_audit_parts.append(f"{lbl} open ({est_base:g} {base_unit})")
+            open_msg_parts.append(f"{lbl} open")
+    elif open_mode == 'loose' and valid_readings:
+        for loose_q in valid_readings:
+            q_val = max(0.0, _safe_float(loose_q, 0.0))
+            if q_val <= 0:
+                continue
+            open_base += q_val
+            open_audit_parts.append(f"{q_val:g} {base_unit} loose")
+            open_msg_parts.append(f"{q_val:g} {base_unit} loose")
+
+    total_base = round(sealed_base + open_base, 4)
+    sealed_base = round(sealed_base, 4)
+    open_base = round(open_base, 4)
+
+    audit_bits = [f"Sealed: {sealed_clean:g} {count_unit}"]
+    if open_audit_parts:
+        audit_bits.append("Open: " + " + ".join(open_audit_parts))
+    audit_bits.append(f"Total: {total_base:g} {base_unit}")
+    audit_str = " | ".join(audit_bits)
+
+    if open_msg_parts:
+        msg_str = f"{sealed_clean:g} {count_unit} + " + " + ".join(open_msg_parts)
+    else:
+        msg_str = f"{sealed_clean:g} {count_unit}"
+
+    return total_base, sealed_base, open_base, audit_str, msg_str
+
+
+def _build_low_stock_reorder_data(db_path, station_map, incoming_by_ing_id):
+    """
+    Computes live Low Stock & Reorder Queue grouped by Default Supplier, plus full RAW items list for inline Par/Tare setup
+    and recent 1:00 AM Station Count submissions.
+    """
+    ensure_counting_and_par_schema(db_path)
+    conn = sqlite3.connect(db_path, timeout=20.0)
+    conn.row_factory = sqlite3.Row
+    supplier_options = []
+    all_raw_par_items = []
+    low_stock_items = []
+    recent_station_counts = []
+
+    try:
+        cursor = conn.cursor()
+
+        # Load supplier dropdown options (Dist_Suppliers + distinct Ingredients.Supplier)
+        sup_canon = {}
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Dist_Suppliers'")
+        if cursor.fetchone():
+            cursor.execute("SELECT Supplier_Name, Active FROM Dist_Suppliers ORDER BY Supplier_Name ASC")
+            for r in cursor.fetchall():
+                sn = _clean_text(r['Supplier_Name'], '')
+                if sn and _clean_text(r['Active'], 'Yes').upper() != 'NO':
+                    sup_canon[sn.lower()] = sn
+
+        cursor.execute("SELECT * FROM Ingredients ORDER BY Category ASC, Ingredient_Name ASC")
+        rows = [dict(r) for r in cursor.fetchall()]
+
+        for r in rows:
+            if _clean_text(r.get('Active'), 'Yes').upper() == 'NO':
+                continue
+            ing_type = _clean_text(r.get('Ingredient_Type'), 'RAW').upper()
+            if ing_type == 'PREPPED':
+                continue
+
+            iid = _clean_text(r.get('Ingredient_ID'), '')
+            if not iid:
+                continue
+
+            raw_name = _clean_text(r.get('Ingredient_Name'), iid)
+            brand = _clean_brand(r.get('Brand', ''))
+            display_name = format_ingredient_display_name(raw_name, brand)
+            category = _clean_text(r.get('Category'), 'General') or 'General'
+            supplier = _clean_text(r.get('Supplier'), '')
+            if supplier and supplier.lower() not in sup_canon:
+                sup_canon[supplier.lower()] = supplier
+
+            count_unit, count_size, pack_size, purchase_unit, base_unit = _resolve_effective_count_unit(r)
+            current_stock = _safe_float(r.get('Current_Stock'), 0.0)
+            incoming_stock = _safe_float(incoming_by_ing_id.get(iid, 0.0), 0.0)
+            effective_stock = round(current_stock + incoming_stock, 4)
+
+            par_min = max(0.0, _safe_float(r.get('Min_Stock'), 0.0))
+            par_target = max(0.0, _safe_float(r.get('Par_Target'), 0.0))
+            order_up_to = par_target if par_target > par_min else par_min
+
+            cost_per_base = _safe_float(r.get('Cost_Per_Unit'), 0.0)
+            purchase_cost = _safe_float(r.get('Purchase_Cost'), 0.0)
+            if purchase_cost <= 0:
+                purchase_cost = round(cost_per_base * pack_size, 2)
+
+            is_low_now = (par_min > 0 and current_stock <= par_min + 1e-6)
+            is_low_net = (par_min > 0 and effective_stock <= par_min + 1e-6)
+            is_out = (par_min > 0 and current_stock <= 1e-6)
+
+            shortfall_now = max(0.0, order_up_to - current_stock) if is_low_now else 0.0
+            shortfall_net = max(0.0, order_up_to - effective_stock) if is_low_net else 0.0
+
+            sug_packs_now = int(math.ceil(shortfall_now / pack_size)) if (shortfall_now > 1e-6 and pack_size > 0) else 0
+            sug_packs_net = int(math.ceil(shortfall_net / pack_size)) if (shortfall_net > 1e-6 and pack_size > 0) else 0
+            if is_low_now and sug_packs_now == 0:
+                sug_packs_now = 1
+            if is_low_net and sug_packs_net == 0:
+                sug_packs_net = 1
+
+            sug_count_units_net = round(shortfall_net / count_size, 2) if (shortfall_net > 1e-6 and count_size > 0) else 0.0
+            sug_count_units_now = round(shortfall_now / count_size, 2) if (shortfall_now > 1e-6 and count_size > 0) else 0.0
+
+            open_mode = _clean_text(r.get('Open_Count_Mode'), 'none').lower()
+            if open_mode not in ALLOWED_OPEN_COUNT_MODES:
+                open_mode = 'none'
+
+            assigned_stations = station_map.get(iid, [])
+            if not isinstance(assigned_stations, list):
+                assigned_stations = []
+
+            item_payload = {
+                'Ingredient_ID': iid,
+                'Ingredient_Name': display_name,
+                'Raw_Name': raw_name,
+                'Brand': brand,
+                'Category': category,
+                'Supplier': supplier,
+                'Supplier_Group': supplier if supplier else 'Unassigned / Local Market',
+                'Unit': base_unit,
+                'Purchase_Unit': purchase_unit,
+                'Pack_Size': pack_size,
+                'Count_Unit': _clean_text(r.get('Count_Unit'), ''),
+                'Eff_Count_Unit': count_unit,
+                'Count_Unit_Size': _safe_float(r.get('Count_Unit_Size'), 0.0),
+                'Eff_Count_Size': count_size,
+                'Open_Count_Mode': open_mode,
+                'Tare_Weight_G': _safe_float(r.get('Tare_Weight_G'), 0.0),
+                'Full_Weight_G': _safe_float(r.get('Full_Weight_G'), 0.0),
+                'Current_Stock': round(current_stock, 2),
+                'Current_Count_Units': round(current_stock / count_size, 2) if count_size > 0 else round(current_stock, 2),
+                'Incoming_Stock': round(incoming_stock, 2),
+                'Incoming_Count_Units': round(incoming_stock / count_size, 2) if count_size > 0 else 0.0,
+                'Effective_Stock': round(effective_stock, 2),
+                'Min_Stock': round(par_min, 2),
+                'Min_Count_Units': round(par_min / count_size, 2) if count_size > 0 else round(par_min, 2),
+                'Par_Target': round(par_target, 2),
+                'Target_Count_Units': round(order_up_to / count_size, 2) if count_size > 0 else round(order_up_to, 2),
+                'Order_Up_To': round(order_up_to, 2),
+                'Purchase_Cost': round(purchase_cost, 2),
+                'Is_Low_Now': is_low_now,
+                'Is_Low_Net': is_low_net,
+                'Is_Out': is_out,
+                'Covered_By_Transit': (is_low_now and not is_low_net),
+                'Shortfall_Base_Net': round(shortfall_net, 2),
+                'Shortfall_Base_Now': round(shortfall_now, 2),
+                'Suggested_Packs_Net': sug_packs_net,
+                'Suggested_Packs_Now': sug_packs_now,
+                'Suggested_Count_Units_Net': sug_count_units_net,
+                'Suggested_Count_Units_Now': sug_count_units_now,
+                'Est_Order_Cost_Net': round(sug_packs_net * purchase_cost, 2),
+                'Est_Order_Cost_Now': round(sug_packs_now * purchase_cost, 2),
+                'stations': assigned_stations,
+                'stations_csv': ','.join(assigned_stations),
+            }
+            all_raw_par_items.append(item_payload)
+            if is_low_now:
+                low_stock_items.append(item_payload)
+
+        cursor.execute("""
+            SELECT * FROM Station_Count_Logs
+            ORDER BY Submitted_At DESC
+            LIMIT 12
+        """)
+        recent_station_counts = [dict(r) for r in cursor.fetchall()]
+    finally:
+        conn.close()
+
+    supplier_options = sorted(sup_canon.values(), key=lambda x: x.lower())
+
+    # Group low_stock_items by Supplier_Group
+    groups_map = {}
+    for it in low_stock_items:
+        sg = it['Supplier_Group']
+        grp = groups_map.setdefault(sg, {
+            'supplier': sg,
+            'is_unassigned': (it['Supplier'] == ''),
+            'items': [],
+            'low_count': 0,
+            'need_order_count': 0,
+            'est_cost_net': 0.0,
+            'est_cost_now': 0.0,
+            'stations_set': set(),
+        })
+        grp['items'].append(it)
+        grp['low_count'] += 1
+        if it['Is_Low_Net']:
+            grp['need_order_count'] += 1
+            grp['est_cost_net'] = round(grp['est_cost_net'] + it['Est_Order_Cost_Net'], 2)
+        grp['est_cost_now'] = round(grp['est_cost_now'] + it['Est_Order_Cost_Now'], 2)
+        for st in it['stations']:
+            grp['stations_set'].add(st)
+
+    reorder_groups = []
+    for g in groups_map.values():
+        g['items'].sort(key=lambda x: (0 if x['Is_Out'] else 1, x['Category'].lower(), x['Ingredient_Name'].lower()))
+        g['stations_csv'] = ','.join(sorted(g['stations_set']))
+        del g['stations_set']
+        reorder_groups.append(g)
+
+    reorder_groups.sort(key=lambda x: (1 if x['is_unassigned'] else 0, x['supplier'].lower()))
+
+    summary = {
+        'total_low_now': len(low_stock_items),
+        'total_need_order': sum(1 for it in low_stock_items if it['Is_Low_Net']),
+        'total_covered_transit': sum(1 for it in low_stock_items if it['Covered_By_Transit']),
+        'total_out_of_stock': sum(1 for it in low_stock_items if it['Is_Out']),
+        'suppliers_to_order': sum(1 for g in reorder_groups if g['need_order_count'] > 0),
+        'total_est_cost_net': round(sum(g['est_cost_net'] for g in reorder_groups), 2),
+        'total_est_cost_now': round(sum(g['est_cost_now'] for g in reorder_groups), 2),
+    }
+
+    return {
+        'groups': reorder_groups,
+        'low_items': low_stock_items,
+        'all_raw_items': all_raw_par_items,
+        'supplier_options': supplier_options,
+        'summary': summary,
+        'recent_station_counts': recent_station_counts,
+    }
 
 
 def _load_in_transit_deliveries(db_path):
@@ -444,8 +848,9 @@ def web_inventory_tab(username):
     feedback_msg = None
     alert_type = "success"
 
+    ensure_counting_and_par_schema(client_db_path)
     current_type = request.args.get('type', 'RAW').upper().strip()
-    if current_type not in ['RAW', 'PREPPED']:
+    if current_type not in ['RAW', 'PREPPED', 'LOW_STOCK']:
         current_type = 'RAW'
 
     if is_crew:
@@ -476,6 +881,68 @@ def web_inventory_tab(username):
 
             save_inventory_station_map(client_db_path, new_station_map)
             return redirect(f"/portal/{username}/inventory?type={current_type}&msg={quote('Success: Saved Bar, Kitchen & Outside Stock station assignments.')}&alert_type=success")
+
+        # 0A. ROTATE / REVOKE DIRECT STATION COUNT LINK TOKEN
+        if action == 'rotate_station_token':
+            if is_crew:
+                return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Security Block: Station links are reserved for Managers and Admins.')}")
+            st_key = _clean_text(request.form.get('station_key'), '').lower()
+            if st_key not in STATION_LABELS:
+                return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Invalid station selected.')}")
+            rotate_station_count_token(client_db_path, st_key)
+            lbl = STATION_LABELS[st_key]
+            return redirect(f"/portal/{username}/inventory?type={current_type}&msg={quote(f'Generated a fresh link for {lbl}. Previous bookmark has been revoked.')}&alert_type=warning")
+
+        # 0A2. BULK QUICK-UPDATE PAR MIN, PAR TARGET, SUPPLIER, COUNT UNIT & TARE WEIGHTS
+        if action == 'quick_update_par_rules':
+            if is_crew:
+                return redirect(f"/portal/{username}/inventory?type={current_type}&error={quote('Security Block: Par level updates are reserved for Managers and Admins.')}")
+            ing_ids = request.form.getlist('par_ing_id[]')
+            min_vals = request.form.getlist('par_min[]')
+            target_vals = request.form.getlist('par_target[]')
+            sup_vals = request.form.getlist('par_supplier[]')
+            cu_vals = request.form.getlist('par_count_unit[]')
+            cus_vals = request.form.getlist('par_count_unit_size[]')
+            mode_vals = request.form.getlist('par_open_mode[]')
+            tare_vals = request.form.getlist('par_tare_g[]')
+            full_vals = request.form.getlist('par_full_g[]')
+
+            conn_p = sqlite3.connect(client_db_path, timeout=20.0)
+            updated_cnt = 0
+            try:
+                cur_p = conn_p.cursor()
+                for idx, raw_iid in enumerate(ing_ids):
+                    iid = _clean_text(raw_iid, '')
+                    if not iid:
+                        continue
+                    p_min = max(0.0, _safe_float(min_vals[idx] if idx < len(min_vals) else 0.0, 0.0))
+                    p_tgt = max(0.0, _safe_float(target_vals[idx] if idx < len(target_vals) else 0.0, 0.0))
+                    p_sup = _clean_text(sup_vals[idx] if idx < len(sup_vals) else '', '')
+                    p_cu = _clean_text(cu_vals[idx] if idx < len(cu_vals) else '', '')
+                    p_cus = max(0.0, _safe_float(cus_vals[idx] if idx < len(cus_vals) else 0.0, 0.0))
+                    p_mode = _clean_text(mode_vals[idx] if idx < len(mode_vals) else 'none', 'none').lower()
+                    if p_mode not in ALLOWED_OPEN_COUNT_MODES:
+                        p_mode = 'none'
+                    p_tare = max(0.0, _safe_float(tare_vals[idx] if idx < len(tare_vals) else 0.0, 0.0))
+                    p_full = max(0.0, _safe_float(full_vals[idx] if idx < len(full_vals) else 0.0, 0.0))
+
+                    cur_p.execute("""
+                        UPDATE Ingredients
+                        SET Min_Stock = ?, Par_Target = ?, Supplier = ?,
+                            Count_Unit = ?, Count_Unit_Size = ?,
+                            Open_Count_Mode = ?, Tare_Weight_G = ?, Full_Weight_G = ?
+                        WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?
+                    """, (
+                        round(p_min, 4), round(p_tgt, 4), p_sup,
+                        p_cu, round(p_cus, 4),
+                        p_mode, round(p_tare, 2), round(p_full, 2),
+                        iid
+                    ))
+                    updated_cnt += 1
+                conn_p.commit()
+            finally:
+                conn_p.close()
+            return redirect(f"/portal/{username}/inventory?type=LOW_STOCK&msg={quote(f'Saved Par Levels, Suppliers & Bottle Tare settings for {updated_cnt} item(s).')}&alert_type=success")
 
         # 0B. CANCEL AN ENTIRE IN-TRANSIT / REMAINING PARTIAL ORDER
         if action == 'cancel_pending_delivery':
@@ -1249,7 +1716,8 @@ def web_inventory_tab(username):
             for n, b in zip(inventory_df['Ingredient_Name'], inventory_df['Brand'])
         ]
 
-        inventory_df = inventory_df[inventory_df['Ingredient_Type'] == current_type]
+        filter_ing_type = 'RAW' if current_type == 'LOW_STOCK' else current_type
+        inventory_df = inventory_df[inventory_df['Ingredient_Type'] == filter_ing_type]
 
         if 'Category' in inventory_df.columns:
             categories = sorted([c for c in inventory_df['Category'].dropna().unique() if str(c).strip()])
@@ -1414,6 +1882,21 @@ def web_inventory_tab(username):
 
     pending_deliveries_json = json.dumps(pending_deliveries, default=str).replace('</', '<\\/')
 
+    station_tokens = get_station_count_tokens(client_db_path)
+    base_host = request.host_url.rstrip('/')
+    station_links = []
+    for st_key in ('bar', 'kitchen', 'outside'):
+        st_count = sum(1 for it in all_station_items if st_key in it.get('stations', []))
+        station_links.append({
+            'key': st_key,
+            'label': STATION_LABELS[st_key],
+            'token': station_tokens[st_key],
+            'url': f"{base_host}/count/{username}/{st_key}/{station_tokens[st_key]}",
+            'item_count': st_count,
+        })
+
+    reorder_data = _build_low_stock_reorder_data(client_db_path, station_map, incoming_by_ing_id)
+
     return render_template(
         'inventory.html',
         username=username,
@@ -1439,7 +1922,11 @@ def web_inventory_tab(username):
         current_search=search_query,
         current_category=category_filter,
         current_filter_date=filter_date,
-        store_settings=store_settings
+        store_settings=store_settings,
+        station_links=station_links,
+        reorder_data=reorder_data,
+        low_stock_count=reorder_data['summary']['total_low_now'],
+        low_stock_need_order_count=reorder_data['summary']['total_need_order']
     )
 
 
@@ -1637,4 +2124,355 @@ def print_inventory_forms(username):
         shift_label=shift_label,
         today_str=datetime.now().strftime('%B %d, %Y'),
         po_number=f"PO-{datetime.now().strftime('%Y%m%d-%H%M')}"
+    )
+
+
+# ==============================================================================
+# PUBLIC DIRECT BOOKMARKABLE STATION COUNT PORTAL (MOBILE 1:00 AM FLOOR COUNT)
+# Zero costs, zero book stock, zero P&L exposed. Token-gated & revocable.
+# ==============================================================================
+@inventory_bp.route('/count/<username>/<station_key>/<token>', methods=['GET', 'POST'])
+def public_station_count_portal(username, station_key, token):
+    clean_user = _clean_text(username, '').lower()
+    st_key = _clean_text(station_key, '').lower()
+    clean_token = _clean_text(token, '')
+
+    if not re.fullmatch(r'[a-z0-9_.-]+', clean_user) or st_key not in STATION_LABELS or not clean_token:
+        return render_template(
+            'station_count.html',
+            invalid_link=True,
+            error_msg='This station count link is invalid. Please ask your manager for the latest bookmark.'
+        ), 404
+
+    client_db_path = f"data/client_{clean_user}.db"
+    if not os.path.exists(client_db_path):
+        return render_template(
+            'station_count.html',
+            invalid_link=True,
+            error_msg='Store database not found for this link.'
+        ), 404
+
+    ensure_counting_and_par_schema(client_db_path)
+    stored_tokens = get_station_count_tokens(client_db_path)
+    expected_token = stored_tokens.get(st_key, '')
+    if not expected_token or not secrets.compare_digest(expected_token, clean_token):
+        return render_template(
+            'station_count.html',
+            invalid_link=True,
+            error_msg='This station link has expired or been reset by your manager. Please request the new link.'
+        ), 403
+
+    store_settings = get_store_settings(client_db_path) or {}
+    brand_name = _clean_text(store_settings.get('receipt_header_name', clean_user.upper()), clean_user.upper())
+    station_label = STATION_LABELS[st_key]
+    station_map = get_inventory_station_map(client_db_path)
+
+    # Load assigned station items (NO costs, NO book stock passed to template!)
+    conn = sqlite3.connect(client_db_path, timeout=20.0)
+    conn.row_factory = sqlite3.Row
+    station_items = []
+    staff_names = []
+    last_submission = None
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM Ingredients ORDER BY Category ASC, Ingredient_Name ASC")
+        all_rows = [dict(r) for r in cursor.fetchall()]
+
+        for r in all_rows:
+            if _clean_text(r.get('Active'), 'Yes').upper() == 'NO':
+                continue
+            iid = _clean_text(r.get('Ingredient_ID'), '')
+            if not iid:
+                continue
+            assigned = station_map.get(iid, [])
+            if st_key not in assigned:
+                continue
+
+            count_unit, count_size, pack_size, purchase_unit, base_unit = _resolve_effective_count_unit(r)
+            open_mode = _clean_text(r.get('Open_Count_Mode'), 'none').lower()
+            if open_mode not in ALLOWED_OPEN_COUNT_MODES:
+                open_mode = 'none'
+            tare_g = max(0.0, _safe_float(r.get('Tare_Weight_G'), 0.0))
+            full_g = max(0.0, _safe_float(r.get('Full_Weight_G'), 0.0))
+
+            raw_name = _clean_text(r.get('Ingredient_Name'), iid)
+            brand = _clean_brand(r.get('Brand', ''))
+            category = _clean_text(r.get('Category'), 'General') or 'General'
+
+            station_items.append({
+                'id': iid,
+                'name': raw_name,
+                'brand': brand,
+                'display_name': format_ingredient_display_name(raw_name, brand),
+                'category': category,
+                'base_unit': base_unit,
+                'count_unit': count_unit,
+                'count_unit_size': round(count_size, 4),
+                'open_mode': open_mode,
+                'tare_g': round(tare_g, 2),
+                'full_g': round(full_g, 2),
+                '_current_stock_internal': _safe_float(r.get('Current_Stock'), 0.0),
+                '_min_stock_internal': _safe_float(r.get('Min_Stock'), 0.0),
+                '_raw_row': r,
+            })
+
+        # Optional staff name suggestions from Staff table (names only)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Staff'")
+        if cursor.fetchone():
+            cursor.execute("PRAGMA table_info(Staff)")
+            s_cols = {c[1] for c in cursor.fetchall()}
+            name_col = next((c for c in ('Full_Name', 'Staff_Name', 'Name', 'Username') if c in s_cols), None)
+            if name_col:
+                cursor.execute(f"SELECT DISTINCT {name_col} FROM Staff WHERE {name_col} IS NOT NULL AND TRIM({name_col}) != '' ORDER BY {name_col} ASC")
+                staff_names = [_clean_text(r[0], '') for r in cursor.fetchall() if _clean_text(r[0], '')]
+
+        cursor.execute(
+            "SELECT * FROM Station_Count_Logs WHERE Station_Key = ? ORDER BY Submitted_At DESC LIMIT 1",
+            (st_key,)
+        )
+        last_row = cursor.fetchone()
+        if last_row:
+            last_submission = dict(last_row)
+    finally:
+        conn.close()
+
+    # POST: IMMEDIATELY COMMIT COUNT TO LIVE CURRENT_STOCK + AUDIT LOG + STATION COUNT LOG
+    if request.method == 'POST':
+        counter_name = _clean_text(request.form.get('counter_name'), '')
+        shift_label = _clean_text(request.form.get('shift_label'), '1:00 AM Closing Count') or '1:00 AM Closing Count'
+        shift_notes = _clean_text(request.form.get('shift_notes'), '')
+        if not counter_name:
+            counter_name = f"{station_label} Crew"
+
+        now_dt = datetime.now()
+        date_str = now_dt.strftime('%Y-%m-%d')
+        display_date = now_dt.strftime('%B %d, %Y')
+        now_ts = now_dt.strftime('%Y-%m-%d %H:%M:%S')
+        date_compact = now_dt.strftime('%y%m%d')
+
+        updates_to_apply = []
+        messenger_by_cat = {}
+        low_triggered_count = 0
+
+        for it in station_items:
+            iid = it['id']
+            raw_sealed = _clean_text(request.form.get(f'sealed_{iid}'), '')
+            raw_open_main = _clean_text(request.form.get(f'open_{iid}'), '')
+            raw_open_extras = [_clean_text(v, '') for v in request.form.getlist(f'open_extra_{iid}[]') if _clean_text(v, '') != '']
+
+            # Skip uncounted items completely so blank rows NEVER overwrite stock to 0
+            if raw_sealed == '' and raw_open_main == '' and not raw_open_extras:
+                continue
+
+            sealed_val = max(0.0, _safe_float(raw_sealed, 0.0)) if raw_sealed != '' else 0.0
+            open_readings = []
+            if raw_open_main != '':
+                open_readings.append(_safe_float(raw_open_main, 0.0))
+            for ex in raw_open_extras:
+                open_readings.append(_safe_float(ex, 0.0))
+
+            total_base, sealed_base, open_base, audit_breakdown, msg_qty_str = _compute_station_item_base_qty(
+                it['_raw_row'], sealed_val, open_readings
+            )
+
+            old_stock = it['_current_stock_internal']
+            variance = round(total_base - old_stock, 4)
+            is_low_now = (it['_min_stock_internal'] > 0 and total_base <= it['_min_stock_internal'] + 1e-6)
+            if is_low_now:
+                low_triggered_count += 1
+
+            updates_to_apply.append({
+                'id': iid,
+                'display_name': it['display_name'],
+                'category': it['category'],
+                'base_unit': it['base_unit'],
+                'old_stock': old_stock,
+                'new_stock': total_base,
+                'variance': variance,
+                'audit_breakdown': audit_breakdown,
+                'msg_qty_str': msg_qty_str,
+            })
+            messenger_by_cat.setdefault(it['category'], []).append(f"{it['display_name']} - {msg_qty_str}")
+
+        if not updates_to_apply:
+            safe_items = [{k: v for k, v in it.items() if not k.startswith('_')} for it in station_items]
+            categories_list = []
+            for it in safe_items:
+                if it['category'] not in categories_list:
+                    categories_list.append(it['category'])
+            return render_template(
+                'station_count.html',
+                invalid_link=False,
+                submitted=False,
+                username=clean_user,
+                brand_name=brand_name,
+                station_key=st_key,
+                station_label=station_label,
+                token=clean_token,
+                today_display=display_date,
+                today_iso=date_str,
+                items=safe_items,
+                categories=categories_list,
+                staff_names=staff_names,
+                last_submission=last_submission,
+                error_msg='Please enter a count for at least one item before submitting.'
+            )
+
+        # Build clean zero-emoji Messenger summary grouped by category
+        msg_lines = [
+            f"Daily Inventory - {station_label}",
+            f"{brand_name} | {display_date} ({shift_label})",
+            f"Counted by: {counter_name}",
+            ""
+        ]
+        for cat_name, entries in messenger_by_cat.items():
+            msg_lines.append(f"[{cat_name}]")
+            for entry in entries:
+                msg_lines.append(entry)
+            msg_lines.append("")
+        if shift_notes:
+            msg_lines.append(f"Notes: {shift_notes}")
+        messenger_summary = "\n".join(msg_lines).strip()
+
+        # Commit live stock updates + Inventory_Audit_Log + Station_Count_Logs in one atomic transaction
+        conn_w = sqlite3.connect(client_db_path, timeout=20.0)
+        conn_w.isolation_level = None
+        try:
+            cur_w = conn_w.cursor()
+            cur_w.execute("BEGIN IMMEDIATE")
+
+            cur_w.execute("PRAGMA table_info(Ingredients)")
+            ing_cols_w = {c[1] for c in cur_w.fetchall()}
+            has_last_upd = 'Last_Updated' in ing_cols_w
+
+            cur_w.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Inventory_Audit_Log'")
+            has_audit_tbl = bool(cur_w.fetchone())
+            next_aud_seq = 1
+            if has_audit_tbl:
+                cur_w.execute("SELECT Audit_ID FROM Inventory_Audit_Log WHERE Audit_ID LIKE ?", (f"AUD{date_compact}%",))
+                for (aid,) in cur_w.fetchall():
+                    suf = str(aid or '')[len(f"AUD{date_compact}"):]
+                    if suf.isdigit():
+                        next_aud_seq = max(next_aud_seq, int(suf) + 1)
+
+            for upd in updates_to_apply:
+                if has_last_upd:
+                    cur_w.execute(
+                        "UPDATE Ingredients SET Current_Stock = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                        (upd['new_stock'], now_ts, upd['id'])
+                    )
+                else:
+                    cur_w.execute(
+                        "UPDATE Ingredients SET Current_Stock = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                        (upd['new_stock'], upd['id'])
+                    )
+
+                if has_audit_tbl:
+                    audit_id = f"AUD{date_compact}{next_aud_seq:03d}"
+                    next_aud_seq += 1
+                    note_txt = f"Mobile {station_label} Count by {counter_name} ({shift_label}) | {upd['audit_breakdown']}"
+                    if shift_notes:
+                        note_txt += f" | Note: {shift_notes}"
+                    cur_w.execute("""
+                        INSERT INTO Inventory_Audit_Log (Audit_ID, Date, Ingredient_Name, Theoretical, Physical, Variance, Notes)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        audit_id, date_str, upd['display_name'],
+                        round(upd['old_stock'], 4), round(upd['new_stock'], 4),
+                        round(upd['variance'], 4), note_txt
+                    ))
+
+            # Log submission header in Station_Count_Logs
+            cur_w.execute("SELECT Count_Log_ID FROM Station_Count_Logs WHERE Count_Log_ID LIKE ?", (f"CNT-{date_str.replace('-', '')}-%",))
+            max_clog = 0
+            c_pref = f"CNT-{date_str.replace('-', '')}-"
+            for (cid_val,) in cur_w.fetchall():
+                suf = str(cid_val or '')[len(c_pref):]
+                if suf.isdigit():
+                    max_clog = max(max_clog, int(suf))
+            count_log_id = f"{c_pref}{max_clog + 1:03d}"
+
+            cur_w.execute("""
+                INSERT INTO Station_Count_Logs (
+                    Count_Log_ID, Count_Date, Station_Key, Counter_Name, Shift_Label,
+                    Items_Counted, Low_Stock_Triggered, Summary_Text, Notes, Submitted_At
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                count_log_id, date_str, st_key, counter_name, shift_label,
+                len(updates_to_apply), low_triggered_count, messenger_summary, shift_notes, now_ts
+            ))
+            cur_w.execute("COMMIT")
+        except Exception as exc:
+            try:
+                conn_w.execute("ROLLBACK")
+            except Exception:
+                pass
+            safe_items = [{k: v for k, v in it.items() if not k.startswith('_')} for it in station_items]
+            categories_list = []
+            for it in safe_items:
+                if it['category'] not in categories_list:
+                    categories_list.append(it['category'])
+            return render_template(
+                'station_count.html',
+                invalid_link=False,
+                submitted=False,
+                username=clean_user,
+                brand_name=brand_name,
+                station_key=st_key,
+                station_label=station_label,
+                token=clean_token,
+                today_display=display_date,
+                today_iso=date_str,
+                items=safe_items,
+                categories=categories_list,
+                staff_names=staff_names,
+                last_submission=last_submission,
+                error_msg=f"Could not save count: {str(exc)}"
+            )
+        finally:
+            conn_w.close()
+
+        return render_template(
+            'station_count.html',
+            invalid_link=False,
+            submitted=True,
+            username=clean_user,
+            brand_name=brand_name,
+            station_key=st_key,
+            station_label=station_label,
+            token=clean_token,
+            today_display=display_date,
+            today_iso=date_str,
+            submitted_at=now_dt.strftime('%I:%M %p'),
+            counter_name=counter_name,
+            shift_label=shift_label,
+            items_counted=len(updates_to_apply),
+            count_log_id=count_log_id,
+            messenger_summary=messenger_summary
+        )
+
+    # GET: Render clean blind count sheet for phone
+    safe_items = [{k: v for k, v in it.items() if not k.startswith('_')} for it in station_items]
+    categories_list = []
+    for it in safe_items:
+        if it['category'] not in categories_list:
+            categories_list.append(it['category'])
+
+    now_dt = datetime.now()
+    return render_template(
+        'station_count.html',
+        invalid_link=False,
+        submitted=False,
+        username=clean_user,
+        brand_name=brand_name,
+        station_key=st_key,
+        station_label=station_label,
+        token=clean_token,
+        today_display=now_dt.strftime('%B %d, %Y'),
+        today_iso=now_dt.strftime('%Y-%m-%d'),
+        items=safe_items,
+        categories=categories_list,
+        staff_names=staff_names,
+        last_submission=last_submission,
+        error_msg=''
     )

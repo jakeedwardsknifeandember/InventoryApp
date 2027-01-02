@@ -201,7 +201,7 @@
             </button>
             {% if not is_crew %}
             <button class="btn btn-sm btn-outline-light fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#stationAssignModal">
-                Station Locations
+                Station Locations &amp; Mobile Links
             </button>
             {% endif %}
             <button class="btn btn-sm btn-info text-dark fw-bold d-flex align-items-center gap-1 px-3 py-2" data-bs-toggle="modal" data-bs-target="#printFormsModal">
@@ -221,19 +221,27 @@
         </div>
     {% endif %}
 
-    <!-- NAVIGATION TABS: BULK WAREHOUSE OPERATIONS HIDDEN FROM CREW; KITCHEN PREP HIDDEN IN DISTRIBUTION-ONLY MODE -->
-    {% if _show_cafe %}
+    <!-- NAVIGATION TABS: BULK WAREHOUSE + LIVE LOW STOCK REORDER QUEUE + KITCHEN PREP -->
     <div class="nav-tabs-custom">
         {% if not is_crew %}
         <a href="/portal/{{ username }}/inventory?type=RAW" class="nav-link-custom {% if current_type == 'RAW' %}active{% endif %}">
             Bulk Warehouse Operations
         </a>
+        <a href="/portal/{{ username }}/inventory?type=LOW_STOCK" class="nav-link-custom {% if current_type == 'LOW_STOCK' %}active{% endif %}">
+            Low Stock &amp; Reorder Queue
+            {% if (low_stock_count|default(0)) > 0 %}
+            <span class="badge bg-danger text-white ms-1" style="font-size: 10.5px;">{{ low_stock_count }}</span>
+            {% else %}
+            <span class="badge bg-success text-white ms-1" style="font-size: 10px;">OK</span>
+            {% endif %}
+        </a>
         {% endif %}
+        {% if _show_cafe %}
         <a href="/portal/{{ username }}/inventory?type=PREPPED" class="nav-link-custom {% if current_type == 'PREPPED' %}active{% endif %}">
             Kitchen Line Production
         </a>
+        {% endif %}
     </div>
-    {% endif %}
 
     <!-- INCOMING / IN-TRANSIT ONLINE DELIVERIES TRACKER (SUPPORTS TRUE PARTIAL PARCEL RECEIVING & PER-LINE STORE/CANCEL) -->
     {% if pending_deliveries and pending_deliveries|length > 0 %}
@@ -362,6 +370,320 @@
     </div>
     {% endif %}
 
+    <!-- ======================================================================
+         LIVE LOW STOCK & REORDER QUEUE (GROUPED BY SUPPLIER) + QUICK PAR/TARE SETUP
+         ====================================================================== -->
+    {% if current_type == 'LOW_STOCK' and not is_crew %}
+    {% set rs = reorder_data.summary %}
+    <div class="row g-3 mb-3">
+        <div class="col-md-3 col-6">
+            <div class="content-card p-3 h-100" style="border-left: 4px solid {{ '#ef4444' if rs.total_low_now > 0 else '#10b981' }};">
+                <div class="small text-uppercase fw-bold text-high-contrast-muted" style="font-size: 10.5px;">Items Below Par Min</div>
+                <div class="fs-4 fw-bold font-monospace {{ 'text-danger' if rs.total_low_now > 0 else 'text-success' }}">{{ rs.total_low_now }}</div>
+                <div class="small text-high-contrast-muted">{{ rs.total_out_of_stock }} out of stock (0)</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="content-card p-3 h-100" style="border-left: 4px solid #f59e0b;">
+                <div class="small text-uppercase fw-bold text-high-contrast-muted" style="font-size: 10.5px;">Need to Order (After Transit)</div>
+                <div class="fs-4 fw-bold font-monospace text-warning">{{ rs.total_need_order }}</div>
+                <div class="small text-info">{{ rs.total_covered_transit }} already covered in transit</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="content-card p-3 h-100" style="border-left: 4px solid #8b5cf6;">
+                <div class="small text-uppercase fw-bold text-high-contrast-muted" style="font-size: 10.5px;">Suppliers to Order From</div>
+                <div class="fs-4 fw-bold font-monospace text-white">{{ rs.suppliers_to_order }}</div>
+                <div class="small text-high-contrast-muted">Grouped by Default Supplier</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="content-card p-3 h-100" style="border-left: 4px solid #38bdf8;">
+                <div class="small text-uppercase fw-bold text-high-contrast-muted" style="font-size: 10.5px;">Est. Restock Spend</div>
+                <div class="fs-4 fw-bold font-monospace text-info">PHP {{ "{:,.2f}".format(rs.total_est_cost_net) }}</div>
+                <div class="small text-high-contrast-muted">Based on latest pack/case cost</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RECENT 1:00 AM MOBILE STATION COUNTS STRIP -->
+    {% if reorder_data.recent_station_counts %}
+    <div class="content-card p-3 mb-3" style="border: 1px solid #38bdf855; background: #141a24;">
+        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+            <span class="fw-bold text-info small text-uppercase">Latest Mobile Station Counts Submitted</span>
+            <button type="button" class="btn btn-xs btn-outline-light py-0 px-2 fw-bold" style="font-size: 11px;" data-bs-toggle="modal" data-bs-target="#stationAssignModal">
+                Get / Manage Mobile Links
+            </button>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% for sc in reorder_data.recent_station_counts[:4] %}
+            <div class="p-2 px-3 rounded small" style="background: #1e1e2e; border: 1px solid #3f3f46;">
+                <div class="fw-bold text-white">
+                    <span class="badge bg-info text-dark me-1 text-uppercase">{{ sc.Station_Key }}</span>
+                    {{ sc.Counter_Name }}
+                </div>
+                <div class="text-high-contrast-muted font-monospace" style="font-size: 11px;">
+                    {{ sc.Submitted_At }} &middot; {{ sc.Items_Counted }} item(s) &middot; {{ sc.Low_Stock_Triggered }} low
+                </div>
+                {% if sc.Summary_Text %}
+                <textarea class="d-none" id="scSummary{{ loop.index }}">{{ sc.Summary_Text }}</textarea>
+                <button type="button" class="btn btn-xs btn-outline-info py-0 px-2 mt-1 fw-bold" style="font-size: 10.5px;" onclick="copyTextFromEl('scSummary{{ loop.index }}', this)">
+                    Copy Count Summary
+                </button>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- VIEW MODE SWITCHER: REORDER QUEUE vs QUICK PAR & BOTTLE TARE SETUP -->
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="btn-group" role="group">
+            <button type="button" id="btnViewReorderQueue" class="btn btn-sm btn-primary fw-bold px-3" onclick="switchLowStockSubView('queue')">
+                Live Reorder Queue ({{ rs.total_low_now }})
+            </button>
+            <button type="button" id="btnViewParSetup" class="btn btn-sm btn-outline-info fw-bold px-3" onclick="switchLowStockSubView('par_setup')">
+                Quick Par, Count Unit &amp; Bottle Tare Setup ({{ reorder_data.all_raw_items|length }})
+            </button>
+        </div>
+        <div class="d-flex gap-2 align-items-center flex-wrap" id="reorderFilterControls">
+            <select id="reorderStationFilter" class="form-select form-select-sm bg-dark text-white border-secondary" style="width: auto;" onchange="filterReorderQueue()">
+                <option value="all">All Stations</option>
+                <option value="bar">Bar Team Only</option>
+                <option value="kitchen">Kitchen Team Only</option>
+                <option value="outside">Outside Stock Only</option>
+            </select>
+            <input type="text" id="reorderSearchInput" class="form-control form-control-sm bg-dark text-white border-secondary" style="width: 220px;" placeholder="Filter supplier or item..." oninput="filterReorderQueue()">
+            <div class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" id="reorderSubtractTransit" checked onchange="toggleReorderTransitMode()">
+                <label class="form-check-label small text-info fw-bold" for="reorderSubtractTransit">Subtract In-Transit</label>
+            </div>
+        </div>
+    </div>
+
+    <!-- SUB-VIEW A: LIVE REORDER QUEUE GROUPED BY SUPPLIER -->
+    <div id="lowStockQueuePanel">
+        {% if reorder_data.groups %}
+            {% for grp in reorder_data.groups %}
+            <div class="content-card p-3 mb-3 reorder-supplier-card" data-supplier="{{ grp.supplier|lower }}" data-stations="{{ grp.stations_csv }}">
+                <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom border-secondary flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold m-0 text-white" style="font-size: 16px;">
+                            {{ grp.supplier }}
+                            <span class="badge bg-danger ms-2" style="font-size: 11px;">{{ grp.low_count }} Low</span>
+                        </h5>
+                        <small class="text-high-contrast-muted font-monospace">
+                            Est. Order Subtotal:
+                            <b class="text-info reorder-cost-net">PHP {{ "{:,.2f}".format(grp.est_cost_net) }}</b>
+                            <b class="text-info reorder-cost-now d-none">PHP {{ "{:,.2f}".format(grp.est_cost_now) }}</b>
+                        </small>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-sm btn-info text-dark fw-bold" onclick="copySupplierOrderList(this, '{{ grp.supplier|escape }}')">
+                            Copy Order List (Messenger / Viber)
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-success fw-bold" data-bs-toggle="modal" data-bs-target="#receiveStockModal" onclick="openReceiveModalWithSupplier('{{ '' if grp.is_unassigned else grp.supplier|escape }}')">
+                            + Log In-Transit Order
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover table-sm align-middle m-0">
+                        <thead>
+                            <tr class="small text-uppercase text-secondary">
+                                <th>Item &amp; Station</th>
+                                <th class="text-end">Current Shelf</th>
+                                <th class="text-end">Par Min / Target</th>
+                                <th class="text-end">Suggested Order</th>
+                                <th class="text-end">Est. Cost</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for it in grp['items'] %}
+                            <tr class="reorder-item-row"
+                                data-search="{{ (it.Ingredient_Name ~ ' ' ~ it.Category ~ ' ' ~ grp.supplier)|lower }}"
+                                data-stations="{{ it.stations_csv }}"
+                                data-item-name="{{ it.Ingredient_Name }}"
+                                data-purchase-unit="{{ it.Purchase_Unit }}"
+                                data-count-unit="{{ it.Eff_Count_Unit }}"
+                                data-packs-net="{{ it.Suggested_Packs_Net }}"
+                                data-packs-now="{{ it.Suggested_Packs_Now }}"
+                                data-cunits-net="{{ it.Suggested_Count_Units_Net }}"
+                                data-cunits-now="{{ it.Suggested_Count_Units_Now }}"
+                                data-cur-cunits="{{ it.Current_Count_Units }}"
+                                data-covered="{{ 'yes' if it.Covered_By_Transit else 'no' }}">
+                                <td>
+                                    <div class="fw-bold text-white">
+                                        {{ it.Ingredient_Name }}
+                                        {% if it.Is_Out %}
+                                        <span class="badge bg-danger ms-1" style="font-size: 9.5px;">OUT</span>
+                                        {% endif %}
+                                        {% if it.Covered_By_Transit %}
+                                        <span class="badge bg-info text-dark ms-1" style="font-size: 9.5px;">Covered In Transit</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="small text-high-contrast-muted">
+                                        {{ it.Category }}
+                                        {% for st in it.stations %}
+                                        <span class="badge bg-dark border border-secondary text-light ms-1 text-uppercase" style="font-size: 9px;">{{ st }}</span>
+                                        {% endfor %}
+                                    </div>
+                                </td>
+                                <td class="text-end font-monospace">
+                                    <div class="fw-bold {{ 'text-danger' if it.Is_Out else 'text-warning' }}">
+                                        {{ "{:g}".format(it.Current_Count_Units) }} {{ it.Eff_Count_Unit }}
+                                    </div>
+                                    <div class="small text-high-contrast-muted" style="font-size: 10.5px;">
+                                        ({{ "{:,.2f}".format(it.Current_Stock) }} {{ it.Unit }})
+                                        {% if it.Incoming_Stock > 0 %}
+                                        <span class="text-info d-block">+{{ "{:g}".format(it.Incoming_Count_Units) }} {{ it.Eff_Count_Unit }} in transit</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td class="text-end font-monospace small">
+                                    <div class="text-warning">Min: {{ "{:g}".format(it.Min_Count_Units) }} {{ it.Eff_Count_Unit }}</div>
+                                    <div class="text-info">Target: {{ "{:g}".format(it.Target_Count_Units) }} {{ it.Eff_Count_Unit }}</div>
+                                </td>
+                                <td class="text-end font-monospace">
+                                    <div class="reorder-qty-net">
+                                        {% if it.Suggested_Packs_Net > 0 %}
+                                        <span class="fw-bold text-success fs-6">{{ it.Suggested_Packs_Net }} {{ it.Purchase_Unit }}</span>
+                                        {% if it.Purchase_Unit|lower != it.Eff_Count_Unit|lower %}
+                                        <div class="small text-high-contrast-muted" style="font-size: 10.5px;">(need {{ "{:g}".format(it.Suggested_Count_Units_Net) }} {{ it.Eff_Count_Unit }})</div>
+                                        {% endif %}
+                                        {% else %}
+                                        <span class="badge bg-secondary">0 (In Transit)</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="reorder-qty-now d-none">
+                                        <span class="fw-bold text-success fs-6">{{ it.Suggested_Packs_Now }} {{ it.Purchase_Unit }}</span>
+                                        {% if it.Purchase_Unit|lower != it.Eff_Count_Unit|lower %}
+                                        <div class="small text-high-contrast-muted" style="font-size: 10.5px;">(need {{ "{:g}".format(it.Suggested_Count_Units_Now) }} {{ it.Eff_Count_Unit }})</div>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td class="text-end font-monospace small">
+                                    <span class="reorder-cost-net text-white">PHP {{ "{:,.2f}".format(it.Est_Order_Cost_Net) }}</span>
+                                    <span class="reorder-cost-now text-white d-none">PHP {{ "{:,.2f}".format(it.Est_Order_Cost_Now) }}</span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="content-card p-5 text-center">
+                <h5 class="text-success fw-bold mb-2">All Monitored Stock Items Are Above Par Min</h5>
+                <p class="text-high-contrast-muted small mb-3">
+                    No raw ingredients are currently below their Par Min level. If you haven't configured Par Min and Par Target levels yet, click <strong>Quick Par, Count Unit &amp; Bottle Tare Setup</strong> above to set them in bulk.
+                </p>
+                <button type="button" class="btn btn-sm btn-info text-dark fw-bold px-4" onclick="switchLowStockSubView('par_setup')">
+                    Set Par Levels &amp; Bottle Tare Weights Now
+                </button>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- SUB-VIEW B: BULK QUICK PAR, COUNT UNIT & BOTTLE TARE SETUP TABLE -->
+    <div id="lowStockParSetupPanel" style="display: none;">
+        <div class="content-card p-3">
+            <form method="post" action="/portal/{{ username }}/inventory?type=LOW_STOCK">
+                <input type="hidden" name="action_type" value="quick_update_par_rules">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold text-info m-0" style="font-size: 15px;">Bulk Par Level, Floor Count Unit &amp; Bottle Tare Setup</h5>
+                        <small class="text-high-contrast-muted">
+                            Set <b>Par Min</b> &amp; <b>Par Target</b> (in Base Units), <b>Count Unit</b> (e.g. Piece = 1 pcs for Case-bought milk), and <b>Open Mode + Bottle Tare (g)</b> across all items in one save.
+                        </small>
+                    </div>
+                    <div class="d-flex gap-2 align-items-center">
+                        <select id="parSetupStationFilter" class="form-select form-select-sm bg-dark text-white border-secondary" style="width: auto;" onchange="filterParSetupRows()">
+                            <option value="all">All Stations</option>
+                            <option value="bar">Bar Team Only</option>
+                            <option value="kitchen">Kitchen Team Only</option>
+                            <option value="outside">Outside Stock Only</option>
+                        </select>
+                        <input type="text" id="parSetupSearch" class="form-control form-control-sm bg-dark text-white border-secondary" style="width: 200px;" placeholder="Search item..." oninput="filterParSetupRows()">
+                        <button type="submit" class="btn btn-sm btn-success fw-bold px-4">Save All Settings</button>
+                    </div>
+                </div>
+
+                <div class="table-responsive" style="max-height: 62vh; overflow-y: auto;">
+                    <table class="table table-dark table-hover table-sm align-middle m-0">
+                        <thead style="position: sticky; top: 0; background: #151518; z-index: 3;">
+                            <tr class="small text-uppercase text-secondary">
+                                <th style="min-width: 190px;">Item &amp; Purchase Pack</th>
+                                <th style="width: 145px;">Default Supplier</th>
+                                <th style="width: 105px;" class="text-end">Par Min (Base)</th>
+                                <th style="width: 105px;" class="text-end">Par Target (Base)</th>
+                                <th style="width: 105px;">Count Unit</th>
+                                <th style="width: 90px;" class="text-end">Base / Unit</th>
+                                <th style="width: 125px;">Open Mode</th>
+                                <th style="width: 85px;" class="text-end">Tare (g)</th>
+                                <th style="width: 85px;" class="text-end">Full (g)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for it in reorder_data.all_raw_items %}
+                            <tr class="par-setup-row"
+                                data-search="{{ (it.Ingredient_Name ~ ' ' ~ it.Category ~ ' ' ~ it.Supplier)|lower }}"
+                                data-stations="{{ it.stations_csv }}">
+                                <td>
+                                    <input type="hidden" name="par_ing_id[]" value="{{ it.Ingredient_ID }}">
+                                    <div class="fw-bold text-white small">{{ it.Ingredient_Name }}</div>
+                                    <div class="text-high-contrast-muted" style="font-size: 10.5px;">
+                                        Buy: 1 {{ it.Purchase_Unit }} = {{ "{:g}".format(it.Pack_Size) }} {{ it.Unit }} | Stock: {{ "{:g}".format(it.Current_Stock) }} {{ it.Unit }}
+                                    </div>
+                                </td>
+                                <td>
+                                    <input type="text" name="par_supplier[]" list="parSupplierDatalist" class="form-control form-control-sm bg-dark text-white border-secondary" value="{{ it.Supplier }}" placeholder="Supplier...">
+                                </td>
+                                <td>
+                                    <input type="number" step="any" min="0" name="par_min[]" class="form-control form-control-sm bg-dark text-warning border-secondary font-monospace text-end" value="{{ it.Min_Stock }}">
+                                </td>
+                                <td>
+                                    <input type="number" step="any" min="0" name="par_target[]" class="form-control form-control-sm bg-dark text-info border-secondary font-monospace text-end" value="{{ it.Par_Target }}">
+                                </td>
+                                <td>
+                                    <input type="text" name="par_count_unit[]" class="form-control form-control-sm bg-dark text-white border-secondary" value="{{ it.Count_Unit }}" placeholder="{{ it.Purchase_Unit }}">
+                                </td>
+                                <td>
+                                    <input type="number" step="any" min="0" name="par_count_unit_size[]" class="form-control form-control-sm bg-dark text-white border-secondary font-monospace text-end" value="{{ it.Count_Unit_Size }}" placeholder="{{ '{:g}'.format(it.Pack_Size) }}">
+                                </td>
+                                <td>
+                                    <select name="par_open_mode[]" class="form-select form-select-sm bg-dark text-white border-secondary">
+                                        <option value="none" {% if it.Open_Count_Mode == 'none' %}selected{% endif %}>Sealed Only</option>
+                                        <option value="weigh" {% if it.Open_Count_Mode == 'weigh' %}selected{% endif %}>Weigh (g)</option>
+                                        <option value="level" {% if it.Open_Count_Mode == 'level' %}selected{% endif %}>1/4-3/4 Level</option>
+                                        <option value="loose" {% if it.Open_Count_Mode == 'loose' %}selected{% endif %}>Loose {{ it.Unit }}</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="number" step="0.1" min="0" name="par_tare_g[]" class="form-control form-control-sm bg-dark text-warning border-secondary font-monospace text-end" value="{{ it.Tare_Weight_G }}">
+                                </td>
+                                <td>
+                                    <input type="number" step="0.1" min="0" name="par_full_g[]" class="form-control form-control-sm bg-dark text-info border-secondary font-monospace text-end" value="{{ it.Full_Weight_G }}">
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <datalist id="parSupplierDatalist">
+                    {% for s_opt in reorder_data.supplier_options %}
+                    <option value="{{ s_opt }}"></option>
+                    {% endfor %}
+                </datalist>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if current_type != 'LOW_STOCK' %}
     <div class="row g-4">
         <div class="col-lg-8">
             <div class="content-card p-3 mb-4">
@@ -549,6 +871,7 @@
             </div>
         </div>
     </div>
+    {% endif %}
 </div>
 
 <!-- RECEIVE STOCK / LOG IN-TRANSIT ONLINE ORDER MODAL -->
@@ -1199,15 +1522,41 @@
 <div class="modal fade" id="stationAssignModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content modal-custom-content shadow-lg">
+            <div class="modal-custom-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="fw-bold m-0 text-info">Station Locations &amp; Direct 1:00 AM Mobile Count Links</h5>
+                    <small class="text-high-contrast-muted">Share a bookmarkable station link with your team (no manager login, costs, or book stock shown). Submitting updates live stock immediately.</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <!-- DIRECT BOOKMARKABLE STATION LINKS (SEPARATE FROM CHECKLIST FORM TO AVOID NESTED FORMS) -->
+            <div class="px-3 pt-3 pb-2 border-bottom border-secondary" style="background: #141926;">
+                <div class="small fw-bold text-uppercase text-info mb-2">Direct Bookmarkable Station Count Links (Copy &amp; Send via Messenger / Viber):</div>
+                <div class="row g-2">
+                    {% for sl in station_links|default([]) %}
+                    <div class="col-md-4">
+                        <div class="p-2 rounded h-100" style="background: #1e1e2e; border: 1px solid #3f3f46;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold text-white small">{{ sl.label }}</span>
+                                <span class="badge bg-info text-dark" style="font-size: 10px;">{{ sl.item_count }} item(s)</span>
+                            </div>
+                            <input type="text" readonly id="stationUrl_{{ sl.key }}" class="form-control form-control-sm bg-dark text-info border-secondary font-monospace mb-2" style="font-size: 11px;" value="{{ sl.url }}">
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-xs btn-success fw-bold flex-fill py-1" style="font-size: 11px;" onclick="copyStationLink('stationUrl_{{ sl.key }}', this)">Copy Link</button>
+                                <a href="{{ sl.url }}" target="_blank" class="btn btn-xs btn-outline-info fw-bold py-1 px-2" style="font-size: 11px;">Open</a>
+                                <form method="post" action="/portal/{{ username }}/inventory?type={{ current_type }}" class="d-inline" onsubmit="return confirm('Reset link for {{ sl.label }}? Old bookmarks saved on staff phones will stop working immediately.');">
+                                    <input type="hidden" name="action_type" value="rotate_station_token">
+                                    <input type="hidden" name="station_key" value="{{ sl.key }}">
+                                    <button type="submit" class="btn btn-xs btn-outline-warning fw-bold py-1 px-2" style="font-size: 11px;" title="Revoke old link &amp; generate new token">Reset</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
             <form method="post" action="/portal/{{ username }}/inventory?type={{ current_type }}">
                 <input type="hidden" name="action_type" value="save_station_assignments">
-                <div class="modal-custom-header d-flex justify-content-between align-items-center">
-                    <div>
-                        <h5 class="fw-bold m-0 text-info">Assign Inventory Stations (Bar / Kitchen / Outside Stock)</h5>
-                        <small class="text-high-contrast-muted">Tick where each item is counted. Click any "All" button again to uncheck, or click Undo to revert.</small>
-                    </div>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
                 <div class="modal-body p-3">
                     <div class="row g-2 mb-3 align-items-center">
                         <div class="col-md-4">
@@ -2631,6 +2980,156 @@ function clearAllStationChecks() {
     if (visibleChecks.length === 0) return;
     snapshotStationChecks();
     visibleChecks.forEach(chk => { chk.checked = false; });
+}
+
+// ==========================================
+// 5. DIRECT STATION LINKS & LIVE LOW-STOCK REORDER ENGINE
+// ==========================================
+function copyStationLink(inputId, btn) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    inp.select();
+    inp.setSelectionRange(0, 99999);
+    const val = inp.value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(() => _flashBtnCopied(btn));
+    } else {
+        try { document.execCommand('copy'); _flashBtnCopied(btn); } catch (e) {}
+    }
+}
+
+function copyTextFromEl(elId, btn) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    const val = el.value || el.textContent || '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(() => _flashBtnCopied(btn));
+    } else {
+        const tmp = document.createElement('textarea');
+        tmp.value = val;
+        document.body.appendChild(tmp);
+        tmp.select();
+        try { document.execCommand('copy'); _flashBtnCopied(btn); } catch (e) {}
+        tmp.remove();
+    }
+}
+
+function _flashBtnCopied(btn) {
+    if (!btn) return;
+    const orig = btn.innerText;
+    btn.innerText = 'Copied';
+    setTimeout(() => { btn.innerText = orig; }, 1600);
+}
+
+function switchLowStockSubView(mode) {
+    const qPanel = document.getElementById('lowStockQueuePanel');
+    const pPanel = document.getElementById('lowStockParSetupPanel');
+    const qBtn = document.getElementById('btnViewReorderQueue');
+    const pBtn = document.getElementById('btnViewParSetup');
+    const fCtrl = document.getElementById('reorderFilterControls');
+    if (!qPanel || !pPanel) return;
+
+    if (mode === 'par_setup') {
+        qPanel.style.display = 'none';
+        pPanel.style.display = 'block';
+        if (fCtrl) fCtrl.style.display = 'none';
+        if (qBtn) { qBtn.classList.remove('btn-primary'); qBtn.classList.add('btn-outline-primary'); }
+        if (pBtn) { pBtn.classList.remove('btn-outline-info'); pBtn.classList.add('btn-info', 'text-dark'); }
+    } else {
+        qPanel.style.display = 'block';
+        pPanel.style.display = 'none';
+        if (fCtrl) fCtrl.style.display = 'flex';
+        if (qBtn) { qBtn.classList.remove('btn-outline-primary'); qBtn.classList.add('btn-primary'); }
+        if (pBtn) { pBtn.classList.remove('btn-info', 'text-dark'); pBtn.classList.add('btn-outline-info'); }
+    }
+}
+
+function toggleReorderTransitMode() {
+    const subTransit = document.getElementById('reorderSubtractTransit')?.checked ?? true;
+    document.querySelectorAll('.reorder-qty-net, .reorder-cost-net').forEach(el => el.classList.toggle('d-none', !subTransit));
+    document.querySelectorAll('.reorder-qty-now, .reorder-cost-now').forEach(el => el.classList.toggle('d-none', subTransit));
+}
+
+function filterReorderQueue() {
+    const st = (document.getElementById('reorderStationFilter')?.value || 'all').toLowerCase();
+    const q = (document.getElementById('reorderSearchInput')?.value || '').toLowerCase().trim();
+
+    document.querySelectorAll('.reorder-supplier-card').forEach(card => {
+        let visibleRows = 0;
+        card.querySelectorAll('.reorder-item-row').forEach(tr => {
+            const hay = tr.getAttribute('data-search') || '';
+            const sts = (tr.getAttribute('data-stations') || '').split(',').filter(Boolean);
+            const matchQ = (!q || hay.includes(q));
+            const matchSt = (st === 'all' || sts.includes(st));
+            if (matchQ && matchSt) {
+                tr.style.display = '';
+                visibleRows += 1;
+            } else {
+                tr.style.display = 'none';
+            }
+        });
+        card.style.display = visibleRows > 0 ? '' : 'none';
+    });
+}
+
+function filterParSetupRows() {
+    const st = (document.getElementById('parSetupStationFilter')?.value || 'all').toLowerCase();
+    const q = (document.getElementById('parSetupSearch')?.value || '').toLowerCase().trim();
+    document.querySelectorAll('.par-setup-row').forEach(tr => {
+        const hay = tr.getAttribute('data-search') || '';
+        const sts = (tr.getAttribute('data-stations') || '').split(',').filter(Boolean);
+        const show = (!q || hay.includes(q)) && (st === 'all' || sts.includes(st));
+        tr.style.display = show ? '' : 'none';
+    });
+}
+
+function copySupplierOrderList(btn, supplierName) {
+    const card = btn.closest('.reorder-supplier-card');
+    if (!card) return;
+    const subTransit = document.getElementById('reorderSubtractTransit')?.checked ?? true;
+    const lines = [
+        `Order Request - ${supplierName}`,
+        `Date: ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`,
+        ''
+    ];
+    let itemCount = 0;
+    card.querySelectorAll('.reorder-item-row').forEach(tr => {
+        if (tr.style.display === 'none') return;
+        const packs = parseInt(tr.getAttribute(subTransit ? 'data-packs-net' : 'data-packs-now') || '0', 10);
+        if (packs <= 0) return;
+        const name = tr.getAttribute('data-item-name') || '';
+        const pUnit = tr.getAttribute('data-purchase-unit') || 'pack';
+        const cUnit = tr.getAttribute('data-count-unit') || pUnit;
+        const needCUnits = tr.getAttribute(subTransit ? 'data-cunits-net' : 'data-cunits-now') || '';
+        const curCUnits = tr.getAttribute('data-cur-cunits') || '0';
+        const unitNote = (pUnit.toLowerCase() !== cUnit.toLowerCase() && needCUnits) ? ` (need ${needCUnits} ${cUnit}; on hand: ${curCUnits} ${cUnit})` : ` (on hand: ${curCUnits} ${cUnit})`;
+        lines.push(`- ${name}: ${packs} ${pUnit}${unitNote}`);
+        itemCount += 1;
+    });
+    if (itemCount === 0) {
+        lines.push('No items currently require ordering after subtracting in-transit deliveries.');
+    }
+    const textOut = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(textOut).then(() => _flashBtnCopied(btn));
+    } else {
+        const tmp = document.createElement('textarea');
+        tmp.value = textOut;
+        document.body.appendChild(tmp);
+        tmp.select();
+        try { document.execCommand('copy'); _flashBtnCopied(btn); } catch (e) {}
+        tmp.remove();
+    }
+}
+
+function openReceiveModalWithSupplier(supplierName) {
+    if (typeof openReceiveModalInMode === 'function') {
+        openReceiveModalInMode('IN_TRANSIT');
+    }
+    setTimeout(() => {
+        const supInp = document.querySelector('#receiveStockModal input[name="supplier"]');
+        if (supInp && supplierName) supInp.value = supplierName;
+    }, 60);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

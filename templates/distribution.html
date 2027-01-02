@@ -318,6 +318,9 @@
             <button class="btn btn-sm btn-primary fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#addClientModal">
                 + Add Client
             </button>
+            <button class="btn btn-sm text-white fw-bold px-3 py-2" style="background: #7c3aed;" data-bs-toggle="modal" data-bs-target="#addSupplierModal">
+                + Add Supplier
+            </button>
             <button class="btn btn-sm btn-outline-info fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#addContractPriceModal">
                 + Set Contract Price
             </button>
@@ -388,6 +391,9 @@
         </a>
         <a href="/portal/{{ username }}/distribution?tab=clients" class="nav-link-custom {% if active_tab == 'clients' %}active{% endif %}">
             Client Directory ({{ clients|length }})
+        </a>
+        <a href="/portal/{{ username }}/distribution?tab=suppliers" class="nav-link-custom {% if active_tab == 'suppliers' %}active{% endif %}">
+            Suppliers Directory ({{ suppliers|default([])|length }})
         </a>
         <a href="/portal/{{ username }}/distribution?tab=receivables" class="nav-link-custom {% if active_tab == 'receivables' %}active{% endif %}">
             Receivables &amp; Payments ({{ receivables_orders|length }} Open)
@@ -1107,6 +1113,203 @@
     {% endif %}
 
     <!-- ======================================================================
+         TAB 2B: SUPPLIERS DIRECTORY (SEPARATE FROM BRANDS + BULK ITEM ASSIGNMENT)
+         ====================================================================== -->
+    {% if active_tab == 'suppliers' %}
+    <div class="dist-card">
+        <div class="row g-2 mb-3 align-items-center">
+            <div class="col-md-6">
+                <input type="text" id="suppliersSearchInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Search supplier name, brand carried, item supplied, contact, payment details..." oninput="filterSuppliersTable()">
+            </div>
+            <div class="col-md-6 text-end d-flex justify-content-end gap-2 flex-wrap">
+                <form method="post" action="/portal/{{ username }}/distribution" class="d-inline" onsubmit="return confirm('Sync all assigned catalog suppliers to open unpaid Dropship DR lines (Draft, Confirmed, Partially Delivered)? Paid lines and Delivered/Cancelled DRs will NOT be touched.');">
+                    <input type="hidden" name="action_type" value="sync_open_dr_suppliers">
+                    <button type="submit" class="btn btn-sm btn-outline-info fw-bold px-3" title="Push assigned catalog suppliers to all open unpaid Dropship DRs">
+                        Sync Open Unpaid DRs
+                    </button>
+                </form>
+                <button class="btn btn-sm text-white fw-bold px-3" style="background: #7c3aed;" data-bs-toggle="modal" data-bs-target="#addSupplierModal">+ Add New Supplier</button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-dark table-hover dist-table m-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Supplier / Distributor</th>
+                        <th>Contact &amp; Phone</th>
+                        <th>Payment Details (GCash / Bank / Maya)</th>
+                        <th>Brands &amp; Items Supplied</th>
+                        <th class="text-end">Unpaid Dropship</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sup in suppliers|default([]) %}
+                    <tr class="supplier-row-item"
+                        data-search="{{ (sup.Supplier_ID ~ ' ' ~ sup.Supplier_Name ~ ' ' ~ (sup.Contact_Person or '') ~ ' ' ~ (sup.Phone or '') ~ ' ' ~ (sup.Payment_Details or '') ~ ' ' ~ (sup.Notes or '') ~ ' ' ~ (sup.brands_carried|default([])|join(' ')) ~ ' ' ~ (sup.supplied_items|default([])|map(attribute='name')|join(' ')))|lower }}">
+                        <td class="font-monospace fw-bold" style="color: #c4b5fd;">{{ sup.Supplier_ID }}</td>
+                        <td>
+                            <div class="fw-bold text-white">{{ sup.Supplier_Name }}</div>
+                            <span class="badge bg-dark border border-secondary text-info" style="font-size: 10px;">{{ sup.Payment_Terms or 'COD' }}</span>
+                            {% if sup.Notes %}<div class="small high-contrast-muted mt-1">{{ sup.Notes }}</div>{% endif %}
+                        </td>
+                        <td class="small">
+                            <div class="text-white">{{ sup.Contact_Person or '—' }}</div>
+                            <div class="high-contrast-muted">{{ sup.Phone or '' }}{% if sup.Email %} | {{ sup.Email }}{% endif %}</div>
+                            {% if sup.Address %}<div class="high-contrast-muted" style="font-size: 11px;">{{ sup.Address }}</div>{% endif %}
+                        </td>
+                        <td class="small font-monospace" style="max-width: 240px; white-space: pre-wrap;">
+                            {% if sup.Payment_Details %}
+                            <span class="text-info">{{ sup.Payment_Details }}</span>
+                            {% else %}
+                            <span class="high-contrast-muted">Not set yet</span>
+                            {% endif %}
+                        </td>
+                        <td class="small" style="max-width: 260px;">
+                            {% if sup.item_count and sup.item_count > 0 %}
+                                <div class="mb-1">
+                                    <span class="badge bg-info text-dark fw-bold">{{ sup.item_count }} Item(s)</span>
+                                    {% for br in sup.brands_carried|default([]) %}
+                                    <span class="badge bg-dark border border-info text-info ms-1" style="font-size: 9.5px;">{{ br }}</span>
+                                    {% endfor %}
+                                </div>
+                                <div class="high-contrast-muted" style="font-size: 11px;">
+                                    {% for sit in sup.supplied_items[:3] %}
+                                        {{ sit.name }}{% if not loop.last %}, {% endif %}
+                                    {% endfor %}
+                                    {% if sup.item_count > 3 %} <b>+{{ sup.item_count - 3 }} more</b>{% endif %}
+                                </div>
+                            {% else %}
+                                <span class="high-contrast-muted">No items assigned yet</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end font-monospace">
+                            {% if (sup.unpaid_dropship_total|default(0)) > 0.01 %}
+                                <div class="fw-bold text-warning">PHP {{ "{:,.2f}".format(sup.unpaid_dropship_total) }}</div>
+                                <small class="high-contrast-muted">{{ sup.unpaid_dropship_count }} line(s)</small>
+                            {% else %}
+                                <span class="text-success small">Settled</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <span class="badge {{ 'bg-success' if sup.Active != 'No' else 'bg-secondary' }}">
+                                {{ 'Active' if sup.Active != 'No' else 'Inactive' }}
+                            </span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            {% if (sup.unpaid_dropship_total|default(0)) > 0.01 %}
+                            <button type="button"
+                                    class="btn btn-sm btn-success fw-bold py-1 px-2"
+                                    data-supplier="{{ sup.Supplier_Name }}"
+                                    onclick="openGlobalSupplierPaymentModal(this.dataset.supplier, 'suppliers')">
+                                Pay
+                            </button>
+                            {% endif %}
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-info fw-bold py-1 px-2"
+                                    data-supplier-id="{{ sup.Supplier_ID }}"
+                                    onclick="openAssignSupplierItemsModal(this.dataset.supplierId)">
+                                Items ({{ sup.item_count|default(0) }})
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm btn-primary fw-bold py-1 px-2"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editSupplierModal{{ loop.index }}">
+                                Edit
+                            </button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center high-contrast-muted py-5">
+                            No suppliers registered yet. Click <strong>+ Add New Supplier</strong> to add your distributors (even if one supplier carries multiple brands like Shott + Beryls) and assign which items they supply.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- EDIT SUPPLIER MODALS -->
+    {% for sup in suppliers|default([]) %}
+    <div class="modal fade" id="editSupplierModal{{ loop.index }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content modal-custom-content shadow-lg" style="border-color: #7c3aed;">
+                <form method="post" action="/portal/{{ username }}/distribution">
+                    <input type="hidden" name="action_type" value="edit_supplier">
+                    <input type="hidden" name="supplier_id" value="{{ sup.Supplier_ID }}">
+                    <div class="modal-custom-header d-flex justify-content-between align-items-center" style="background: #1c142e;">
+                        <h5 class="fw-bold m-0" style="color: #c4b5fd;">Edit Supplier: {{ sup.Supplier_Name }} ({{ sup.Supplier_ID }})</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label-custom">Supplier / Distributor Name *:</label>
+                                <input type="text" name="supplier_name" required class="form-control bg-dark text-white border-secondary" value="{{ sup.Supplier_Name }}">
+                                <small class="high-contrast-muted" style="font-size: 10.5px;">Renaming automatically updates linked Stock Catalog items &amp; Dropship lines.</small>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-custom">Contact Person / Sales Rep:</label>
+                                <input type="text" name="contact_person" class="form-control bg-dark text-white border-secondary" value="{{ sup.Contact_Person or '' }}">
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label-custom">Phone / Viber / Mobile:</label>
+                                <input type="text" name="phone" class="form-control bg-dark text-white border-secondary" value="{{ sup.Phone or '' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-custom">Email:</label>
+                                <input type="email" name="email" class="form-control bg-dark text-white border-secondary" value="{{ sup.Email or '' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-custom">Payment Terms:</label>
+                                <select name="payment_terms" class="form-select bg-dark text-white border-secondary">
+                                    {% for term in payment_terms_list %}
+                                    <option value="{{ term }}" {% if sup.Payment_Terms == term %}selected{% endif %}>{{ term }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label-custom text-info">Payment Account Details (GCash / Maya / Bank Account # &amp; Name):</label>
+                            <textarea name="payment_details" rows="2" class="form-control bg-dark text-info border-info font-monospace" placeholder="e.g. BDO 0012-3456-7890 (Global Pacific Trading) | GCash 0917-XXX-XXXX">{{ sup.Payment_Details or '' }}</textarea>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-8">
+                                <label class="form-label-custom">Warehouse / Pickup Address:</label>
+                                <input type="text" name="address" class="form-control bg-dark text-white border-secondary" value="{{ sup.Address or '' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-custom">Account Status:</label>
+                                <select name="active" class="form-select bg-dark text-white border-secondary">
+                                    <option value="Yes" {% if sup.Active != 'No' %}selected{% endif %}>Active</option>
+                                    <option value="No" {% if sup.Active == 'No' %}selected{% endif %}>Inactive / Archived</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label-custom">Ordering Notes / Cutoff / Blind-Ship Rules:</label>
+                            <input type="text" name="notes" class="form-control bg-dark text-white border-secondary" value="{{ sup.Notes or '' }}">
+                        </div>
+                    </div>
+                    <div class="modal-custom-footer text-end">
+                        <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold px-4">Save Supplier Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- ======================================================================
          TAB 3: ACCOUNTS RECEIVABLE & PAYMENT TRACKER
          ====================================================================== -->
     {% if active_tab == 'receivables' %}
@@ -1768,6 +1971,138 @@
 </div>
 
 <!-- ==========================================================================
+     MODAL 2B: ADD NEW SUPPLIER / DISTRIBUTOR
+     ========================================================================== -->
+<div class="modal fade" id="addSupplierModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg" style="border-color: #7c3aed;">
+            <form method="post" action="/portal/{{ username }}/distribution">
+                <input type="hidden" name="action_type" value="add_supplier">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center" style="background: #1c142e;">
+                    <div>
+                        <h5 class="fw-bold m-0" style="color: #c4b5fd;">Register New Supplier / Distributor</h5>
+                        <small class="high-contrast-muted">Save who bills you (can carry multiple brands). Saved payment details appear automatically when paying Dropship invoices.</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Supplier / Distributor Name *:</label>
+                            <input type="text" name="supplier_name" required class="form-control bg-dark text-white border-secondary" placeholder="e.g. Global Pacific, All About Baking, Shott Direct">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Contact Person / Sales Rep:</label>
+                            <input type="text" name="contact_person" class="form-control bg-dark text-white border-secondary" placeholder="Sales Rep / Account Manager">
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label-custom">Phone / Viber / Mobile:</label>
+                            <input type="text" name="phone" class="form-control bg-dark text-white border-secondary" placeholder="09XX-XXX-XXXX">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-custom">Email:</label>
+                            <input type="email" name="email" class="form-control bg-dark text-white border-secondary" placeholder="orders@supplier.com">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-custom">Default Payment Terms:</label>
+                            <select name="payment_terms" class="form-select bg-dark text-white border-secondary">
+                                {% for term in payment_terms_list %}
+                                <option value="{{ term }}">{{ term }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-custom text-info">Payment Account Details (GCash / Maya / Bank Account # &amp; Name):</label>
+                        <textarea name="payment_details" rows="2" class="form-control bg-dark text-info border-info font-monospace" placeholder="e.g. BDO 0012-3456-7890 (Global Pacific Trading) | GCash 0917-XXX-XXXX"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-custom">Warehouse / Pickup Address:</label>
+                        <input type="text" name="address" class="form-control bg-dark text-white border-secondary" placeholder="Supplier warehouse or dispatch address">
+                    </div>
+                    <div>
+                        <label class="form-label-custom">Ordering Notes / Cutoff / Blind-Ship Rules:</label>
+                        <input type="text" name="notes" class="form-control bg-dark text-white border-secondary" placeholder="e.g. 2PM same-day cutoff, remind driver no supplier invoice inside box">
+                    </div>
+                </div>
+                <div class="modal-custom-footer text-end">
+                    <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm text-white fw-bold px-4" style="background: #7c3aed;">Save Supplier Account</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
+     MODAL 2C: BULK ASSIGN STOCK CATALOG ITEMS TO A SUPPLIER
+     ========================================================================== -->
+<div class="modal fade" id="assignSupplierItemsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content modal-custom-content shadow-lg" style="border-color: #38bdf8;">
+            <form method="post" action="/portal/{{ username }}/distribution">
+                <input type="hidden" name="action_type" value="assign_supplier_items">
+                <input type="hidden" name="supplier_id" id="assignSupIdInput" value="">
+                <div class="modal-custom-header d-flex justify-content-between align-items-center" style="background: #13202e;">
+                    <div>
+                        <h5 class="fw-bold m-0 text-info" id="assignSupModalTitle">Assign Catalog Items to Supplier</h5>
+                        <small class="high-contrast-muted">Tick every item this supplier carries (even across different brands). Saving automatically syncs open unpaid Dropship DRs (Draft, Confirmed, Partially Delivered) without touching Paid or Delivered records.</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-2 mb-3 align-items-center">
+                        <div class="col-md-5">
+                            <input type="text" id="assignSupSearchInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Search item name, brand, category, or current supplier..." oninput="filterAssignSupRows()">
+                        </div>
+                        <div class="col-md-4">
+                            <select id="assignSupFilterSelect" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="filterAssignSupRows()">
+                                <option value="ALL">Show All Catalog Items</option>
+                                <option value="ASSIGNED">Checked / Assigned to This Supplier</option>
+                                <option value="UNASSIGNED">Unassigned Items Only</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 text-end font-monospace small">
+                            <span class="high-contrast-muted">Selected:</span>
+                            <b class="text-info fs-6" id="assignSupCheckedCount">0</b>
+                        </div>
+                    </div>
+                    <div class="table-responsive" style="max-height: 52vh; overflow-y: auto; border: 1px solid #3f3f46; border-radius: 6px;">
+                        <table class="table table-dark table-hover table-sm dist-table m-0">
+                            <thead style="position: sticky; top: 0; z-index: 2;">
+                                <tr>
+                                    <th style="width: 44px;" class="text-center">&#10003;</th>
+                                    <th>Item &amp; Brand</th>
+                                    <th>Category</th>
+                                    <th>Current Default Supplier</th>
+                                    <th class="text-end">Latest Pack Cost</th>
+                                </tr>
+                            </thead>
+                            <tbody id="assignSupItemsTbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-custom-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="form-check form-switch m-0">
+                        <input type="hidden" name="sync_open_drs" value="no">
+                        <input class="form-check-input" type="checkbox" name="sync_open_drs" value="yes" id="assignSupSyncOpenDrsChk" checked>
+                        <label class="form-check-label small text-info fw-bold" for="assignSupSyncOpenDrsChk">
+                            Auto-sync changes to open unpaid Dropship DRs (Draft / Confirmed / Partial)
+                        </label>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-sm btn-secondary me-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-info text-dark fw-bold px-4">Save &amp; Sync Open DRs</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==========================================================================
      MODAL 3: RECORD CLIENT PAYMENT
      ========================================================================== -->
 <div class="modal fade" id="recordPaymentModal" tabindex="-1" aria-hidden="true">
@@ -1964,6 +2299,12 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
+                    <!-- SAVED SUPPLIER PAYMENT DETAILS (FROM SUPPLIERS DIRECTORY) -->
+                    <div id="supPayAccountDetailsBox" class="p-2 px-3 rounded mb-3 small" style="display: none; background: #13202e; border: 1px solid #38bdf888;">
+                        <div class="fw-bold text-info text-uppercase" style="font-size: 10.5px;">Saved Supplier Payment Account Details:</div>
+                        <div id="supPayAccountDetailsText" class="font-monospace text-white mt-1" style="white-space: pre-wrap;"></div>
+                    </div>
+
                     <!-- CHECKBOX ITEM SELECTION TABLE (TALLY AGAINST SUPPLIER'S INVOICE) -->
                     <div id="supPayChecklistWrap" class="mb-3" style="display: none;">
                         <div class="d-flex justify-content-between align-items-center mb-1">
@@ -2124,6 +2465,8 @@ const DIST_CATALOG = {{ catalog_json|safe }};
 const DIST_CLIENT_PRICES = {{ client_prices_map_json|safe }};
 const DIST_ORDERS = {{ orders_json|default('[]')|safe }};
 const DIST_SUPPLIER_GROUPS = {{ dropship_supplier_groups_json|default('[]')|safe }};
+const DIST_SUPPLIERS = {{ suppliers_json|default('[]')|safe }};
+const DIST_SUPPLIERS_LOOKUP = {{ suppliers_lookup_json|default('{}')|safe }};
 const TODAY_STR = {{ today_str|tojson }};
 const TERM_DAYS_MAP = {
     'COD': 0,
@@ -2684,7 +3027,7 @@ function openEditOrderModal(orderId) {
             ingId: iid,
             name: it.Item_Name || (catItem ? catItem.name : ''),
             brand: catItem ? (catItem.brand || '') : '',
-            supplierName: it.Supplier_Name || (catItem ? (catItem.supplier || catItem.brand || '') : ''),
+            supplierName: it.Supplier_Name || (catItem ? (catItem.supplier || '') : ''),
             supplierCost: fType === 'DROPSHIP' ? Number(it.Unit_Cost_Snapshot || 0).toFixed(2) : '',
             manualSupCost: fType === 'DROPSHIP',
             lineNote: it.Notes || '',
@@ -2783,7 +3126,7 @@ function addSelectedCatalogItem(asDropship) {
     }
 
     const effectiveAvail = (parseFloat(item.current_stock || 0) || 0) + (ACTIVE_EDIT_STOCK_CREDITS[item.id] || 0);
-    const defaultSup = item.supplier || item.brand || '';
+    const defaultSup = item.supplier || '';
 
     appendOrderBuilderRow({
         itemRowId: '',
@@ -2858,7 +3201,7 @@ function appendOrderBuilderRow(cfg) {
     const defaultSupUnitCost = cfg.supplierCost !== undefined && cfg.supplierCost !== ''
         ? cfg.supplierCost
         : ((!isCustom && (cfg.wacPerBase || 0) > 0) ? ((cfg.deductPerUnit || 1) * (cfg.wacPerBase || 0)).toFixed(2) : '0.00');
-    const supNameVal = cfg.supplierName !== undefined ? cfg.supplierName : (cfg.brand || '');
+    const supNameVal = cfg.supplierName !== undefined ? cfg.supplierName : '';
 
     let tierSwitcherHtml = '';
     if (!isCustom && (cfg.hasCaseOption || cfg.hasContract)) {
@@ -2893,7 +3236,7 @@ function appendOrderBuilderRow(cfg) {
                 <button type="button" class="fulfill-btn fulfill-btn-ds${isDropship ? ' active-dropship' : ''}" onclick="setRowFulfillment(this.closest('tr'), 'DROPSHIP')">Dropship</button>
             </div>
             <div class="dropship-fields-box" style="display: ${isDropship ? 'block' : 'none'};">
-                <input type="text" name="item_supplier_name[]" list="supplierNamesDatalist" class="form-control form-control-sm bg-dark text-white border-secondary mb-1 line-sup-name-input" style="font-size: 11px;" value="${escapeHtml(supNameVal)}" placeholder="Supplier (e.g. Shott, QC Roaster)">
+                <input type="text" name="item_supplier_name[]" list="supplierNamesDatalist" class="form-control form-control-sm bg-dark text-white border-secondary mb-1 line-sup-name-input" style="font-size: 11px;" value="${escapeHtml(supNameVal)}" placeholder="Pick or type supplier (e.g. Global Pacific)">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-secondary border-secondary text-white" style="font-size: 10px;">Sup. Cost</span>
                     <input type="number" step="0.01" min="0" name="item_supplier_cost[]" class="form-control bg-dark text-warning border-secondary font-monospace text-end fw-bold line-sup-cost-input" style="font-size: 11px;" value="${isDropship ? escapeHtml(defaultSupUnitCost) : ''}" placeholder="Net cost / unit" oninput="onSupplierCostManualEdit(this)">
@@ -3196,6 +3539,7 @@ function _renderSupPayChecklistModal(title, subtitle, supplierName, lines, retur
     document.getElementById('supPayReturnTab').value = returnTab || 'orders';
     document.getElementById('supPayHeading').textContent = title || 'Pay Dropship Supplier Invoice';
     document.getElementById('supPaySubtitle').textContent = subtitle || '';
+    updateSupPayAccountBox(supplierName);
 
     const wrap = document.getElementById('supPayChecklistWrap');
     const tbody = document.getElementById('supPayItemsTbody');
@@ -3269,7 +3613,26 @@ function openSupplierGroupPaymentModal(orderId, supplierName, returnTab) {
     _renderSupPayChecklistModal(title, subtitle, supplierName || '', lines, returnTab || 'orders');
 }
 
-function openGlobalSupplierPaymentModal(supplierName) {
+function updateSupPayAccountBox(supplierName) {
+    const box = document.getElementById('supPayAccountDetailsBox');
+    const txt = document.getElementById('supPayAccountDetailsText');
+    if (!box || !txt) return;
+    const key = String(supplierName || '').trim().toLowerCase();
+    const info = key ? DIST_SUPPLIERS_LOOKUP[key] : null;
+    if (info && (info.payment_details || info.phone || info.contact)) {
+        const parts = [];
+        if (info.payment_details) parts.push(info.payment_details);
+        const contactBits = [info.contact, info.phone].filter(Boolean).join(' | ');
+        if (contactBits) parts.push(`Contact: ${contactBits}`);
+        txt.textContent = parts.join('\n');
+        box.style.display = 'block';
+    } else {
+        txt.textContent = '';
+        box.style.display = 'none';
+    }
+}
+
+function openGlobalSupplierPaymentModal(supplierName, returnTab) {
     const targetSup = String(supplierName || '').trim().toLowerCase();
     const grp = DIST_SUPPLIER_GROUPS.find(g => String(g.supplier || '').trim().toLowerCase() === targetSup);
     if (!grp || !grp.lines || grp.lines.length === 0) {
@@ -3278,7 +3641,7 @@ function openGlobalSupplierPaymentModal(supplierName) {
     }
     const title = `Pay Supplier Invoice: ${grp.supplier}`;
     const subtitle = `Combined across ${grp.order_count} DR(s): ${(grp.order_ids || []).join(', ')}`;
-    _renderSupPayChecklistModal(title, subtitle, grp.supplier, grp.lines, 'dropship');
+    _renderSupPayChecklistModal(title, subtitle, grp.supplier, grp.lines, returnTab || 'dropship');
 }
 
 function openSupplierPaymentModal(btn) {
@@ -3297,6 +3660,7 @@ function openSupplierPaymentModal(btn) {
     document.getElementById('supPayReturnTab').value = btn.dataset.returnTab || 'dropship';
     document.getElementById('supPayHeading').textContent = 'Record Dropship Supplier Payment';
     document.getElementById('supPaySubtitle').textContent = btn.dataset.title || '';
+    updateSupPayAccountBox(btn.dataset.supplier || '');
     ACTIVE_SUP_PAY_BASE_AMT = parseFloat(btn.dataset.amount || '0') || 0;
     const feeInp = document.getElementById('supPayTransferFeeInput');
     if (feeInp) feeInp.value = '0.00';
@@ -3616,6 +3980,96 @@ function filterClientsTable() {
     document.querySelectorAll('.client-row-item').forEach(tr => {
         const hay = tr.getAttribute('data-search') || '';
         tr.style.display = (!q || hay.includes(q)) ? '' : 'none';
+    });
+}
+
+function filterSuppliersTable() {
+    const q = (document.getElementById('suppliersSearchInput')?.value || '').toLowerCase().trim();
+    document.querySelectorAll('.supplier-row-item').forEach(tr => {
+        const hay = tr.getAttribute('data-search') || '';
+        tr.style.display = (!q || hay.includes(q)) ? '' : 'none';
+    });
+}
+
+function openAssignSupplierItemsModal(supplierId) {
+    const sup = DIST_SUPPLIERS.find(s => String(s.Supplier_ID) === String(supplierId));
+    if (!sup) {
+        alert('Supplier not found. Please refresh the page.');
+        return;
+    }
+    closeAnyOpenModals('assignSupplierItemsModal');
+
+    document.getElementById('assignSupIdInput').value = sup.Supplier_ID;
+    document.getElementById('assignSupModalTitle').textContent = `Assign Catalog Items — ${sup.Supplier_Name} (${sup.Supplier_ID})`;
+    const searchInp = document.getElementById('assignSupSearchInput');
+    const filterSel = document.getElementById('assignSupFilterSelect');
+    if (searchInp) searchInp.value = '';
+    if (filterSel) filterSel.value = 'ALL';
+    const syncChk = document.getElementById('assignSupSyncOpenDrsChk');
+    if (syncChk) syncChk.checked = true;
+
+    const targetSupLower = String(sup.Supplier_Name || '').trim().toLowerCase();
+    const tbody = document.getElementById('assignSupItemsTbody');
+    tbody.innerHTML = '';
+
+    DIST_CATALOG.forEach(it => {
+        if (it.type === 'PREPPED') return;
+        const curSup = String(it.supplier || '').trim();
+        const curSupLower = curSup.toLowerCase();
+        const isAssignedHere = (curSupLower !== '' && curSupLower === targetSupLower);
+        const isAssignedElsewhere = (curSupLower !== '' && curSupLower !== targetSupLower);
+
+        const tr = document.createElement('tr');
+        tr.className = 'assign-sup-item-row';
+        tr.setAttribute('data-search', `${it.name || ''} ${it.brand || ''} ${it.category || ''} ${curSup}`.toLowerCase());
+        tr.setAttribute('data-unassigned', curSupLower === '' ? 'yes' : 'no');
+
+        let curSupBadge = '<span class="high-contrast-muted small">Unassigned</span>';
+        if (isAssignedHere) {
+            curSupBadge = `<span class="badge bg-success">${escapeHtml(sup.Supplier_Name)}</span>`;
+        } else if (isAssignedElsewhere) {
+            curSupBadge = `<span class="badge bg-warning text-dark">Currently: ${escapeHtml(curSup)}</span>`;
+        }
+
+        const brandTag = it.brand ? `<span class="badge bg-dark border border-info text-info ms-1" style="font-size: 9.5px;">${escapeHtml(it.brand)}</span>` : '';
+
+        tr.innerHTML = `
+            <td class="text-center">
+                <input type="checkbox" class="form-check-input assign-sup-chk" name="ingredient_ids[]" value="${escapeHtml(it.id)}" ${isAssignedHere ? 'checked' : ''} onchange="updateAssignSupCount()">
+            </td>
+            <td>
+                <span class="fw-bold text-white">${escapeHtml(it.raw_name || it.name)}</span>${brandTag}
+            </td>
+            <td class="small"><span class="badge bg-dark border border-secondary text-light">${escapeHtml(it.category || 'General')}</span></td>
+            <td>${curSupBadge}</td>
+            <td class="text-end font-monospace small high-contrast-muted">PHP ${Number(it.latest_pack_cost || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} / ${escapeHtml(it.purchase_unit || 'pack')}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    updateAssignSupCount();
+    filterAssignSupRows();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('assignSupplierItemsModal')).show();
+}
+
+function updateAssignSupCount() {
+    const cnt = document.querySelectorAll('#assignSupItemsTbody .assign-sup-chk:checked').length;
+    const el = document.getElementById('assignSupCheckedCount');
+    if (el) el.textContent = String(cnt);
+}
+
+function filterAssignSupRows() {
+    const q = (document.getElementById('assignSupSearchInput')?.value || '').toLowerCase().trim();
+    const mode = document.getElementById('assignSupFilterSelect')?.value || 'ALL';
+    document.querySelectorAll('#assignSupItemsTbody .assign-sup-item-row').forEach(tr => {
+        const hay = tr.getAttribute('data-search') || '';
+        const isChecked = Boolean(tr.querySelector('.assign-sup-chk')?.checked);
+        const isUnassigned = tr.getAttribute('data-unassigned') === 'yes';
+
+        let show = (!q || hay.includes(q));
+        if (mode === 'ASSIGNED' && !isChecked) show = false;
+        if (mode === 'UNASSIGNED' && !isUnassigned) show = false;
+        tr.style.display = show ? '' : 'none';
     });
 }
 
