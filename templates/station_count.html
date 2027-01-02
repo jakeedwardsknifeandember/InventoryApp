@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>{{ station_label|default('Station Count') }} - {{ brand_name|default('Inventory Count') }}</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}?v=2">
+    <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}?v=2">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.png') }}?v=2">
     <style>
         :root {
             --bg: #0b0d13;
