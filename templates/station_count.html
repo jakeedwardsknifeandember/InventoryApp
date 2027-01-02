@@ -169,11 +169,11 @@
             box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
         }
 
-        /* MODE SWITCHER (SHELF COUNT vs LOG WASTE) */
+        /* MODE SWITCHER (SHELF COUNT | STAFF DRINKS | LOG WASTE) */
         .mode-switch {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-            gap: 6px;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 5px;
             background: var(--surface);
             border: 1px solid var(--border);
             border-radius: 12px;
@@ -184,20 +184,287 @@
             border: none;
             background: transparent;
             color: var(--muted);
-            font-size: 13.5px;
+            font-size: 12.5px;
             font-weight: 800;
-            padding: 10px 8px;
+            padding: 10px 4px;
             border-radius: 8px;
             cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
             transition: background 0.15s ease, color 0.15s ease;
         }
         .mode-tab-btn.active-count {
             background: var(--accent);
             color: #0b1120;
         }
+        .mode-tab-btn.active-drinks {
+            background: var(--purple);
+            color: #ffffff;
+        }
         .mode-tab-btn.active-waste {
             background: var(--danger);
             color: #ffffff;
+        }
+        .drink-row-card {
+            background: var(--input-bg);
+            border: 1px solid rgba(139, 92, 246, 0.45);
+            border-radius: 11px;
+            padding: 11px;
+            margin-bottom: 10px;
+        }
+        .drink-row-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .drink-row-num {
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #c4b5fd;
+        }
+        .drink-item-qty-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 82px;
+            gap: 6px;
+            align-items: end;
+            margin-top: 8px;
+        }
+        .mod-chips-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 5px;
+        }
+        .mod-chip-btn {
+            background: var(--surface);
+            color: var(--muted);
+            border: 1px solid var(--border-strong);
+            border-radius: 999px;
+            padding: 5px 10px;
+            font-size: 11.5px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .mod-chip-btn.selected {
+            background: var(--purple);
+            color: #ffffff;
+            border-color: #a78bfa;
+        }
+        .btn-purple-full {
+            width: 100%;
+            background: var(--purple);
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            padding: 13px 16px;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        /* MOBILE LIVE-SEARCH COMBOBOX (SEARCH BAR + DROPDOWN) */
+        .ms-combo {
+            position: relative;
+            width: 100%;
+            min-width: 0;
+        }
+        .ms-combo-input-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+            width: 100%;
+        }
+        .ms-combo-inp {
+            padding-right: 48px !important;
+        }
+        .ms-combo-clear {
+            position: absolute;
+            right: 26px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: transparent;
+            border: none;
+            color: var(--muted);
+            font-size: 17px;
+            font-weight: 800;
+            line-height: 1;
+            padding: 4px 5px;
+            cursor: pointer;
+            display: none;
+        }
+        .ms-combo-caret {
+            position: absolute;
+            right: 6px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: transparent;
+            border: none;
+            color: var(--muted);
+            font-size: 12px;
+            padding: 4px 5px;
+            cursor: pointer;
+        }
+        .ms-combo-menu {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: calc(100% + 4px);
+            z-index: 55;
+            background: #121624;
+            border: 1px solid var(--accent);
+            border-radius: 10px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+            max-height: 220px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            display: none;
+        }
+        .ms-combo-menu.open {
+            display: block;
+        }
+        .ms-combo-opt {
+            padding: 10px 12px;
+            border-bottom: 1px solid #22283d;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 13.5px;
+            color: #f8fafc;
+        }
+        .ms-combo-opt:last-child {
+            border-bottom: none;
+        }
+        .ms-combo-opt:hover,
+        .ms-combo-opt.is-active {
+            background: #2563eb;
+            color: #ffffff;
+        }
+        .ms-combo-opt.is-selected {
+            background: #1e293b;
+            color: #7dd3fc;
+            font-weight: 700;
+        }
+        .ms-combo-opt-title {
+            min-width: 0;
+            word-break: break-word;
+            font-weight: 700;
+        }
+        .ms-combo-opt-sub {
+            flex: 0 0 auto;
+            font-size: 11px;
+            color: #94a3b8;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            white-space: nowrap;
+        }
+        .ms-combo-opt:hover .ms-combo-opt-sub,
+        .ms-combo-opt.is-active .ms-combo-opt-sub {
+            color: #e2e8f0;
+        }
+        .ms-combo-opt.is-custom-opt {
+            color: #c4b5fd;
+            background: rgba(139, 92, 246, 0.12);
+        }
+        .ms-combo-empty {
+            padding: 10px 12px;
+            font-size: 12.5px;
+            color: var(--muted);
+            text-align: center;
+        }
+
+        /* CUSTOMIZATION EXTRA INGREDIENT ROWS (SYRUP ML / MILK ML / POWDER G) */
+        .custom-ings-box {
+            margin-top: 10px;
+            padding-top: 9px;
+            border-top: 1px dashed #2e344b;
+        }
+        .custom-ing-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 108px auto;
+            gap: 6px;
+            align-items: stretch;
+            margin-bottom: 7px;
+            width: 100%;
+        }
+        @media (max-width: 420px) {
+            .custom-ing-row {
+                grid-template-columns: minmax(0, 1fr) 96px auto;
+                gap: 5px;
+            }
+        }
+        .custom-ing-row .ms-combo-inp {
+            padding: 9px 44px 9px 10px !important;
+            font-size: 14.5px;
+        }
+        .btn-add-custom-ing {
+            width: 100%;
+            background: rgba(56, 189, 248, 0.10);
+            color: #7dd3fc;
+            border: 1px dashed rgba(56, 189, 248, 0.55);
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 2px;
+        }
+        .waste-scope-box {
+            margin-top: 12px;
+            padding: 10px;
+            background: rgba(239, 68, 68, 0.06);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            border-radius: 10px;
+        }
+        .waste-scope-pills {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 5px;
+            margin-top: 6px;
+        }
+        .waste-scope-btn {
+            background: var(--input-bg);
+            color: var(--muted);
+            border: 1px solid var(--border-strong);
+            border-radius: 8px;
+            padding: 9px 4px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .waste-scope-btn.active-raw {
+            background: var(--danger);
+            color: #ffffff;
+            border-color: var(--danger);
+        }
+        .waste-scope-btn.active-prepped {
+            background: var(--warning);
+            color: #111827;
+            border-color: var(--warning);
+        }
+        .waste-scope-btn.active-product {
+            background: var(--accent);
+            color: #0b1120;
+            border-color: var(--accent);
+        }
+        .waste-scope-hint {
+            font-size: 11.5px;
+            color: var(--muted);
+            margin-top: 6px;
+        }
+        .waste-row-grid-2 {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 6px;
+            margin-top: 8px;
+            align-items: stretch;
         }
         .waste-row-card {
             background: var(--input-bg);
@@ -722,7 +989,7 @@
         </div>
         <div class="sub-meta">
             <b>{{ brand_name }}</b> | {{ today_display }} at {{ submitted_at }}<br>
-            Logged by: <b style="color:#fff;">{{ counter_name }}</b> | Reason: <b style="color:#fcd34d;">{{ waste_reason }}</b> | <b>{{ items_wasted }}</b> item(s) deducted.
+            Logged by: <b style="color:#fff;">{{ counter_name }}</b> | Scope: <b style="color:#7dd3fc;">{{ waste_scope_label|default('Raw Ingredients') }}</b> | Reason: <b style="color:#fcd34d;">{{ waste_reason }}</b> | <b>{{ items_wasted }}</b> item(s) logged.
         </div>
 
         <pre class="summary-box" id="submittedWasteSummaryBox">{{ messenger_summary }}</pre>
@@ -739,6 +1006,49 @@
     <script>
         function copyWasteSummary(btn) {
             const txt = document.getElementById('submittedWasteSummaryBox')?.textContent || '';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(txt).then(() => {
+                    const orig = btn.textContent;
+                    btn.textContent = 'Copied to Clipboard';
+                    setTimeout(() => { btn.textContent = orig; }, 1800);
+                });
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = txt;
+                document.body.appendChild(ta);
+                ta.select();
+                try { document.execCommand('copy'); } catch (e) {}
+                ta.remove();
+                btn.textContent = 'Copied to Clipboard';
+            }
+        }
+    </script>
+
+    {% elif emp_drink_submitted %}
+    <div class="panel" style="margin-top: 14px; border-color: var(--purple);">
+        <div class="brand-row" style="margin-bottom: 8px;">
+            <div class="brand-name" style="color: #c4b5fd;">Staff Free Drinks Logged</div>
+            <span class="station-badge">{{ station_label }}</span>
+        </div>
+        <div class="sub-meta">
+            <b>{{ brand_name }}</b> | {{ today_display }} at {{ submitted_at }}<br>
+            Logged by: <b style="color:#fff;">{{ counter_name }}</b> | <b>{{ drinks_logged }}</b> drink(s) recorded{% if drinks_deducted and drinks_deducted > 0 %} ({{ drinks_deducted }} auto-deducted from recipe stock){% endif %}.
+        </div>
+
+        <pre class="summary-box" id="submittedDrinkSummaryBox">{{ messenger_summary }}</pre>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn-primary" style="flex: 1 1 190px; background: var(--purple);" onclick="copyEmpDrinkSummary(this)">
+                Copy Staff Drinks for Messenger
+            </button>
+            <a href="/count/{{ username }}/{{ station_key }}/{{ token }}" class="btn-secondary" style="flex: 1 1 140px;">
+                Back to Shelf Count
+            </a>
+        </div>
+    </div>
+    <script>
+        function copyEmpDrinkSummary(btn) {
+            const txt = document.getElementById('submittedDrinkSummaryBox')?.textContent || '';
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(txt).then(() => {
                     const orig = btn.textContent;
@@ -786,14 +1096,49 @@
     </div>
     {% else %}
 
-    <!-- MODE SWITCHER: SHELF COUNT vs LOG WASTE -->
+    <!-- MODE SWITCHER: SHELF COUNT | STAFF DRINKS | LOG WASTE -->
     <div class="mode-switch">
-        <button type="button" id="tabBtnCount" class="mode-tab-btn {{ '' if active_mode == 'waste' else 'active-count' }}" onclick="switchMobileMode('count')">
-            Shelf Count ({{ items|length }})
+        <button type="button" id="tabBtnCount" class="mode-tab-btn {{ '' if active_mode in ('waste', 'emp_drink') else 'active-count' }}" onclick="switchMobileMode('count')">
+            Shelf Count
+        </button>
+        <button type="button" id="tabBtnDrinks" class="mode-tab-btn {{ 'active-drinks' if active_mode == 'emp_drink' else '' }}" onclick="switchMobileMode('emp_drink')">
+            Staff Drinks
         </button>
         <button type="button" id="tabBtnWaste" class="mode-tab-btn {{ 'active-waste' if active_mode == 'waste' else '' }}" onclick="switchMobileMode('waste')">
-            Log Waste / Spoilage
+            Log Waste
         </button>
+    </div>
+
+    <!-- MOBILE EMPLOYEE FREE DRINKS FORM -->
+    <div id="mobileEmpDrinkSection" style="display: {{ 'block' if active_mode == 'emp_drink' else 'none' }};">
+        <form method="post" id="stationEmpDrinkForm" onsubmit="return validateMobileEmpDrinkSubmit()">
+            <input type="hidden" name="form_mode" value="emp_drink">
+            <div class="panel" style="border-color: rgba(139, 92, 246, 0.55);">
+                <div style="font-weight: 800; font-size: 15px; color: #c4b5fd; margin-bottom: 4px;">
+                    Employee Free Drinks Log
+                </div>
+                <div style="font-size: 12px; color: var(--muted); margin-bottom: 12px;">
+                    Log free shift drinks with employee name, drink item, and any customizations (e.g. oat milk, extra shot, less sweet).
+                </div>
+
+                <div style="margin-bottom: 12px;">
+                    <label class="lbl" for="empLoggedByInp">Logged By (Barista on Duty)</label>
+                    <input type="text" id="empLoggedByInp" name="emp_logged_by" list="staffNameDatalist" class="inp" placeholder="Optional (defaults to employee name)" autocomplete="off" oninput="syncStaffNameFromDrinks()">
+                </div>
+
+                <div id="mobileEmpDrinkRowsWrap"></div>
+
+                <button type="button" class="btn-secondary" style="width: 100%; margin-top: 2px; border-style: dashed;" onclick="addMobileEmpDrinkRow()">
+                    + Add Another Employee Drink
+                </button>
+
+                <div style="margin-top: 14px;">
+                    <button type="submit" id="mobileEmpDrinkSubmitBtn" class="btn-purple-full">
+                        Submit Staff Drink(s)
+                    </button>
+                </div>
+            </div>
+        </form>
     </div>
 
     <!-- MOBILE WASTAGE FORM -->
@@ -826,10 +1171,23 @@
                     <input type="text" id="wasteNotesInp" name="waste_notes" class="inp" placeholder="e.g. Chiller temp drop, accidental bottle break...">
                 </div>
 
-                <div style="margin-top: 14px;">
-                    <label class="lbl" style="color: #fca5a5;">Wasted Item(s) *</label>
+                <input type="hidden" id="mobileWasteScopeInput" name="waste_scope" value="{{ active_waste_scope|default('raw') }}">
+                <div class="waste-scope-box">
+                    <label class="lbl" style="color: #fca5a5; margin-bottom: 0;">Target Waste Scope *</label>
+                    <div class="waste-scope-pills">
+                        <button type="button" id="wScopeBtnRaw" class="waste-scope-btn active-raw" onclick="setMobileWasteScope('raw')">Raw Items</button>
+                        <button type="button" id="wScopeBtnPrepped" class="waste-scope-btn" onclick="setMobileWasteScope('prepped')">Prep Items</button>
+                        <button type="button" id="wScopeBtnProduct" class="waste-scope-btn" onclick="setMobileWasteScope('product')">Menu Item</button>
+                    </div>
+                    <div class="waste-scope-hint" id="mobileWasteScopeHint">
+                        Deducts raw bulk materials directly (in base units like ml / g or full units).
+                    </div>
+                </div>
+
+                <div style="margin-top: 12px;">
+                    <label class="lbl" id="mobileWasteListLabel" style="color: #fca5a5;">Wasted Raw Ingredient(s) *</label>
                     <div id="mobileWasteRowsWrap"></div>
-                    <button type="button" class="btn-secondary" style="width: 100%; margin-top: 4px; border-style: dashed;" onclick="addMobileWasteRow()">
+                    <button type="button" id="mobileWasteAddBtn" class="btn-secondary" style="width: 100%; margin-top: 4px; border-style: dashed;" onclick="addMobileWasteRow()">
                         + Add Another Wasted Item
                     </button>
                 </div>
@@ -843,7 +1201,7 @@
         </form>
     </div>
 
-    <div id="mobileCountSection" style="display: {{ 'none' if active_mode == 'waste' else 'block' }};">
+    <div id="mobileCountSection" style="display: {{ 'none' if active_mode in ('waste', 'emp_drink') else 'block' }};">
     <form method="post" id="stationCountForm">
         <input type="hidden" name="form_mode" value="count">
         <div class="panel">
@@ -1312,29 +1670,579 @@
             {% endfor %}
         ];
 
+        const MENU_PRODUCTS_META = [
+            {% for p in menu_products|default([]) %}
+            {
+                id: {{ p.id|tojson }},
+                name: {{ p.name|tojson }},
+                category: {{ p.category|tojson }}
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+        ];
+
+        const MENU_MODIFIERS_META = [
+            {% for m in menu_modifiers|default([]) %}
+            {
+                id: {{ m.id|tojson }},
+                name: {{ m.name|tojson }},
+                category: {{ m.category|tojson }}
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+        ];
+
+        const CUSTOM_INGREDIENTS_META = [
+            {% for ci in custom_ingredients|default([]) %}
+            {
+                id: {{ ci.id|tojson }},
+                name: {{ ci.display_name|tojson }},
+                category: {{ ci.category|tojson }},
+                unit: {{ ci.unit|tojson }}
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+        ];
+
+        const WASTE_RAW_META = [
+            {% for it in waste_raw_items|default([]) %}
+            {
+                id: {{ it.id|tojson }},
+                name: {{ it.display_name|tojson }},
+                category: {{ it.category|tojson }},
+                base_unit: {{ it.base_unit|tojson }},
+                count_unit: {{ it.count_unit|tojson }},
+                count_unit_size: {{ it.count_unit_size|tojson }},
+                in_station: {{ it.in_station|tojson }}
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+        ];
+
+        const WASTE_PREPPED_META = [
+            {% for it in waste_prepped_items|default([]) %}
+            {
+                id: {{ it.id|tojson }},
+                name: {{ it.display_name|tojson }},
+                category: {{ it.category|tojson }},
+                base_unit: {{ it.base_unit|tojson }},
+                count_unit: {{ it.count_unit|tojson }},
+                count_unit_size: {{ it.count_unit_size|tojson }},
+                in_station: {{ it.in_station|tojson }}
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+        ];
+
+        let activeMobileWasteScope = {{ (active_waste_scope|default('raw'))|tojson }};
+
+        function escHtml(s) {
+            return String(s || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // ============================================================
+        // MOBILE-SAFE LIVE SEARCH COMBOBOX (SEARCH BAR + DROPDOWN)
+        // ============================================================
+        let ACTIVE_MS_COMBO = null;
+
+        function closeAllMsCombos(restoreSelected) {
+            document.querySelectorAll('.ms-combo').forEach(el => {
+                const ctx = el._msCtx;
+                if (!ctx) return;
+                ctx.menu.classList.remove('open');
+                if (restoreSelected) {
+                    ctx.syncInputText();
+                }
+            });
+            ACTIVE_MS_COMBO = null;
+        }
+
+        document.addEventListener('pointerdown', (e) => {
+            if (!ACTIVE_MS_COMBO) return;
+            if (!ACTIVE_MS_COMBO.root.contains(e.target)) {
+                closeAllMsCombos(true);
+            }
+        });
+
+        function buildLiveSearchCombo(opts) {
+            const root = document.createElement('div');
+            root.className = 'ms-combo';
+
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            if (opts.hiddenName) hidden.name = opts.hiddenName;
+            if (opts.hiddenClass) hidden.className = opts.hiddenClass;
+            hidden.value = '';
+
+            const inpWrap = document.createElement('div');
+            inpWrap.className = 'ms-combo-input-wrap';
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'inp ms-combo-inp';
+            input.autocomplete = 'off';
+            input.placeholder = opts.placeholder || 'Type to search...';
+
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'ms-combo-clear';
+            clearBtn.title = 'Clear';
+            clearBtn.innerHTML = '&times;';
+
+            const caretBtn = document.createElement('button');
+            caretBtn.type = 'button';
+            caretBtn.className = 'ms-combo-caret';
+            caretBtn.title = 'Show list';
+            caretBtn.innerHTML = '&#9662;';
+
+            const menu = document.createElement('div');
+            menu.className = 'ms-combo-menu';
+
+            inpWrap.appendChild(input);
+            inpWrap.appendChild(clearBtn);
+            inpWrap.appendChild(caretBtn);
+            root.appendChild(hidden);
+            root.appendChild(inpWrap);
+            root.appendChild(menu);
+
+            const ctx = {
+                root, hidden, input, clearBtn, caretBtn, menu,
+                items: opts.items || [],
+                selectedItem: null,
+                matches: [],
+                activeIdx: -1,
+                onSelect: opts.onSelect || function() {},
+                syncInputText() {
+                    if (ctx.selectedItem) {
+                        input.value = ctx.selectedItem.title;
+                        clearBtn.style.display = 'block';
+                    } else {
+                        input.value = '';
+                        clearBtn.style.display = 'none';
+                    }
+                },
+                selectItem(item) {
+                    ctx.selectedItem = item || null;
+                    hidden.value = item ? item.id : '';
+                    ctx.syncInputText();
+                    menu.classList.remove('open');
+                    if (ACTIVE_MS_COMBO === ctx) ACTIVE_MS_COMBO = null;
+                    ctx.onSelect(ctx.selectedItem);
+                },
+                renderMenu(query) {
+                    const q = (query || '').toLowerCase().trim();
+                    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+                    const regularMatches = [];
+                    const customMatches = [];
+
+                    ctx.items.forEach(it => {
+                        if (it.isCustom) {
+                            customMatches.push(it);
+                            return;
+                        }
+                        const hay = it.search || (it.title + ' ' + (it.sub || '')).toLowerCase();
+                        if (tokens.length === 0 || tokens.every(t => hay.includes(t))) {
+                            regularMatches.push(it);
+                        }
+                    });
+
+                    ctx.matches = regularMatches.concat(customMatches);
+                    ctx.activeIdx = ctx.matches.length > 0 ? 0 : -1;
+
+                    if (ctx.matches.length === 0) {
+                        menu.innerHTML = `<div class="ms-combo-empty">No match for "${escHtml(query)}"</div>`;
+                    } else {
+                        menu.innerHTML = ctx.matches.map((m, idx) => {
+                            const isSel = ctx.selectedItem && ctx.selectedItem.id === m.id;
+                            const cls = [
+                                'ms-combo-opt',
+                                isSel ? 'is-selected' : '',
+                                m.isCustom ? 'is-custom-opt' : '',
+                                idx === ctx.activeIdx ? 'is-active' : ''
+                            ].filter(Boolean).join(' ');
+                            return `
+                                <div class="${cls}" data-m-idx="${idx}">
+                                    <span class="ms-combo-opt-title">${escHtml(m.title)}</span>
+                                    ${m.sub ? `<span class="ms-combo-opt-sub">${escHtml(m.sub)}</span>` : ''}
+                                </div>
+                            `;
+                        }).join('');
+
+                        menu.querySelectorAll('.ms-combo-opt').forEach(optEl => {
+                            optEl.addEventListener('click', (ev) => {
+                                ev.preventDefault();
+                                ev.stopPropagation();
+                                const idx = parseInt(optEl.getAttribute('data-m-idx') || '-1', 10);
+                                if (idx >= 0 && ctx.matches[idx]) {
+                                    ctx.selectItem(ctx.matches[idx]);
+                                }
+                            });
+                        });
+                    }
+
+                    closeAllMsCombos(false);
+                    menu.classList.add('open');
+                    ACTIVE_MS_COMBO = ctx;
+                },
+                setActive(idx) {
+                    if (!ctx.matches.length) return;
+                    if (idx < 0) idx = ctx.matches.length - 1;
+                    if (idx >= ctx.matches.length) idx = 0;
+                    ctx.activeIdx = idx;
+                    const nodes = menu.querySelectorAll('.ms-combo-opt');
+                    nodes.forEach((n, i) => n.classList.toggle('is-active', i === idx));
+                    if (nodes[idx]) nodes[idx].scrollIntoView({ block: 'nearest' });
+                }
+            };
+
+            root._msCtx = ctx;
+
+            input.addEventListener('focus', () => {
+                ctx.renderMenu('');
+                if (input.value) {
+                    setTimeout(() => { try { input.select(); } catch (e) {} }, 0);
+                }
+            });
+
+            input.addEventListener('click', () => {
+                if (!menu.classList.contains('open')) {
+                    ctx.renderMenu('');
+                }
+            });
+
+            input.addEventListener('input', () => {
+                const val = input.value;
+                clearBtn.style.display = val ? 'block' : 'none';
+                if (!val.trim() && ctx.selectedItem) {
+                    ctx.selectedItem = null;
+                    hidden.value = '';
+                    ctx.onSelect(null);
+                }
+                ctx.renderMenu(val);
+            });
+
+            input.addEventListener('keydown', (e) => {
+                const isOpen = menu.classList.contains('open');
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (!isOpen) ctx.renderMenu('');
+                    else ctx.setActive(ctx.activeIdx + 1);
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (!isOpen) ctx.renderMenu('');
+                    else ctx.setActive(ctx.activeIdx - 1);
+                } else if (e.key === 'Enter') {
+                    if (isOpen && ctx.matches.length > 0) {
+                        e.preventDefault();
+                        const pick = ctx.activeIdx >= 0 ? ctx.activeIdx : 0;
+                        ctx.selectItem(ctx.matches[pick]);
+                    }
+                } else if (e.key === 'Escape') {
+                    if (isOpen) {
+                        e.preventDefault();
+                        closeAllMsCombos(true);
+                    }
+                }
+            });
+
+            clearBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                ctx.selectItem(null);
+                input.focus();
+                ctx.renderMenu('');
+            });
+
+            caretBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (menu.classList.contains('open')) {
+                    closeAllMsCombos(true);
+                } else {
+                    input.focus();
+                    ctx.renderMenu('');
+                }
+            });
+
+            return root;
+        }
+
         function switchMobileMode(mode) {
+            closeAllMsCombos(true);
             const countSec = document.getElementById('mobileCountSection');
+            const drinkSec = document.getElementById('mobileEmpDrinkSection');
             const wasteSec = document.getElementById('mobileWasteSection');
             const btnCount = document.getElementById('tabBtnCount');
+            const btnDrinks = document.getElementById('tabBtnDrinks');
             const btnWaste = document.getElementById('tabBtnWaste');
+
+            const isCount = (mode === 'count');
+            const isDrinks = (mode === 'emp_drink');
             const isWaste = (mode === 'waste');
 
-            if (countSec) countSec.style.display = isWaste ? 'none' : 'block';
+            if (countSec) countSec.style.display = isCount ? 'block' : 'none';
+            if (drinkSec) drinkSec.style.display = isDrinks ? 'block' : 'none';
             if (wasteSec) wasteSec.style.display = isWaste ? 'block' : 'none';
-            if (btnCount) btnCount.classList.toggle('active-count', !isWaste);
+
+            if (btnCount) btnCount.classList.toggle('active-count', isCount);
+            if (btnDrinks) btnDrinks.classList.toggle('active-drinks', isDrinks);
             if (btnWaste) btnWaste.classList.toggle('active-waste', isWaste);
 
+            const countName = document.getElementById('counterNameInp')?.value || '';
             if (isWaste) {
-                const countName = document.getElementById('counterNameInp')?.value || '';
                 const wasteNameInp = document.getElementById('wasteCounterNameInp');
-                if (wasteNameInp && !wasteNameInp.value && countName) {
-                    wasteNameInp.value = countName;
-                }
+                if (wasteNameInp && !wasteNameInp.value && countName) wasteNameInp.value = countName;
+                setMobileWasteScope(activeMobileWasteScope, true);
                 const wrap = document.getElementById('mobileWasteRowsWrap');
-                if (wrap && wrap.children.length === 0) {
-                    addMobileWasteRow();
+                if (wrap && wrap.children.length === 0) addMobileWasteRow();
+            } else if (isDrinks) {
+                const loggedByInp = document.getElementById('empLoggedByInp');
+                if (loggedByInp && !loggedByInp.value && countName) loggedByInp.value = countName;
+                const wrap = document.getElementById('mobileEmpDrinkRowsWrap');
+                if (wrap && wrap.children.length === 0) addMobileEmpDrinkRow();
+            }
+        }
+
+        function syncStaffNameFromDrinks() {
+            const dn = document.getElementById('empLoggedByInp')?.value || '';
+            const cn = document.getElementById('counterNameInp');
+            if (cn && dn && !cn.value) {
+                cn.value = dn;
+                saveDraft();
+            }
+        }
+
+        function addDrinkCustomIngRow(card) {
+            const listWrap = card.querySelector('.custom-ings-list');
+            if (!listWrap) return;
+
+            const row = document.createElement('div');
+            row.className = 'custom-ing-row';
+
+            const ingComboItems = CUSTOM_INGREDIENTS_META.map(ci => ({
+                id: ci.id,
+                title: ci.name,
+                sub: `${ci.category} (${ci.unit})`,
+                unit: ci.unit,
+                search: `${ci.name} ${ci.category} ${ci.unit}`.toLowerCase(),
+            }));
+
+            const comboEl = buildLiveSearchCombo({
+                hiddenClass: 'ci-id-hidden',
+                placeholder: 'Search syrup, milk, add-on...',
+                items: ingComboItems,
+                onSelect(item) {
+                    const uTag = row.querySelector('.ci-unit-tag');
+                    if (uTag) uTag.textContent = item ? (item.unit || 'ml') : 'ml/g';
+                    syncCardCustomIngsJson(card);
+                }
+            });
+
+            const qtyWrap = document.createElement('div');
+            qtyWrap.className = 'unit-inp-wrap';
+            qtyWrap.innerHTML = `
+                <input type="number" step="any" min="0" inputmode="decimal"
+                       class="ci-qty-inp"
+                       placeholder="Qty"
+                       oninput="syncCardCustomIngsJson(this.closest('.drink-row-card'))">
+                <span class="unit-tag ci-unit-tag">ml/g</span>
+            `;
+
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'btn-mini-rm';
+            rmBtn.textContent = 'X';
+            rmBtn.onclick = () => {
+                if (listWrap.children.length > 1) {
+                    row.remove();
+                } else {
+                    if (comboEl._msCtx) comboEl._msCtx.selectItem(null);
+                    const qInp = row.querySelector('.ci-qty-inp');
+                    if (qInp) qInp.value = '';
+                }
+                syncCardCustomIngsJson(card);
+            };
+
+            row.appendChild(comboEl);
+            row.appendChild(qtyWrap);
+            row.appendChild(rmBtn);
+            listWrap.appendChild(row);
+            syncCardCustomIngsJson(card);
+        }
+
+        function syncCardCustomIngsJson(card) {
+            if (!card) return;
+            const hiddenJson = card.querySelector('.emp-custom-ings-json');
+            if (!hiddenJson) return;
+            const arr = [];
+            card.querySelectorAll('.custom-ing-row').forEach(r => {
+                const cid = (r.querySelector('.ci-id-hidden')?.value || '').trim();
+                const qty = parseFloat(r.querySelector('.ci-qty-inp')?.value || '0') || 0;
+                if (cid && qty > 0) {
+                    arr.push({ id: cid, qty: qty });
+                }
+            });
+            hiddenJson.value = JSON.stringify(arr);
+        }
+
+        function addMobileEmpDrinkRow() {
+            const wrap = document.getElementById('mobileEmpDrinkRowsWrap');
+            if (!wrap) return;
+            const rowNum = wrap.children.length + 1;
+            const hasProducts = MENU_PRODUCTS_META.length > 0;
+
+            const modsHtml = MENU_MODIFIERS_META.length > 0
+                ? `<div style="margin-top: 8px;">
+                       <label class="lbl">Quick Modifiers (Tap to toggle)</label>
+                       <div class="mod-chips-wrap">
+                           ${MENU_MODIFIERS_META.map(m =>
+                               `<button type="button" class="mod-chip-btn" data-mod-id="${escHtml(m.id)}" onclick="toggleDrinkModifierChip(this)">${escHtml(m.name)}</button>`
+                           ).join('')}
+                       </div>
+                   </div>`
+                : '';
+
+            const card = document.createElement('div');
+            card.className = 'drink-row-card';
+            card.innerHTML = `
+                <div class="drink-row-head">
+                    <span class="drink-row-num">Staff Drink #${rowNum}</span>
+                    <button type="button" class="btn-mini-rm" style="padding: 3px 9px;" onclick="removeMobileEmpDrinkRow(this)">X</button>
+                </div>
+
+                <div>
+                    <label class="lbl">Employee Name *</label>
+                    <input type="text" name="emp_name[]" list="staffNameDatalist" class="inp emp-name-inp" required placeholder="Who is this drink for?" autocomplete="off">
+                </div>
+
+                <div class="drink-item-qty-grid">
+                    <div>
+                        <label class="lbl">Drink / Menu Item *</label>
+                        <div class="emp-prod-combo-slot"></div>
+                    </div>
+                    <div>
+                        <label class="lbl">Qty</label>
+                        <input type="number" step="1" min="1" inputmode="numeric" name="emp_qty[]" class="inp emp-qty-inp" value="1" required style="text-align:center;">
+                    </div>
+                </div>
+
+                <div class="emp-custom-item-wrap" style="margin-top: 8px; display: ${hasProducts ? 'none' : 'block'};">
+                    <label class="lbl">Custom Drink Name *</label>
+                    <input type="text" name="emp_custom_item[]" class="inp emp-custom-item-inp" placeholder="e.g. Iced Spanish Latte 16oz" autocomplete="off">
+                </div>
+
+                <input type="hidden" name="emp_mod_ids[]" class="emp-mod-ids-inp" value="">
+                <input type="hidden" name="emp_custom_ings_json[]" class="emp-custom-ings-json" value="[]">
+                ${modsHtml}
+
+                <div class="custom-ings-box">
+                    <label class="lbl" style="color: #7dd3fc;">Customizations / Extra Ingredients (e.g. Syrup 10ml, Oat Milk 50ml)</label>
+                    <div class="custom-ings-list"></div>
+                    <button type="button" class="btn-add-custom-ing" onclick="addDrinkCustomIngRow(this.closest('.drink-row-card'))">
+                        + Add Another Extra Ingredient / Syrup / Add-on
+                    </button>
+                </div>
+
+                <div style="margin-top: 9px;">
+                    <label class="lbl">Extra Notes (Optional)</label>
+                    <input type="text" name="emp_custom_notes[]" class="inp emp-custom-notes-inp" placeholder="e.g. Less ice, less sweet, extra hot..." autocomplete="off">
+                </div>
+            `;
+
+            const prodSlot = card.querySelector('.emp-prod-combo-slot');
+            if (hasProducts) {
+                const prodItems = MENU_PRODUCTS_META.map(p => ({
+                    id: p.id,
+                    title: p.name,
+                    sub: p.category,
+                    search: `${p.name} ${p.category}`.toLowerCase(),
+                }));
+                prodItems.push({
+                    id: '__CUSTOM__',
+                    title: '+ Other / Custom Drink (Type Name)',
+                    sub: 'Custom',
+                    isCustom: true,
+                    search: 'other custom drink'
+                });
+
+                const prodCombo = buildLiveSearchCombo({
+                    hiddenName: 'emp_product_id[]',
+                    hiddenClass: 'emp-prod-hidden',
+                    placeholder: 'Search drink (e.g. Americano, Latte)...',
+                    items: prodItems,
+                    onSelect(item) {
+                        const customWrap = card.querySelector('.emp-custom-item-wrap');
+                        const customInp = card.querySelector('.emp-custom-item-inp');
+                        const isCustom = Boolean(item && item.id === '__CUSTOM__');
+                        if (customWrap) customWrap.style.display = isCustom ? 'block' : 'none';
+                        if (customInp) {
+                            customInp.required = isCustom;
+                            if (isCustom) customInp.focus();
+                        }
+                    }
+                });
+                prodSlot.appendChild(prodCombo);
+            } else {
+                const h = document.createElement('input');
+                h.type = 'hidden';
+                h.name = 'emp_product_id[]';
+                h.className = 'emp-prod-hidden';
+                h.value = '__CUSTOM__';
+                prodSlot.appendChild(h);
+            }
+
+            wrap.appendChild(card);
+            if (CUSTOM_INGREDIENTS_META.length > 0) {
+                addDrinkCustomIngRow(card);
+            }
+        }
+
+        function toggleDrinkModifierChip(btn) {
+            btn.classList.toggle('selected');
+            const card = btn.closest('.drink-row-card');
+            if (!card) return;
+            const selectedIds = Array.from(card.querySelectorAll('.mod-chip-btn.selected'))
+                .map(b => b.getAttribute('data-mod-id'))
+                .filter(Boolean);
+            const hiddenInp = card.querySelector('.emp-mod-ids-inp');
+            if (hiddenInp) hiddenInp.value = selectedIds.join(',');
+        }
+
+        function removeMobileEmpDrinkRow(btn) {
+            const wrap = document.getElementById('mobileEmpDrinkRowsWrap');
+            const card = btn.closest('.drink-row-card');
+            if (!wrap || !card) return;
+            if (wrap.children.length > 1) {
+                card.remove();
+                Array.from(wrap.querySelectorAll('.drink-row-num')).forEach((el, idx) => {
+                    el.textContent = `Staff Drink #${idx + 1}`;
+                });
+            } else {
+                card.remove();
+                addMobileEmpDrinkRow();
+            }
+        }
+
+        function validateMobileEmpDrinkSubmit() {
+            let validCount = 0;
+            const cards = Array.from(document.querySelectorAll('#mobileEmpDrinkRowsWrap .drink-row-card'));
+            for (const card of cards) {
+                syncCardCustomIngsJson(card);
+                const ename = (card.querySelector('.emp-name-inp')?.value || '').trim();
+                const pid = (card.querySelector('.emp-prod-hidden')?.value || '').trim();
+                const cItem = (card.querySelector('.emp-custom-item-inp')?.value || '').trim();
+                const hasItem = (pid && pid !== '__CUSTOM__') || (cItem !== '');
+                if (ename && hasItem) {
+                    validCount += 1;
                 }
             }
+            if (validCount === 0) {
+                alert('Please fill in at least one employee name and select or type a drink item before submitting.');
+                return false;
+            }
+            const btn = document.getElementById('mobileEmpDrinkSubmitBtn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Saving Staff Drink(s)...'; }
+            return true;
         }
 
         function syncStaffNameFromWaste() {
@@ -1346,20 +2254,126 @@
             }
         }
 
+        function setMobileWasteScope(scope, keepRows) {
+            closeAllMsCombos(false);
+            activeMobileWasteScope = scope || 'raw';
+            const hiddenScope = document.getElementById('mobileWasteScopeInput');
+            if (hiddenScope) hiddenScope.value = activeMobileWasteScope;
+
+            const btnRaw = document.getElementById('wScopeBtnRaw');
+            const btnPrep = document.getElementById('wScopeBtnPrepped');
+            const btnProd = document.getElementById('wScopeBtnProduct');
+            if (btnRaw) btnRaw.classList.toggle('active-raw', activeMobileWasteScope === 'raw');
+            if (btnPrep) btnPrep.classList.toggle('active-prepped', activeMobileWasteScope === 'prepped');
+            if (btnProd) btnProd.classList.toggle('active-product', activeMobileWasteScope === 'product');
+
+            const lbl = document.getElementById('mobileWasteListLabel');
+            const hint = document.getElementById('mobileWasteScopeHint');
+            const addBtn = document.getElementById('mobileWasteAddBtn');
+
+            if (activeMobileWasteScope === 'prepped') {
+                if (lbl) { lbl.textContent = 'Wasted Prepped Item(s) *'; lbl.style.color = '#fcd34d'; }
+                if (hint) hint.textContent = 'Deducts from in-house prepped batches (syrups, sauces, cold brew, bases) in base units.';
+                if (addBtn) addBtn.textContent = '+ Add Another Prepped Item';
+            } else if (activeMobileWasteScope === 'product') {
+                if (lbl) { lbl.textContent = 'Wasted Menu Item(s) *'; lbl.style.color = '#7dd3fc'; }
+                if (hint) hint.textContent = 'Enter cups / portions lost. Automatically deducts every recipe ingredient from live stock.';
+                if (addBtn) addBtn.textContent = '+ Add Another Menu Item';
+            } else {
+                if (lbl) { lbl.textContent = 'Wasted Raw Ingredient(s) *'; lbl.style.color = '#fca5a5'; }
+                if (hint) hint.textContent = 'Deducts raw bulk materials directly (in base units like ml / g or full bottles/packs).';
+                if (addBtn) addBtn.textContent = '+ Add Another Raw Ingredient';
+            }
+
+            if (!keepRows) {
+                const wrap = document.getElementById('mobileWasteRowsWrap');
+                if (wrap) {
+                    wrap.innerHTML = '';
+                    addMobileWasteRow();
+                }
+            }
+        }
+
         function addMobileWasteRow() {
             const wrap = document.getElementById('mobileWasteRowsWrap');
             if (!wrap) return;
-            const optsHtml = STATION_ITEMS_META.map(it =>
-                `<option value="${it.id}">${it.name} [${it.category}]</option>`
-            ).join('');
 
+            const scope = activeMobileWasteScope || 'raw';
             const row = document.createElement('div');
             row.className = 'waste-row-card';
+
+            if (scope === 'product') {
+                row.innerHTML = `
+                    <div class="waste-item-combo-slot"></div>
+                    <input type="hidden" name="waste_unit_mode[]" value="base">
+                    <div class="waste-row-grid-2">
+                        <div class="unit-inp-wrap">
+                            <input type="number" step="any" min="0.5" inputmode="decimal" name="waste_qty[]" class="waste-qty-inp" required placeholder="Qty lost (e.g. 1)">
+                            <span class="unit-tag">cup / pcs</span>
+                        </div>
+                        <button type="button" class="btn-mini-rm" onclick="removeMobileWasteRow(this)">X</button>
+                    </div>
+                `;
+
+                const prodItems = MENU_PRODUCTS_META.map(p => ({
+                    id: p.id,
+                    title: p.name,
+                    sub: p.category,
+                    search: `${p.name} ${p.category}`.toLowerCase(),
+                }));
+
+                const prodCombo = buildLiveSearchCombo({
+                    hiddenName: 'waste_ing_id[]',
+                    hiddenClass: 'waste-item-hidden',
+                    placeholder: prodItems.length ? 'Search menu item (e.g. Spanish Latte)...' : 'No menu items configured yet',
+                    items: prodItems,
+                });
+
+                row.querySelector('.waste-item-combo-slot').appendChild(prodCombo);
+                wrap.appendChild(row);
+                return;
+            }
+
+            if (scope === 'prepped') {
+                row.innerHTML = `
+                    <div class="waste-item-combo-slot"></div>
+                    <input type="hidden" name="waste_unit_mode[]" value="base">
+                    <div class="waste-row-grid-2">
+                        <div class="unit-inp-wrap">
+                            <input type="number" step="any" min="0.01" inputmode="decimal" name="waste_qty[]" class="waste-qty-inp" required placeholder="Qty lost">
+                            <span class="unit-tag waste-prep-unit-tag">ml/g</span>
+                        </div>
+                        <button type="button" class="btn-mini-rm" onclick="removeMobileWasteRow(this)">X</button>
+                    </div>
+                `;
+
+                const prepItems = WASTE_PREPPED_META.map(it => ({
+                    id: it.id,
+                    title: it.name,
+                    sub: `${it.category} (${it.base_unit})`,
+                    meta: it,
+                    search: `${it.name} ${it.category} ${it.base_unit}`.toLowerCase(),
+                }));
+
+                const prepCombo = buildLiveSearchCombo({
+                    hiddenName: 'waste_ing_id[]',
+                    hiddenClass: 'waste-item-hidden',
+                    placeholder: prepItems.length ? 'Search prepped item (e.g. syrup, cold brew)...' : 'No prepped items configured yet',
+                    items: prepItems,
+                    onSelect(item) {
+                        const tag = row.querySelector('.waste-prep-unit-tag');
+                        if (tag) tag.textContent = (item && item.meta) ? item.meta.base_unit : 'ml/g';
+                    }
+                });
+
+                row.querySelector('.waste-item-combo-slot').appendChild(prepCombo);
+                wrap.appendChild(row);
+                return;
+            }
+
+            // Default: RAW INGREDIENTS
             row.innerHTML = `
-                <select name="waste_ing_id[]" class="inp waste-item-sel" required onchange="onMobileWasteItemChange(this)">
-                    <option value="" disabled selected>Select wasted item...</option>
-                    ${optsHtml}
-                </select>
+                <div class="waste-item-combo-slot"></div>
                 <div class="waste-row-grid">
                     <input type="number" step="any" min="0.01" inputmode="decimal" name="waste_qty[]" class="inp waste-qty-inp" required placeholder="Qty lost">
                     <select name="waste_unit_mode[]" class="inp waste-umode-sel">
@@ -1369,18 +2383,35 @@
                     <button type="button" class="btn-mini-rm" onclick="removeMobileWasteRow(this)">X</button>
                 </div>
             `;
-            wrap.appendChild(row);
-        }
 
-        function onMobileWasteItemChange(sel) {
-            const card = sel.closest('.waste-row-card');
-            if (!card) return;
-            const it = STATION_ITEMS_META.find(x => String(x.id) === String(sel.value));
-            const uSel = card.querySelector('.waste-umode-sel');
-            if (it && uSel) {
-                uSel.options[0].textContent = it.base_unit;
-                uSel.options[1].textContent = `${it.count_unit} (${it.count_unit_size} ${it.base_unit})`;
-            }
+            const rawPool = WASTE_RAW_META.length ? WASTE_RAW_META : STATION_ITEMS_META;
+            const rawItems = rawPool.map(it => ({
+                id: it.id,
+                title: it.name,
+                sub: `${it.category} (${it.base_unit})`,
+                meta: it,
+                search: `${it.name} ${it.category} ${it.base_unit}`.toLowerCase(),
+            }));
+
+            const rawCombo = buildLiveSearchCombo({
+                hiddenName: 'waste_ing_id[]',
+                hiddenClass: 'waste-item-hidden',
+                placeholder: 'Search raw ingredient...',
+                items: rawItems,
+                onSelect(item) {
+                    const uSel = row.querySelector('.waste-umode-sel');
+                    if (item && item.meta && uSel) {
+                        uSel.options[0].textContent = item.meta.base_unit;
+                        uSel.options[1].textContent = `${item.meta.count_unit} (${item.meta.count_unit_size} ${item.meta.base_unit})`;
+                    } else if (uSel) {
+                        uSel.options[0].textContent = 'Base Unit';
+                        uSel.options[1].textContent = 'Full Unit';
+                    }
+                }
+            });
+
+            row.querySelector('.waste-item-combo-slot').appendChild(rawCombo);
+            wrap.appendChild(row);
         }
 
         function removeMobileWasteRow(btn) {
@@ -1390,10 +2421,8 @@
             if (wrap.children.length > 1) {
                 card.remove();
             } else {
-                const sel = card.querySelector('.waste-item-sel');
-                const qty = card.querySelector('.waste-qty-inp');
-                if (sel) sel.selectedIndex = 0;
-                if (qty) qty.value = '';
+                card.remove();
+                addMobileWasteRow();
             }
         }
 
@@ -1406,12 +2435,12 @@
             }
             let validCount = 0;
             document.querySelectorAll('#mobileWasteRowsWrap .waste-row-card').forEach(card => {
-                const sid = card.querySelector('.waste-item-sel')?.value || '';
+                const sid = (card.querySelector('.waste-item-hidden')?.value || '').trim();
                 const q = parseFloat(card.querySelector('.waste-qty-inp')?.value || '0') || 0;
                 if (sid && q > 0) validCount += 1;
             });
             if (validCount === 0) {
-                alert('Please select an item and enter a quantity greater than 0.');
+                alert('Please select a wasted item from the search dropdown and enter a quantity greater than 0.');
                 return false;
             }
             const btn = document.getElementById('mobileWasteSubmitBtn');
@@ -1426,7 +2455,10 @@
             const wasteName = document.getElementById('wasteCounterNameInp');
             if (wasteName && countName && !wasteName.value) wasteName.value = countName;
             if (document.getElementById('mobileWasteSection')?.style.display === 'block') {
-                addMobileWasteRow();
+                setMobileWasteScope(activeMobileWasteScope, false);
+            }
+            if (document.getElementById('mobileEmpDrinkSection')?.style.display === 'block') {
+                addMobileEmpDrinkRow();
             }
         });
     </script>

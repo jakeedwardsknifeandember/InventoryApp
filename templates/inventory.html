@@ -1302,6 +1302,46 @@ if (typeof Chart === 'undefined') {
                 </div>
                 {% endif %}
 
+                {% if _show_cafe %}
+                <div class="stream-header d-flex justify-content-between align-items-center">
+                    <span>Employee Free Drinks Log</span>
+                    {% if employee_drinks_history %}
+                    <span class="badge text-white" style="background: #7c3aed; font-size: 10.5px;">{{ employee_drinks_history|length }}</span>
+                    {% endif %}
+                </div>
+                <div class="stream-card-container">
+                    {% for ed in employee_drinks_history|default([]) %}
+                    <div class="stream-entry" style="border-left-color: #a855f7;">
+                        <div class="d-flex justify-content-between text-high-contrast-muted small mb-1 fw-bold">
+                            <span class="font-monospace" style="color: #d8b4fe;">{{ ed.Employee_Name }}</span>
+                            <span>{{ ed.Drink_Date }}</span>
+                        </div>
+                        <div class="text-white fw-bold">
+                            {{ "{:g}".format(ed.Quantity or 1) }}x {{ ed.Item_Name }}
+                            {% if ed.Stock_Deducted == 1 %}
+                            <span class="badge bg-success ms-1" style="font-size: 9px;">Auto-Deducted</span>
+                            {% else %}
+                            <span class="badge bg-secondary ms-1" style="font-size: 9px;">Logged Only</span>
+                            {% endif %}
+                        </div>
+                        {% if ed.Customizations %}
+                        <div class="text-info mt-1" style="font-size: 11.5px;">Custom: {{ ed.Customizations }}</div>
+                        {% endif %}
+                        <div class="text-high-contrast-muted mt-1 d-flex justify-content-between" style="font-size: 11px;">
+                            <span>By: {{ ed.Logged_By or ed.Employee_Name }}{% if ed.Station_Key %} ({{ ed.Station_Key|upper }}){% endif %}</span>
+                            {% if not is_crew and (ed.Est_Cost or 0) > 0 %}
+                            <span class="font-monospace text-warning">Est. PHP {{ "%.2f"|format(ed.Est_Cost) }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="text-center text-high-contrast-muted small py-3 border border-secondary border-dashed rounded" style="background: rgba(0,0,0,0.1);">
+                        No employee free drinks logged yet.
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
                 <div class="stream-header">{{ 'Warehouse Spoilage & Damage Discards' if _mode == 'distribution' else 'Kitchen Spoilage Discards' }}</div>
                 <div class="stream-card-container">
                     {% for log in waste_history %}
@@ -1914,13 +1954,17 @@ if (typeof Chart === 'undefined') {
                     {% if _show_cafe %}
                     <div class="mb-3 p-3 rounded border border-danger-subtle" style="background: rgba(194, 75, 75, 0.03);">
                         <label class="form-label-custom d-block text-danger mb-2">Target Extraction Component Scope:</label>
-                        <div class="form-check form-check-inline me-4">
+                        <div class="form-check form-check-inline me-3">
                             <input class="form-check-input" type="radio" name="waste_target_type" id="radioTargetIng" value="ingredients" checked onchange="toggleWasteUIViews()">
-                            <label class="form-check-label text-white small fw-bold" for="radioTargetIng">Raw Wholesale Bulk Materials</label>
+                            <label class="form-check-label text-white small fw-bold" for="radioTargetIng">Raw Ingredients</label>
+                        </div>
+                        <div class="form-check form-check-inline me-3">
+                            <input class="form-check-input" type="radio" name="waste_target_type" id="radioTargetPrepped" value="prepped" onchange="toggleWasteUIViews()">
+                            <label class="form-check-label text-warning small fw-bold" for="radioTargetPrepped">In-House Prepped Items</label>
                         </div>
                         <div class="form-check form-check-inline">
                             <input class="form-check-input" type="radio" name="waste_target_type" id="radioTargetProd" value="products" onchange="toggleWasteUIViews()">
-                            <label class="form-check-label text-white small fw-bold" for="radioTargetProd">Finalized Prepared Menu Item Recipes</label>
+                            <label class="form-check-label text-info small fw-bold" for="radioTargetProd">Specific Menu Item Recipes</label>
                         </div>
                     </div>
                     {% else %}
@@ -1953,6 +1997,31 @@ if (typeof Chart === 'undefined') {
                     </div>
 
                     {% if _show_cafe %}
+                    <div id="wastePreppedListBlock" class="border-top border-secondary pt-2 d-none">
+                        <label class="form-label-custom text-warning">In-House Prepped Items Loss Roster (in Base Units):</label>
+                        <div id="preppedWasteRowsContainer">
+                            <div class="row g-2 mb-2 waste-prep-row align-items-center">
+                                <div class="col-md-7">
+                                    <select name="prepped_id[]" class="form-select bg-dark text-white border-secondary searchable-select" data-search-placeholder="Type or scroll to pick spoiled prepped item...">
+                                        <option value="" disabled selected>Select spoiled prepped batch / sauce / base...</option>
+                                        {% for prep in prepped_options %}
+                                            <option value="{{ prep.Ingredient_ID }}">{{ prep.Ingredient_Name }} (in {{ prep.Unit }})</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <input type="number" name="prepped_quantity[]" step="0.001" min="0.001" placeholder="Quantity Lost in Base Units" class="form-control bg-dark text-white border-secondary font-monospace">
+                                </div>
+                                <div class="col-md-1 text-end">
+                                    <button type="button" class="btn btn-outline-danger border-secondary w-100" onclick="removeWasteRowItem(this, 'waste-prep-row')">X</button>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-warning fw-bold mt-2" onclick="addWasteRowItem('preppedWasteRowsContainer', 'waste-prep-row')">
+                            + Add Prepped Loss Row
+                        </button>
+                    </div>
+
                     <div id="wasteProductListBlock" class="border-top border-secondary pt-2 d-none">
                         <label class="form-label-custom text-white-50">Menu Recipe Loss Roster:</label>
                         <div id="productWasteRowsContainer">
@@ -3399,19 +3468,34 @@ function removeWasteRowItem(buttonNode, rowClass) {
 
 function toggleWasteUIViews() {
     const radioIng = document.getElementById('radioTargetIng');
+    const radioPrep = document.getElementById('radioTargetPrepped');
+    const radioProd = document.getElementById('radioTargetProd');
     const ingBlock = document.getElementById('wasteIngredientListBlock');
+    const prepBlock = document.getElementById('wastePreppedListBlock');
     const prodBlock = document.getElementById('wasteProductListBlock');
-    if (!radioIng || !ingBlock || !prodBlock) return;
-    
+    if (!radioIng || !ingBlock) return;
+
     closeActiveScombo(false);
-    if (radioIng.checked) {
-        ingBlock.classList.remove('d-none');
-        prodBlock.classList.add('d-none');
-        prodBlock.querySelectorAll('select, input:not(.scombo-input)').forEach(el => el.removeAttribute('required'));
-    } else {
-        ingBlock.classList.add('d-none');
-        prodBlock.classList.remove('d-none');
-        prodBlock.querySelectorAll('select, input:not(.scombo-input)').forEach(el => el.setAttribute('required', 'required'));
+    const isIng = Boolean(radioIng.checked);
+    const isPrep = Boolean(radioPrep && radioPrep.checked);
+    const isProd = Boolean(radioProd && radioProd.checked);
+
+    ingBlock.classList.toggle('d-none', !isIng);
+    if (prepBlock) prepBlock.classList.toggle('d-none', !isPrep);
+    if (prodBlock) prodBlock.classList.toggle('d-none', !isProd);
+
+    ingBlock.querySelectorAll('select, input:not(.scombo-input)').forEach(el => {
+        if (isIng) el.setAttribute('required', 'required'); else el.removeAttribute('required');
+    });
+    if (prepBlock) {
+        prepBlock.querySelectorAll('select, input:not(.scombo-input)').forEach(el => {
+            if (isPrep) el.setAttribute('required', 'required'); else el.removeAttribute('required');
+        });
+    }
+    if (prodBlock) {
+        prodBlock.querySelectorAll('select, input:not(.scombo-input)').forEach(el => {
+            if (isProd) el.setAttribute('required', 'required'); else el.removeAttribute('required');
+        });
     }
 }
 

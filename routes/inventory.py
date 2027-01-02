@@ -231,6 +231,25 @@ def ensure_counting_and_par_schema(db_path):
             )
         """)
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_station_count_logs_date ON Station_Count_Logs(Count_Date, Station_Key)")
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS Employee_Drinks_Log (
+                Drink_Log_ID TEXT PRIMARY KEY,
+                Drink_Date TEXT NOT NULL,
+                Station_Key TEXT DEFAULT '',
+                Employee_Name TEXT NOT NULL,
+                Product_ID TEXT DEFAULT '',
+                Item_Name TEXT NOT NULL,
+                Quantity REAL DEFAULT 1.0,
+                Modifier_IDs TEXT DEFAULT '',
+                Customizations TEXT DEFAULT '',
+                Logged_By TEXT DEFAULT '',
+                Stock_Deducted INTEGER DEFAULT 0,
+                Est_Cost REAL DEFAULT 0.0,
+                Submitted_At TEXT DEFAULT ''
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_emp_drinks_date ON Employee_Drinks_Log(Drink_Date)")
         conn.commit()
     finally:
         conn.close()
@@ -737,8 +756,8 @@ def _build_forecast_and_trends_data(db_path, station_map, incoming_by_ing_id, da
         is_void_or_restore = aid.startswith('VOID') or aid.startswith('DSR') or aid.startswith('DSE') or 'VOID RESTORE:' in notes
         is_depletion = (
             aid.startswith('POS') or aid.startswith('SAL') or aid.startswith('MOD') or
-            aid.startswith('DST') or (aid.startswith('PRP') and var < 0) or
-            'POS Depletion:' in notes or 'Wholesale DR ' in notes
+            aid.startswith('DST') or aid.startswith('EMP') or (aid.startswith('PRP') and var < 0) or
+            'POS Depletion:' in notes or 'Wholesale DR ' in notes or 'Staff Drink:' in notes
         )
 
         if is_rcv:
@@ -1989,6 +2008,34 @@ def web_inventory_tab(username):
                             audit_ledger_df = pd.concat([audit_ledger_df, pd.DataFrame([new_row])], ignore_index=True)
                             logged_count += 1
 
+                elif waste_target == 'prepped':
+                    prep_ids = request.form.getlist('prepped_id[]')
+                    prep_quantities = request.form.getlist('prepped_quantity[]')
+
+                    for i_id, q_val in zip(prep_ids, prep_quantities):
+                        if not q_val or float(q_val or 0) <= 0:
+                            continue
+                        qty = float(q_val)
+
+                        idx = ingredients_df[ingredients_df['Ingredient_ID'] == str(i_id)].index
+                        if not idx.empty:
+                            current_amt = float(ingredients_df.loc[idx[0], 'Current_Stock'])
+                            unit_label = ingredients_df.loc[idx[0], 'Unit'] if 'Unit' in ingredients_df.columns else ''
+                            new_amt = max(0.0, current_amt - qty)
+                            ingredients_df.loc[idx[0], 'Current_Stock'] = new_amt
+
+                            new_row = {
+                                'Audit_ID': f"WST{datetime.now().strftime('%M%S')}{logged_count}",
+                                'Date': date_str,
+                                'Ingredient_Name': _row_display_name(ingredients_df.loc[idx[0]]),
+                                'Theoretical': current_amt,
+                                'Physical': new_amt,
+                                'Variance': -qty,
+                                'Notes': f"Prepped Loss: {qty:g} {unit_label} | {meta_notes}"
+                            }
+                            audit_ledger_df = pd.concat([audit_ledger_df, pd.DataFrame([new_row])], ignore_index=True)
+                            logged_count += 1
+
                 elif waste_target == 'products':
                     prod_ids = request.form.getlist('product_id[]')
                     prod_quantities = request.form.getlist('product_quantity[]')
@@ -2347,6 +2394,24 @@ def web_inventory_tab(username):
                     'name': ing_name, 'variance': variance
                 })
 
+    employee_drinks_history = []
+    conn_ed = sqlite3.connect(client_db_path, timeout=20.0)
+    conn_ed.row_factory = sqlite3.Row
+    try:
+        cur_ed = conn_ed.cursor()
+        if filter_date:
+            cur_ed.execute(
+                "SELECT * FROM Employee_Drinks_Log WHERE Drink_Date = ? ORDER BY Submitted_At DESC LIMIT 80",
+                (filter_date,)
+            )
+        else:
+            cur_ed.execute(
+                "SELECT * FROM Employee_Drinks_Log ORDER BY Submitted_At DESC LIMIT 60"
+            )
+        employee_drinks_history = [dict(r) for r in cur_ed.fetchall()]
+    finally:
+        conn_ed.close()
+
     pending_deliveries_json = json.dumps(pending_deliveries, default=str).replace('</', '<\\/')
 
     station_tokens = get_station_count_tokens(client_db_path)
@@ -2390,6 +2455,7 @@ def web_inventory_tab(username):
         delivery_history=delivery_history_list,
         waste_history=waste_history_list,
         production_history=production_history_list,
+        employee_drinks_history=employee_drinks_history,
         pending_deliveries=pending_deliveries,
         pending_deliveries_json=pending_deliveries_json,
         prepped_options=prepped_dropdown_options,
@@ -2654,7 +2720,12 @@ def public_station_count_portal(username, station_key, token):
     conn = sqlite3.connect(client_db_path, timeout=20.0)
     conn.row_factory = sqlite3.Row
     station_items = []
+    all_custom_ingredients = []
+    waste_raw_items = []
+    waste_prepped_items = []
     staff_names = []
+    menu_products = []
+    menu_modifiers = []
     last_submission = None
     try:
         cursor = conn.cursor()
@@ -2667,8 +2738,41 @@ def public_station_count_portal(username, station_key, token):
             iid = _clean_text(r.get('Ingredient_ID'), '')
             if not iid:
                 continue
+            raw_name_all = _clean_text(r.get('Ingredient_Name'), iid)
+            brand_all = _clean_brand(r.get('Brand', ''))
+            cat_all = _clean_text(r.get('Category'), 'General') or 'General'
+            unit_all = _clean_text(r.get('Unit'), 'pcs') or 'pcs'
+            disp_all = format_ingredient_display_name(raw_name_all, brand_all)
+            ing_type_all = _clean_text(r.get('Ingredient_Type'), 'RAW').upper()
             assigned = station_map.get(iid, [])
-            if st_key not in assigned:
+            in_station_flag = (st_key in assigned)
+            c_unit_all, c_size_all, _pk_all, _pu_all, b_unit_all = _resolve_effective_count_unit(r)
+
+            all_custom_ingredients.append({
+                'id': iid,
+                'name': raw_name_all,
+                'brand': brand_all,
+                'display_name': disp_all,
+                'category': cat_all,
+                'unit': unit_all,
+            })
+
+            waste_entry_meta = {
+                'id': iid,
+                'name': raw_name_all,
+                'display_name': disp_all,
+                'category': cat_all,
+                'base_unit': b_unit_all,
+                'count_unit': c_unit_all,
+                'count_unit_size': round(c_size_all, 4),
+                'in_station': in_station_flag,
+            }
+            if ing_type_all == 'PREPPED':
+                waste_prepped_items.append(waste_entry_meta)
+            else:
+                waste_raw_items.append(waste_entry_meta)
+
+            if not in_station_flag:
                 continue
 
             count_unit, count_size, pack_size, purchase_unit, base_unit = _resolve_effective_count_unit(r)
@@ -2699,6 +2803,9 @@ def public_station_count_portal(username, station_key, token):
                 '_raw_row': r,
             })
 
+        waste_raw_items.sort(key=lambda x: (0 if x['in_station'] else 1, x['category'].lower(), x['display_name'].lower()))
+        waste_prepped_items.sort(key=lambda x: (0 if x['in_station'] else 1, x['category'].lower(), x['display_name'].lower()))
+
         # Optional staff name suggestions from Staff table (names only)
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Staff'")
         if cursor.fetchone():
@@ -2708,6 +2815,58 @@ def public_station_count_portal(username, station_key, token):
             if name_col:
                 cursor.execute(f"SELECT DISTINCT {name_col} FROM Staff WHERE {name_col} IS NOT NULL AND TRIM({name_col}) != '' ORDER BY {name_col} ASC")
                 staff_names = [_clean_text(r[0], '') for r in cursor.fetchall() if _clean_text(r[0], '')]
+
+        # Load active Menu Items (Products) for Employee Free Drinks — skip DIST_ wholesale SKUs, expose NO prices/costs
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Products'")
+        if cursor.fetchone():
+            cursor.execute("PRAGMA table_info(Products)")
+            p_cols = {c[1] for c in cursor.fetchall()}
+            if 'Product_ID' in p_cols and 'Product_Name' in p_cols:
+                has_p_cat = 'Category' in p_cols
+                has_p_act = 'Active' in p_cols
+                sel_cols = "Product_ID, Product_Name" + (", COALESCE(Category, 'Menu')" if has_p_cat else ", 'Menu'") + (", COALESCE(Active, 'Yes')" if has_p_act else ", 'Yes'")
+                cursor.execute(f"SELECT {sel_cols} FROM Products ORDER BY Product_Name ASC")
+                for pid_v, pname_v, pcat_v, pact_v in cursor.fetchall():
+                    pid_s = _clean_text(pid_v, '')
+                    pname_s = _clean_text(pname_v, '')
+                    if not pid_s or not pname_s:
+                        continue
+                    if pid_s.upper().startswith('DIST_'):
+                        continue
+                    if _clean_text(pact_v, 'Yes').upper() == 'NO':
+                        continue
+                    menu_products.append({
+                        'id': pid_s,
+                        'name': pname_s,
+                        'category': _clean_text(pcat_v, 'Menu') or 'Menu',
+                    })
+                menu_products.sort(key=lambda x: (x['category'].lower(), x['name'].lower()))
+
+        # Load active Modifiers (Customizations / Add-ons) — expose NO prices/costs
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Modifiers'")
+        if cursor.fetchone():
+            cursor.execute("PRAGMA table_info(Modifiers)")
+            m_cols = {c[1] for c in cursor.fetchall()}
+            m_id_col = next((c for c in ('Modifier_ID', 'ID', 'id') if c in m_cols), None)
+            m_name_col = next((c for c in ('Modifier_Name', 'Name', 'Title') if c in m_cols), None)
+            m_cat_col = next((c for c in ('Category', 'Group_Name', 'Modifier_Group') if c in m_cols), None)
+            m_act_col = 'Active' if 'Active' in m_cols else None
+            if m_id_col and m_name_col:
+                sel_m = f"{m_id_col}, {m_name_col}" + (f", COALESCE({m_cat_col}, 'Add-ons')" if m_cat_col else ", 'Add-ons'") + (f", COALESCE({m_act_col}, 'Yes')" if m_act_col else ", 'Yes'")
+                cursor.execute(f"SELECT {sel_m} FROM Modifiers ORDER BY {m_name_col} ASC")
+                for mid_v, mname_v, mcat_v, mact_v in cursor.fetchall():
+                    mid_s = _clean_text(mid_v, '')
+                    mname_s = _clean_text(mname_v, '')
+                    if not mid_s or not mname_s:
+                        continue
+                    if _clean_text(mact_v, 'Yes').upper() == 'NO':
+                        continue
+                    menu_modifiers.append({
+                        'id': mid_s,
+                        'name': mname_s,
+                        'category': _clean_text(mcat_v, 'Add-ons') or 'Add-ons',
+                    })
+                menu_modifiers.sort(key=lambda x: (x['category'].lower(), x['name'].lower()))
 
         cursor.execute(
             "SELECT * FROM Station_Count_Logs WHERE Station_Key = ? ORDER BY Submitted_At DESC LIMIT 1",
@@ -2723,43 +2882,394 @@ def public_station_count_portal(username, station_key, token):
     if request.method == 'POST':
         form_mode = _clean_text(request.form.get('form_mode'), 'count').lower()
 
-        # BRANCH W: MOBILE STATION WASTAGE FORM
-        if form_mode == 'waste':
-            wasted_by = _clean_text(request.form.get('waste_counter_name'), '') or f"{station_label} Crew"
-            waste_reason = _clean_text(request.form.get('waste_reason'), 'Spoilage / Spill') or 'Spoilage / Spill'
-            waste_notes = _clean_text(request.form.get('waste_notes'), '')
-            w_ids = request.form.getlist('waste_ing_id[]')
-            w_qtys = request.form.getlist('waste_qty[]')
-            w_umodes = request.form.getlist('waste_unit_mode[]')
+        # BRANCH E: MOBILE EMPLOYEE FREE DRINKS LOG (WITH AUTO RECIPE & MODIFIER DEDUCTION)
+        if form_mode == 'emp_drink':
+            logged_by = _clean_text(request.form.get('emp_logged_by'), '')
+            emp_names = request.form.getlist('emp_name[]')
+            emp_pids = request.form.getlist('emp_product_id[]')
+            emp_custom_items = request.form.getlist('emp_custom_item[]')
+            emp_qtys = request.form.getlist('emp_qty[]')
+            emp_mod_lists = request.form.getlist('emp_mod_ids[]')
+            emp_custom_ings_jsons = request.form.getlist('emp_custom_ings_json[]')
+            emp_custom_notes = request.form.getlist('emp_custom_notes[]')
 
-            station_items_by_id = {it['id']: it for it in station_items}
+            prod_map = {p['id']: p for p in menu_products}
+            mod_map = {m['id']: m for m in menu_modifiers}
+            custom_ing_map = {ci['id']: ci for ci in all_custom_ingredients}
+
             now_dt = datetime.now()
             date_str = now_dt.strftime('%Y-%m-%d')
             display_date = now_dt.strftime('%B %d, %Y')
             now_ts = now_dt.strftime('%Y-%m-%d %H:%M:%S')
             time_compact = now_dt.strftime('%M%S')
 
-            waste_entries = []
-            for idx_w, raw_wid in enumerate(w_ids):
-                wid = _clean_text(raw_wid, '')
-                q_num = max(0.0, _safe_float(w_qtys[idx_w] if idx_w < len(w_qtys) else 0.0, 0.0))
-                u_mode = _clean_text(w_umodes[idx_w] if idx_w < len(w_umodes) else 'base', 'base').lower()
-                if not wid or q_num <= 0 or wid not in station_items_by_id:
+            drink_entries = []
+            max_len = max(len(emp_names), len(emp_pids), len(emp_custom_items), 0)
+            for idx_d in range(max_len):
+                e_name = _clean_text(emp_names[idx_d] if idx_d < len(emp_names) else '', '')
+                p_id_raw = _clean_text(emp_pids[idx_d] if idx_d < len(emp_pids) else '', '')
+                c_item = _clean_text(emp_custom_items[idx_d] if idx_d < len(emp_custom_items) else '', '')
+                qty_val = max(0.0, _safe_float(emp_qtys[idx_d] if idx_d < len(emp_qtys) else 1.0, 1.0))
+                if qty_val <= 0:
+                    qty_val = 1.0
+                raw_mids = _clean_text(emp_mod_lists[idx_d] if idx_d < len(emp_mod_lists) else '', '')
+                raw_c_ings_json = emp_custom_ings_jsons[idx_d] if idx_d < len(emp_custom_ings_jsons) else '[]'
+                c_notes = _clean_text(emp_custom_notes[idx_d] if idx_d < len(emp_custom_notes) else '', '')
+
+                if not e_name:
                     continue
-                it = station_items_by_id[wid]
-                if u_mode == 'count':
-                    base_loss = round(q_num * it['count_unit_size'], 4)
-                    qty_label = f"{q_num:g} {it['count_unit']} ({base_loss:g} {it['base_unit']})"
+
+                if p_id_raw and p_id_raw != '__CUSTOM__' and p_id_raw in prod_map:
+                    final_pid = p_id_raw
+                    final_item_name = prod_map[p_id_raw]['name']
                 else:
-                    base_loss = round(q_num, 4)
-                    qty_label = f"{base_loss:g} {it['base_unit']}"
-                waste_entries.append({
-                    'id': wid,
-                    'display_name': it['display_name'],
-                    'base_unit': it['base_unit'],
-                    'base_loss': base_loss,
-                    'qty_label': qty_label,
+                    final_pid = ''
+                    final_item_name = c_item
+
+                if not final_item_name:
+                    continue
+
+                sel_mids = [m.strip() for m in raw_mids.split(',') if m.strip() and m.strip() in mod_map]
+                sel_mod_names = [mod_map[m]['name'] for m in sel_mids]
+
+                parsed_custom_ings = []
+                try:
+                    c_list = json.loads(raw_c_ings_json) if raw_c_ings_json else []
+                    if isinstance(c_list, list):
+                        for ci_obj in c_list:
+                            if not isinstance(ci_obj, dict):
+                                continue
+                            ci_id = _clean_text(ci_obj.get('id'), '')
+                            ci_qty = max(0.0, _safe_float(ci_obj.get('qty'), 0.0))
+                            if ci_id and ci_qty > 0 and ci_id in custom_ing_map:
+                                ci_meta = custom_ing_map[ci_id]
+                                parsed_custom_ings.append({
+                                    'id': ci_id,
+                                    'name': ci_meta['display_name'],
+                                    'unit': ci_meta['unit'],
+                                    'qty': round(ci_qty, 4),
+                                })
+                except Exception:
+                    parsed_custom_ings = []
+
+                cust_parts = []
+                if parsed_custom_ings:
+                    ci_labels = [f"+{ci['qty']:g}{ci['unit']} {ci['name']}" for ci in parsed_custom_ings]
+                    cust_parts.append("Extra: " + ", ".join(ci_labels))
+                if sel_mod_names:
+                    cust_parts.append("Add-ons: " + ", ".join(sel_mod_names))
+                if c_notes:
+                    cust_parts.append(c_notes)
+                customizations_full = " | ".join(cust_parts)
+
+                drink_entries.append({
+                    'employee_name': e_name,
+                    'product_id': final_pid,
+                    'item_name': final_item_name,
+                    'quantity': round(qty_val, 2),
+                    'modifier_ids': sel_mids,
+                    'custom_ings': parsed_custom_ings,
+                    'customizations': customizations_full,
                 })
+
+            if not drink_entries:
+                safe_items = [{k: v for k, v in it.items() if not k.startswith('_')} for it in station_items]
+                categories_list = []
+                for it in safe_items:
+                    if it['category'] not in categories_list:
+                        categories_list.append(it['category'])
+                return render_template(
+                    'station_count.html',
+                    invalid_link=False,
+                    submitted=False,
+                    waste_submitted=False,
+                    emp_drink_submitted=False,
+                    active_mode='emp_drink',
+                    username=clean_user,
+                    brand_name=brand_name,
+                    station_key=st_key,
+                    station_label=station_label,
+                    token=clean_token,
+                    today_display=display_date,
+                    today_iso=date_str,
+                    items=safe_items,
+                    categories=categories_list,
+                    staff_names=staff_names,
+                    menu_products=menu_products,
+                    menu_modifiers=menu_modifiers,
+                    custom_ingredients=all_custom_ingredients,
+                    waste_raw_items=waste_raw_items,
+                    waste_prepped_items=waste_prepped_items,
+                    last_submission=last_submission,
+                    error_msg='Please enter the employee name and select or type a drink item before submitting.'
+                )
+
+            if not logged_by:
+                logged_by = drink_entries[0]['employee_name']
+
+            conn_w = sqlite3.connect(client_db_path, timeout=20.0)
+            conn_w.row_factory = sqlite3.Row
+            conn_w.isolation_level = None
+            drink_msg_lines = [
+                f"Staff Free Drinks - {station_label}",
+                f"{brand_name} | {display_date} ({now_dt.strftime('%I:%M %p')})",
+                f"Logged by: {logged_by}",
+                ""
+            ]
+            total_deducted_drinks = 0
+            try:
+                cur_w = conn_w.cursor()
+                cur_w.execute("BEGIN IMMEDIATE")
+
+                cur_w.execute("PRAGMA table_info(Ingredients)")
+                ing_cols_w = {c[1] for c in cur_w.fetchall()}
+                has_last_upd = 'Last_Updated' in ing_cols_w
+                has_sealed_cols = {'Last_Sealed_Qty', 'Last_Open_Base'}.issubset(ing_cols_w)
+                has_brand_col = 'Brand' in ing_cols_w
+
+                cur_w.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Inventory_Audit_Log'")
+                has_audit_tbl = bool(cur_w.fetchone())
+
+                cur_w.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Recipes'")
+                has_recipes_tbl = bool(cur_w.fetchone())
+
+                cur_w.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Modifier_Recipes'")
+                has_mod_recipes_tbl = bool(cur_w.fetchone())
+
+                # Sequence for Employee_Drinks_Log IDs
+                d_pref = f"EMP-{date_str.replace('-', '')}-"
+                cur_w.execute("SELECT Drink_Log_ID FROM Employee_Drinks_Log WHERE Drink_Log_ID LIKE ?", (f"{d_pref}%",))
+                max_dlog = 0
+                for (did_val,) in cur_w.fetchall():
+                    suf = str(did_val or '')[len(d_pref):]
+                    if suf.isdigit():
+                        max_dlog = max(max_dlog, int(suf))
+
+                aud_seq = 0
+                for de in drink_entries:
+                    max_dlog += 1
+                    drink_log_id = f"{d_pref}{max_dlog:03d}"
+
+                    # Aggregate required ingredients from Product Recipe + Selected Modifiers
+                    ing_deductions = {}
+                    if de['product_id'] and has_recipes_tbl:
+                        cur_w.execute(
+                            "SELECT Ingredient_ID, Quantity_Required FROM Recipes WHERE TRIM(CAST(Product_ID AS TEXT)) = ?",
+                            (de['product_id'],)
+                        )
+                        for r_ing, r_qty in cur_w.fetchall():
+                            iid_k = _clean_text(r_ing, '')
+                            req_amt = max(0.0, _safe_float(r_qty, 0.0)) * de['quantity']
+                            if iid_k and req_amt > 0:
+                                ing_deductions[iid_k] = ing_deductions.get(iid_k, 0.0) + req_amt
+
+                    if de['modifier_ids'] and has_mod_recipes_tbl:
+                        for mid_k in de['modifier_ids']:
+                            cur_w.execute(
+                                "SELECT Ingredient_ID, Quantity_Required FROM Modifier_Recipes WHERE TRIM(CAST(Modifier_ID AS TEXT)) = ?",
+                                (mid_k,)
+                            )
+                            for r_ing, r_qty in cur_w.fetchall():
+                                iid_k = _clean_text(r_ing, '')
+                                req_amt = max(0.0, _safe_float(r_qty, 0.0)) * de['quantity']
+                                if iid_k and req_amt > 0:
+                                    ing_deductions[iid_k] = ing_deductions.get(iid_k, 0.0) + req_amt
+
+                    for ci in de.get('custom_ings', []):
+                        iid_k = ci['id']
+                        req_amt = max(0.0, _safe_float(ci['qty'], 0.0)) * de['quantity']
+                        if iid_k and req_amt > 0:
+                            ing_deductions[iid_k] = ing_deductions.get(iid_k, 0.0) + req_amt
+
+                    est_drink_cost = 0.0
+                    deducted_any = 0
+                    for iid_k, loss_amt in ing_deductions.items():
+                        sel_ing_q = "SELECT Ingredient_Name, Current_Stock, COALESCE(Cost_Per_Unit, 0.0)" + (", COALESCE(Brand, '')" if has_brand_col else ", ''") + " FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?"
+                        cur_w.execute(sel_ing_q, (iid_k,))
+                        i_row = cur_w.fetchone()
+                        if not i_row:
+                            continue
+                        disp_ing = format_ingredient_display_name(i_row[0], _clean_brand(i_row[3]))
+                        cur_bal = _safe_float(i_row[1], 0.0)
+                        cpu = _safe_float(i_row[2], 0.0)
+                        new_bal = round(max(0.0, cur_bal - loss_amt), 4)
+                        est_drink_cost += loss_amt * cpu
+
+                        if has_last_upd and has_sealed_cols:
+                            cur_w.execute(
+                                "UPDATE Ingredients SET Current_Stock = ?, Last_Sealed_Qty = -1.0, Last_Open_Base = 0.0, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                (new_bal, now_ts, iid_k)
+                            )
+                        elif has_last_upd:
+                            cur_w.execute(
+                                "UPDATE Ingredients SET Current_Stock = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                (new_bal, now_ts, iid_k)
+                            )
+                        else:
+                            cur_w.execute(
+                                "UPDATE Ingredients SET Current_Stock = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                (new_bal, iid_k)
+                            )
+
+                        if has_audit_tbl:
+                            emp_aud_id = f"EMP{time_compact}{aud_seq}"
+                            aud_seq += 1
+                            cust_note_tag = f" ({de['customizations']})" if de['customizations'] else ""
+                            aud_note = f"Staff Drink: {de['quantity']:g}x {de['item_name']}{cust_note_tag} for {de['employee_name']} | Logged by: {logged_by} via Mobile {station_label}"
+                            cur_w.execute("""
+                                INSERT INTO Inventory_Audit_Log (Audit_ID, Date, Ingredient_Name, Theoretical, Physical, Variance, Notes)
+                                VALUES (?, ?, ?, ?, ?, ?, ?)
+                            """, (
+                                emp_aud_id, date_str, disp_ing,
+                                round(cur_bal, 4), round(new_bal, 4),
+                                round(-loss_amt, 4), aud_note
+                            ))
+                        deducted_any = 1
+
+                    if deducted_any:
+                        total_deducted_drinks += 1
+
+                    cur_w.execute("""
+                        INSERT INTO Employee_Drinks_Log (
+                            Drink_Log_ID, Drink_Date, Station_Key, Employee_Name, Product_ID,
+                            Item_Name, Quantity, Modifier_IDs, Customizations, Logged_By,
+                            Stock_Deducted, Est_Cost, Submitted_At
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        drink_log_id, date_str, st_key, de['employee_name'], de['product_id'],
+                        de['item_name'], de['quantity'], ",".join(de['modifier_ids']),
+                        de['customizations'], logged_by, deducted_any,
+                        round(est_drink_cost, 2), now_ts
+                    ))
+
+                    q_disp = int(de['quantity']) if de['quantity'] % 1 == 0 else de['quantity']
+                    c_suffix = f" ({de['customizations']})" if de['customizations'] else ""
+                    drink_msg_lines.append(f"- {de['employee_name']}: {q_disp}x {de['item_name']}{c_suffix}")
+
+                cur_w.execute("COMMIT")
+            except Exception as exc:
+                try:
+                    conn_w.execute("ROLLBACK")
+                except Exception:
+                    pass
+                safe_items = [{k: v for k, v in it.items() if not k.startswith('_')} for it in station_items]
+                categories_list = []
+                for it in safe_items:
+                    if it['category'] not in categories_list:
+                        categories_list.append(it['category'])
+                return render_template(
+                    'station_count.html',
+                    invalid_link=False,
+                    submitted=False,
+                    waste_submitted=False,
+                    emp_drink_submitted=False,
+                    active_mode='emp_drink',
+                    username=clean_user,
+                    brand_name=brand_name,
+                    station_key=st_key,
+                    station_label=station_label,
+                    token=clean_token,
+                    today_display=display_date,
+                    today_iso=date_str,
+                    items=safe_items,
+                    categories=categories_list,
+                    staff_names=staff_names,
+                    menu_products=menu_products,
+                    menu_modifiers=menu_modifiers,
+                    custom_ingredients=all_custom_ingredients,
+                    waste_raw_items=waste_raw_items,
+                    waste_prepped_items=waste_prepped_items,
+                    last_submission=last_submission,
+                    error_msg=f"Could not save staff drinks log: {str(exc)}"
+                )
+            finally:
+                conn_w.close()
+
+            drink_summary = "\n".join(drink_msg_lines).strip()
+            return render_template(
+                'station_count.html',
+                invalid_link=False,
+                submitted=False,
+                waste_submitted=False,
+                emp_drink_submitted=True,
+                username=clean_user,
+                brand_name=brand_name,
+                station_key=st_key,
+                station_label=station_label,
+                token=clean_token,
+                today_display=display_date,
+                today_iso=date_str,
+                submitted_at=now_dt.strftime('%I:%M %p'),
+                counter_name=logged_by,
+                drinks_logged=len(drink_entries),
+                drinks_deducted=total_deducted_drinks,
+                messenger_summary=drink_summary
+            )
+
+        # BRANCH W: MOBILE STATION WASTAGE FORM (RAW INGREDIENTS, PREPPED ITEMS, OR MENU ITEM RECIPES)
+        if form_mode == 'waste':
+            wasted_by = _clean_text(request.form.get('waste_counter_name'), '') or f"{station_label} Crew"
+            waste_reason = _clean_text(request.form.get('waste_reason'), 'Spoilage / Spill') or 'Spoilage / Spill'
+            waste_notes = _clean_text(request.form.get('waste_notes'), '')
+            waste_scope = _clean_text(request.form.get('waste_scope'), 'raw').lower()
+            if waste_scope not in ('raw', 'prepped', 'product'):
+                waste_scope = 'raw'
+
+            w_ids = request.form.getlist('waste_ing_id[]')
+            w_qtys = request.form.getlist('waste_qty[]')
+            w_umodes = request.form.getlist('waste_unit_mode[]')
+
+            raw_by_id = {it['id']: it for it in waste_raw_items}
+            prepped_by_id = {it['id']: it for it in waste_prepped_items}
+            all_ing_by_id = {**raw_by_id, **prepped_by_id}
+            prod_by_id = {p['id']: p for p in menu_products}
+
+            now_dt = datetime.now()
+            date_str = now_dt.strftime('%Y-%m-%d')
+            display_date = now_dt.strftime('%B %d, %Y')
+            now_ts = now_dt.strftime('%Y-%m-%d %H:%M:%S')
+            time_compact = now_dt.strftime('%M%S')
+            hhmmss = now_dt.strftime('%H%M%S')
+
+            waste_entries = []
+            if waste_scope == 'product':
+                for idx_w, raw_pid in enumerate(w_ids):
+                    pid = _clean_text(raw_pid, '')
+                    q_num = max(0.0, _safe_float(w_qtys[idx_w] if idx_w < len(w_qtys) else 0.0, 0.0))
+                    if not pid or q_num <= 0 or pid not in prod_by_id:
+                        continue
+                    pm = prod_by_id[pid]
+                    q_disp = int(q_num) if q_num % 1 == 0 else round(q_num, 2)
+                    waste_entries.append({
+                        'scope': 'product',
+                        'id': pid,
+                        'display_name': pm['name'],
+                        'qty': round(q_num, 4),
+                        'qty_label': f"{q_disp}x {pm['name']}",
+                    })
+            else:
+                lookup_pool = prepped_by_id if waste_scope == 'prepped' else raw_by_id
+                for idx_w, raw_wid in enumerate(w_ids):
+                    wid = _clean_text(raw_wid, '')
+                    q_num = max(0.0, _safe_float(w_qtys[idx_w] if idx_w < len(w_qtys) else 0.0, 0.0))
+                    u_mode = _clean_text(w_umodes[idx_w] if idx_w < len(w_umodes) else 'base', 'base').lower()
+                    it = lookup_pool.get(wid) or all_ing_by_id.get(wid)
+                    if not wid or q_num <= 0 or not it:
+                        continue
+                    if waste_scope == 'raw' and u_mode == 'count':
+                        base_loss = round(q_num * it['count_unit_size'], 4)
+                        qty_label = f"{q_num:g} {it['count_unit']} ({base_loss:g} {it['base_unit']})"
+                    else:
+                        base_loss = round(q_num, 4)
+                        qty_label = f"{base_loss:g} {it['base_unit']}"
+                    waste_entries.append({
+                        'scope': waste_scope,
+                        'id': wid,
+                        'display_name': it['display_name'],
+                        'base_unit': it['base_unit'],
+                        'base_loss': base_loss,
+                        'qty_label': qty_label,
+                    })
 
             if not waste_entries:
                 safe_items = [{k: v for k, v in it.items() if not k.startswith('_')} for it in station_items]
@@ -2773,6 +3283,7 @@ def public_station_count_portal(username, station_key, token):
                     submitted=False,
                     waste_submitted=False,
                     active_mode='waste',
+                    active_waste_scope=waste_scope,
                     username=clean_user,
                     brand_name=brand_name,
                     station_key=st_key,
@@ -2783,14 +3294,24 @@ def public_station_count_portal(username, station_key, token):
                     items=safe_items,
                     categories=categories_list,
                     staff_names=staff_names,
+                    menu_products=menu_products,
+                    menu_modifiers=menu_modifiers,
+                    custom_ingredients=all_custom_ingredients,
+                    waste_raw_items=waste_raw_items,
+                    waste_prepped_items=waste_prepped_items,
                     last_submission=last_submission,
                     error_msg='Please select at least one item and enter a waste quantity greater than 0.'
                 )
 
+            scope_labels = {
+                'raw': 'Raw Ingredients',
+                'prepped': 'Prepped Items',
+                'product': 'Menu Item Recipes',
+            }
             conn_w = sqlite3.connect(client_db_path, timeout=20.0)
             conn_w.isolation_level = None
             waste_msg_lines = [
-                f"Wastage Report - {station_label}",
+                f"Wastage Report ({scope_labels.get(waste_scope, 'Raw')}) - {station_label}",
                 f"{brand_name} | {display_date} ({now_dt.strftime('%I:%M %p')})",
                 f"Logged by: {wasted_by} | Reason: {waste_reason}",
                 ""
@@ -2802,51 +3323,118 @@ def public_station_count_portal(username, station_key, token):
                 ing_cols_w = {c[1] for c in cur_w.fetchall()}
                 has_last_upd = 'Last_Updated' in ing_cols_w
                 has_sealed_cols = {'Last_Sealed_Qty', 'Last_Open_Base'}.issubset(ing_cols_w)
+                has_brand_col = 'Brand' in ing_cols_w
 
                 cur_w.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Inventory_Audit_Log'")
                 has_audit_tbl = bool(cur_w.fetchone())
+                cur_w.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='Recipes'")
+                has_recipes_tbl = bool(cur_w.fetchone())
 
                 meta_notes = f"Reason: {waste_reason} (Logged by: {wasted_by} via Mobile {station_label})"
                 if waste_notes:
                     meta_notes += f" | Notes: {waste_notes}"
 
                 for idx_e, we in enumerate(waste_entries):
-                    cur_w.execute(
-                        "SELECT Current_Stock FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
-                        (we['id'],)
-                    )
-                    r_cur = cur_w.fetchone()
-                    cur_amt = _safe_float(r_cur[0], 0.0) if r_cur else 0.0
-                    new_amt = round(max(0.0, cur_amt - we['base_loss']), 4)
+                    if we['scope'] == 'product':
+                        batch_id = f"PRD{hhmmss}_{we['id']}"
+                        recipe_rows = []
+                        if has_recipes_tbl:
+                            cur_w.execute(
+                                "SELECT Ingredient_ID, Quantity_Required FROM Recipes WHERE TRIM(CAST(Product_ID AS TEXT)) = ?",
+                                (we['id'],)
+                            )
+                            recipe_rows = cur_w.fetchall()
 
-                    if has_last_upd and has_sealed_cols:
-                        cur_w.execute(
-                            "UPDATE Ingredients SET Current_Stock = ?, Last_Sealed_Qty = -1.0, Last_Open_Base = 0.0, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
-                            (new_amt, now_ts, we['id'])
-                        )
-                    elif has_last_upd:
-                        cur_w.execute(
-                            "UPDATE Ingredients SET Current_Stock = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
-                            (new_amt, now_ts, we['id'])
-                        )
+                        deducted_comp_cnt = 0
+                        for r_ing, r_qty in recipe_rows:
+                            iid_k = _clean_text(r_ing, '')
+                            req_amt = max(0.0, _safe_float(r_qty, 0.0)) * we['qty']
+                            if not iid_k or req_amt <= 0:
+                                continue
+                            sel_q = "SELECT Ingredient_Name, Current_Stock" + (", COALESCE(Brand, '')" if has_brand_col else ", ''") + " FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?"
+                            cur_w.execute(sel_q, (iid_k,))
+                            i_row = cur_w.fetchone()
+                            if not i_row:
+                                continue
+                            disp_ing = format_ingredient_display_name(i_row[0], _clean_brand(i_row[2]))
+                            cur_amt = _safe_float(i_row[1], 0.0)
+                            new_amt = round(max(0.0, cur_amt - req_amt), 4)
+
+                            if has_last_upd and has_sealed_cols:
+                                cur_w.execute(
+                                    "UPDATE Ingredients SET Current_Stock = ?, Last_Sealed_Qty = -1.0, Last_Open_Base = 0.0, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                    (new_amt, now_ts, iid_k)
+                                )
+                            elif has_last_upd:
+                                cur_w.execute(
+                                    "UPDATE Ingredients SET Current_Stock = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                    (new_amt, now_ts, iid_k)
+                                )
+                            else:
+                                cur_w.execute(
+                                    "UPDATE Ingredients SET Current_Stock = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                    (new_amt, iid_k)
+                                )
+
+                            if has_audit_tbl:
+                                cur_w.execute("""
+                                    INSERT INTO Inventory_Audit_Log (Audit_ID, Date, Ingredient_Name, Theoretical, Physical, Variance, Notes)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                                """, (
+                                    batch_id, date_str, disp_ing,
+                                    round(cur_amt, 4), round(new_amt, 4),
+                                    round(-req_amt, 4),
+                                    f"Product Waste: {we['qty']:g}x {we['display_name']} | {meta_notes}"
+                                ))
+                            deducted_comp_cnt += 1
+
+                        if deducted_comp_cnt == 0 and has_audit_tbl:
+                            cur_w.execute("""
+                                INSERT INTO Inventory_Audit_Log (Audit_ID, Date, Ingredient_Name, Theoretical, Physical, Variance, Notes)
+                                VALUES (?, ?, ?, 0, 0, 0, ?)
+                            """, (
+                                batch_id, date_str, we['display_name'],
+                                f"Product Waste: {we['qty']:g}x {we['display_name']} (No recipe mapped yet) | {meta_notes}"
+                            ))
+                        waste_msg_lines.append(f"- {we['qty_label']}")
                     else:
                         cur_w.execute(
-                            "UPDATE Ingredients SET Current_Stock = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
-                            (new_amt, we['id'])
+                            "SELECT Current_Stock FROM Ingredients WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                            (we['id'],)
                         )
+                        r_cur = cur_w.fetchone()
+                        cur_amt = _safe_float(r_cur[0], 0.0) if r_cur else 0.0
+                        new_amt = round(max(0.0, cur_amt - we['base_loss']), 4)
 
-                    if has_audit_tbl:
-                        wst_id = f"WST{time_compact}{idx_e}"
-                        cur_w.execute("""
-                            INSERT INTO Inventory_Audit_Log (Audit_ID, Date, Ingredient_Name, Theoretical, Physical, Variance, Notes)
-                            VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """, (
-                            wst_id, date_str, we['display_name'],
-                            round(cur_amt, 4), round(new_amt, 4),
-                            round(-we['base_loss'], 4),
-                            f"Direct Loss: {we['qty_label']} | {meta_notes}"
-                        ))
-                    waste_msg_lines.append(f"- {we['display_name']}: {we['qty_label']}")
+                        if has_last_upd and has_sealed_cols:
+                            cur_w.execute(
+                                "UPDATE Ingredients SET Current_Stock = ?, Last_Sealed_Qty = -1.0, Last_Open_Base = 0.0, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                (new_amt, now_ts, we['id'])
+                            )
+                        elif has_last_upd:
+                            cur_w.execute(
+                                "UPDATE Ingredients SET Current_Stock = ?, Last_Updated = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                (new_amt, now_ts, we['id'])
+                            )
+                        else:
+                            cur_w.execute(
+                                "UPDATE Ingredients SET Current_Stock = ? WHERE TRIM(CAST(Ingredient_ID AS TEXT)) = ?",
+                                (new_amt, we['id'])
+                            )
+
+                        if has_audit_tbl:
+                            wst_id = f"WST{time_compact}{idx_e}"
+                            loss_prefix = "Prepped Loss" if we['scope'] == 'prepped' else "Direct Loss"
+                            cur_w.execute("""
+                                INSERT INTO Inventory_Audit_Log (Audit_ID, Date, Ingredient_Name, Theoretical, Physical, Variance, Notes)
+                                VALUES (?, ?, ?, ?, ?, ?, ?)
+                            """, (
+                                wst_id, date_str, we['display_name'],
+                                round(cur_amt, 4), round(new_amt, 4),
+                                round(-we['base_loss'], 4),
+                                f"{loss_prefix}: {we['qty_label']} | {meta_notes}"
+                            ))
+                        waste_msg_lines.append(f"- {we['display_name']}: {we['qty_label']}")
 
                 cur_w.execute("COMMIT")
             except Exception as exc:
@@ -2865,6 +3453,7 @@ def public_station_count_portal(username, station_key, token):
                     submitted=False,
                     waste_submitted=False,
                     active_mode='waste',
+                    active_waste_scope=waste_scope,
                     username=clean_user,
                     brand_name=brand_name,
                     station_key=st_key,
@@ -2875,6 +3464,11 @@ def public_station_count_portal(username, station_key, token):
                     items=safe_items,
                     categories=categories_list,
                     staff_names=staff_names,
+                    menu_products=menu_products,
+                    menu_modifiers=menu_modifiers,
+                    custom_ingredients=all_custom_ingredients,
+                    waste_raw_items=waste_raw_items,
+                    waste_prepped_items=waste_prepped_items,
                     last_submission=last_submission,
                     error_msg=f"Could not save waste log: {str(exc)}"
                 )
@@ -2900,6 +3494,7 @@ def public_station_count_portal(username, station_key, token):
                 submitted_at=now_dt.strftime('%I:%M %p'),
                 counter_name=wasted_by,
                 waste_reason=waste_reason,
+                waste_scope_label=scope_labels.get(waste_scope, 'Raw Ingredients'),
                 items_wasted=len(waste_entries),
                 messenger_summary=waste_summary
             )
@@ -2982,6 +3577,11 @@ def public_station_count_portal(username, station_key, token):
                 items=safe_items,
                 categories=categories_list,
                 staff_names=staff_names,
+                menu_products=menu_products,
+                menu_modifiers=menu_modifiers,
+                custom_ingredients=all_custom_ingredients,
+                waste_raw_items=waste_raw_items,
+                waste_prepped_items=waste_prepped_items,
                 last_submission=last_submission,
                 error_msg='Please enter a count for at least one item before submitting.'
             )
@@ -3105,6 +3705,11 @@ def public_station_count_portal(username, station_key, token):
                 items=safe_items,
                 categories=categories_list,
                 staff_names=staff_names,
+                menu_products=menu_products,
+                menu_modifiers=menu_modifiers,
+                custom_ingredients=all_custom_ingredients,
+                waste_raw_items=waste_raw_items,
+                waste_prepped_items=waste_prepped_items,
                 last_submission=last_submission,
                 error_msg=f"Could not save count: {str(exc)}"
             )
@@ -3152,6 +3757,11 @@ def public_station_count_portal(username, station_key, token):
         items=safe_items,
         categories=categories_list,
         staff_names=staff_names,
+        menu_products=menu_products,
+        menu_modifiers=menu_modifiers,
+        custom_ingredients=all_custom_ingredients,
+        waste_raw_items=waste_raw_items,
+        waste_prepped_items=waste_prepped_items,
         last_submission=last_submission,
         error_msg=''
     )
